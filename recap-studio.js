@@ -11,7 +11,7 @@
   const fmtT = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
   const STEPS = ['Video Import', 'Transcription', 'Translation', 'Voice Over', 'Render'];
   const ST = { file: null, url: '', dur: 0, w: 0, h: 0, subs: [], mixed: null, cues: [], plan: [], done: {} };
-  const S = { ratio: '16:9', size: '720', quality: (['small', 'balanced', 'high'].includes(safeLsGet('neoyangon_recap_quality')) ? safeLsGet('neoyangon_recap_quality') : 'balanced'), mx: 0, my: 0, zoom: 100, fill: 'blur', mirror: 'off', grain: 0, hue: 0, look: 'none', sub: '1', subSize: 100, subY: 92, subFont: 'def', subColor: '#ffffff', subStroke: '#000000', subStrokeW: 4, subBg: 'none', subBgColor: '#000000', subBgOp: 70,
+  const S = { ratio: '16:9', size: '720', quality: (['small', 'balanced', 'high'].includes(safeLsGet('neoyangon_recap_quality')) ? safeLsGet('neoyangon_recap_quality') : 'balanced'), mx: 0, my: 0, zoom: 100, fill: 'blur', mirror: 'off', grain: 0, hue: 0, look: 'none', sub: '1', subSize: 100, subY: 92, subX: 50, subFont: 'def', subColor: '#ffffff', subStroke: '#000000', subStrokeW: 4, subBg: 'none', subBgColor: '#000000', subBgOp: 70,
               orig: 0, musicVol: 0.15, autoSrt: '1', items: [], sel: -1, color: '#ffffff', txtFont: 'def', imgShape: 'circle', wm: '0', wmText: '', wmOp: 55, wmSpeed: 100, wmSize: 100, wmLogo: '0', wmLogoImg: null, cover: null, coverDur: '0.5', coverFit: 'crop', coverTexts: [], cvSel: -1,
               cvStyle: { font: 'def', color: '#ffd34d', stroke: '#000000', strokeW: 5, size: 100, bg: 'none' } };
   const tiles = (k, vals) => `<div class="rs-tiles" data-k="${k}">${vals.map(([v, t]) => `<div class="rs-tile" data-v="${v}" tabindex="0">${t}</div>`).join('')}</div>`;
@@ -133,7 +133,7 @@
           <h4 class="rs-h4">စာနောက်ခံ</h4>${tiles('subBg', [['none', 'မထည့်'], ['line', 'တစ်ကြောင်းချင်း'], ['box', 'ဘောင်တစ်ခု'], ['bar', 'အပြည့်တန်း']])}
           <div id="rsSubBgOpt" hidden><h4 class="rs-h4">နောက်ခံ အရောင်</h4>${cdots('subBgColor')}
             ${rng('subBgOp', 'နောက်ခံ အထူ (Opacity)', 10, 100, 5, 70, '%')}</div>
-          ${rng('subStrokeW', 'Outline thickness', 0, 10, 1, 4, '')}${rng('subSize', 'Subtitle size', 60, 160, 5, 100, '%')}${rng('subY', 'Subtitle position', 60, 96, 1, 92, '%')}</div>
+          ${rng('subStrokeW', 'Outline thickness', 0, 10, 1, 4, '')}${rng('subSize', 'Subtitle size', 60, 160, 5, 100, '%')}${rng('subY', 'Subtitle position (အပေါ် / အောက်)', 5, 98, 1, 92, '%')}${rng('subX', 'Subtitle position (ဘယ် / ညာ)', 5, 95, 1, 50, '%')}<button id="rsSubPosReset" class="rs-btn" type="button">နေရာ မူလအတိုင်း ပြန်ထား</button><p class="rs-note">Preview ပေါ်က စာတန်းကို လက်နဲ့ ဖိဆွဲပြီး ရွှေ့လို့ရပါတယ်။</p></div>
         <div class="rs-panel" data-t="extras" hidden><h4 class="rs-h4">EXTRAS</h4>${rng('orig', 'မူရင်းအသံ', 0, 1, 0.05, 0, 'x')}${sel('autoSrt', 'Auto-save SRT', [['1', 'On'], ['0', 'Off']])}
           <div class="rs-wmrow" id="rsWmOpen" tabindex="0"><div><b>Watermarks</b><small id="rsWmSum">Off</small></div><i class="fa-solid fa-chevron-right"></i></div></div>
       </div>
@@ -820,7 +820,7 @@
   }
   function paint(g, W, H, v, o) {
     const vw = v.videoWidth, vh = v.videoHeight; if (!vw) return;
-    g.fillStyle = '#000'; g.fillRect(0, 0, W, H); const f = filterStr();
+    g.canvas._subBox = null; g.fillStyle = '#000'; g.fillRect(0, 0, W, H); const f = filterStr();
     if (S.fill === 'blur') { const s = Math.max(W / vw, H / vh); g.filter = (f ? f + ' ' : '') + `blur(${Math.round(W / 53)}px)`; g.drawImage(v, (W - vw * s) / 2, (H - vh * s) / 2, vw * s, vh * s); }
     g.filter = f || 'none';
     const s2 = (S.fill === 'crop' ? Math.max(W / vw, H / vh) : Math.min(W / vw, H / vh)) * S.zoom / 100, dw = vw * s2, dh = vh * s2;
@@ -858,22 +858,25 @@
     const bg = S.subBg, fs = Math.round(H * (H > W ? 0.03 : 0.042) * S.subSize / 100), lh = fs * (bg === 'none' ? 1.35 : 1.6);
     g.save(); g.textAlign = 'center'; g.font = subFont(fs); g.lineJoin = 'round'; g.lineWidth = fs * S.subStrokeW / 20; g.strokeStyle = S.subStroke;
     const lines = wrap(g, text, W * (bg === 'none' ? 0.9 : 0.86)); let y = H * S.subY / 100 - (lines.length - 1) * lh;
+    // room for tall Myanmar marks above and stacked letters below the baseline
+    const m = lines.map(l => { const t = g.measureText(l); return { w: t.width, up: Math.max(t.actualBoundingBoxAscent || 0, fs * 0.95), down: Math.max(t.actualBoundingBoxDescent || 0, fs * 0.4) }; });
+    const px = fs * 0.45, py = fs * 0.14, edge = fs * 0.15, wide = Math.min(W, Math.max(...m.map(q => q.w)) + px * 2), last = m.length - 1;
+    // wherever it is dragged, the subtitle is never cut off at an edge
+    y += Math.max(0, m[0].up + py + edge - y);
+    y -= Math.max(0, y + last * lh + m[last].down + py + edge - H);
+    const cx = clamp(W * S.subX / 100, wide / 2, W - wide / 2), top = y - m[0].up - py, bottom = y + last * lh + m[last].down + py;
+    g.canvas._subBox = { x0: cx - wide / 2, x1: cx + wide / 2, y0: top, y1: bottom, cx, base: y + last * lh };
     if (bg !== 'none') {
-      // room for tall Myanmar marks above and stacked letters below the baseline
-      const m = lines.map(l => { const t = g.measureText(l); return { w: t.width, up: Math.max(t.actualBoundingBoxAscent || 0, fs * 0.95), down: Math.max(t.actualBoundingBoxDescent || 0, fs * 0.4) }; });
-      const px = fs * 0.45, py = fs * 0.14, edge = fs * 0.15;
-      y -= Math.max(0, y + (lines.length - 1) * lh + m[m.length - 1].down + py + edge - H); // never cut off at the bottom
-      const top = y - m[0].up - py, bottom = y + (lines.length - 1) * lh + m[m.length - 1].down + py;
       // all shapes go into one path and are filled once, so overlapping lines do not get darker
       g.beginPath();
       const shape = (x, yy, w, h, r) => { g.moveTo(x + r, yy); g.arcTo(x + w, yy, x + w, yy + h, r); g.arcTo(x + w, yy + h, x, yy + h, r); g.arcTo(x, yy + h, x, yy, r); g.arcTo(x, yy, x + w, yy, r); g.closePath(); };
-      if (bg === 'line') m.forEach((q, i) => { const w = Math.min(W, q.w + px * 2); shape((W - w) / 2, y + i * lh - q.up - py, w, q.up + q.down + py * 2, fs * 0.25); });
-      else if (bg === 'box') { const w = Math.min(W, Math.max(...m.map(q => q.w)) + px * 2); shape((W - w) / 2, top, w, bottom - top, fs * 0.35); }
+      if (bg === 'line') m.forEach((q, i) => { const w = Math.min(W, q.w + px * 2); shape(clamp(cx - w / 2, 0, W - w), y + i * lh - q.up - py, w, q.up + q.down + py * 2, fs * 0.25); });
+      else if (bg === 'box') shape(cx - wide / 2, top, wide, bottom - top, fs * 0.35);
       else g.rect(0, top, W, bottom - top);
       g.globalAlpha = S.subBgOp / 100; g.fillStyle = S.subBgColor; g.fill(); g.globalAlpha = 1;
     }
     g.fillStyle = S.subColor;
-    lines.forEach(l => { if (S.subStrokeW > 0) g.strokeText(l, W / 2, y); g.fillText(l, W / 2, y); y += lh; });
+    lines.forEach(l => { if (S.subStrokeW > 0) g.strokeText(l, cx, y); g.fillText(l, cx, y); y += lh; });
     g.restore();
   }
   const rnd = k => ((k * 2654435761) >>> 0) % 100 < 45;
@@ -972,11 +975,27 @@
   // ---- live preview (drag overlays with a finger / mouse) ----
   const pv = document.createElement('video'); pv.playsInline = true; pv.muted = true; pv.preload = 'auto';
   const pc = $('#rsPrev'), pg = pc.getContext('2d'); let praf = 0, seeking = false, drag = null;
+  const subTabOpen = () => !$('.rs-panel[data-t="sub"]').hidden;
+  function drawSubGuides() {
+    const b = pc._subBox, moving = !!(drag && drag.sub); if (!b || !(moving || (subTabOpen() && pv.paused))) return;
+    pg.save(); pg.lineWidth = 2; pg.strokeStyle = '#ff7a2f'; pg.setLineDash([8, 6]); pg.strokeRect(b.x0 + 1, b.y0, b.x1 - b.x0 - 2, b.y1 - b.y0);
+    if (moving && S.subX === 50) { pg.strokeStyle = '#22d3ee'; pg.beginPath(); pg.moveTo(pc.width / 2, 0); pg.lineTo(pc.width / 2, pc.height); pg.stroke(); }
+    pg.restore();
+  }
+  // set a position through its slider, so the number, the saved style and the preview all follow
+  const setSubPos = (k, val) => { const i = $('input[data-k="' + k + '"]'); i.value = Math.round(val); i.dispatchEvent(new Event('input')); };
+  function grabSubtitle(e, px, py) {
+    const b = pc._subBox; if (!b) return false;
+    const pad = 12 * pc.width / (pc.getBoundingClientRect().width || pc.width); // easier to catch with a finger
+    if (px < b.x0 - pad || px > b.x1 + pad || py < b.y0 - pad || py > b.y1 + pad) return false;
+    drag = { sub: true, dx: px - b.cx, dy: py - b.base }; select(-1); pc.setPointerCapture(e.pointerId); drawPrev(); return true;
+  }
   function drawPrev() {
     if (!pv.videoWidth || $('#rsPage').hidden) return;
     const [W, H] = dims(640); if (pc.width !== W || pc.height !== H) { pc.width = W; pc.height = H; }
     const t = pv.currentTime, k = S.sub === '1' ? ST.plan.findIndex(x => t >= x.va && t < x.vb) : -1;
     if (coverOnScreen()) drawCover(pg, W, H, true); else paint(pg, W, H, pv, { mirror: mirrorAt(Math.max(k, 0)), text: k >= 0 ? ST.cues[k].text : (S.sub === '1' && pv.paused && !$('.rs-panel[data-t="sub"]').hidden ? 'စာတန်းထိုး နမူနာ စာသား' : ''), sel: true, t });
+    if (!coverOnScreen()) drawSubGuides();
     const d = pv.duration || 1; if (!seeking) $('#rsSeek').value = Math.round(t / d * 1000); $('#rsT').textContent = fmtT(t) + ' / ' + fmtT(d);
   }
   const ploop = () => { drawPrev(); praf = pv.paused ? 0 : requestAnimationFrame(ploop); };
@@ -998,13 +1017,15 @@
       }
       return cvSelect(-1);
     }
-    const [px, py] = pos(e);
+    const [px, py] = pos(e), overlayFirst = !$('.rs-panel[data-t="overlay"]').hidden;
+    if (!overlayFirst && grabSubtitle(e, px, py)) return;
     for (let i = S.items.length - 1; i >= 0; i--) { const b = bounds(S.items[i], pc.width, pc.height, pg);
       if (px >= b.x0 && px <= b.x1 && py >= b.y0 && py <= b.y1) { select(i); drag = { dx: px - S.items[i].x * pc.width, dy: py - S.items[i].y * pc.height }; pc.setPointerCapture(e.pointerId); return; } }
+    if (overlayFirst && grabSubtitle(e, px, py)) return;
     select(-1);
   });
-  pc.addEventListener('pointermove', e => { if (drag && drag.cover) { const [mx, my] = pos(e); drag.cover.x = clamp((mx - drag.dx) / pc.width, 0, 1); drag.cover.y = clamp((my - drag.dy) / pc.height, 0, 1); return drawPrev(); } if (!drag || S.sel < 0) return; const [px, py] = pos(e), it = S.items[S.sel]; it.x = clamp((px - drag.dx) / pc.width, 0, 1); it.y = clamp((py - drag.dy) / pc.height, 0, 1); drawPrev(); });
-  ['pointerup', 'pointercancel'].forEach(n => pc.addEventListener(n, () => { if (drag && drag.cover) dirty(); drag = null; }));
+  pc.addEventListener('pointermove', e => { if (drag && drag.sub) { const [mx, my] = pos(e), x = (mx - drag.dx) / pc.width * 100; setSubPos('subY', (my - drag.dy) / pc.height * 100); setSubPos('subX', Math.abs(x - 50) < 3 ? 50 : x); return; } if (drag && drag.cover) { const [mx, my] = pos(e); drag.cover.x = clamp((mx - drag.dx) / pc.width, 0, 1); drag.cover.y = clamp((my - drag.dy) / pc.height, 0, 1); return drawPrev(); } if (!drag || S.sel < 0) return; const [px, py] = pos(e), it = S.items[S.sel]; it.x = clamp((px - drag.dx) / pc.width, 0, 1); it.y = clamp((py - drag.dy) / pc.height, 0, 1); drawPrev(); });
+  ['pointerup', 'pointercancel'].forEach(n => pc.addEventListener(n, () => { if (drag && drag.cover) dirty(); const wasSub = drag && drag.sub; drag = null; if (wasSub) drawPrev(); }));
 
   // ---- settings tabs / tiles / sliders ----
   $$('.rs-tab').forEach(t => click(t, () => { $$('.rs-tab').forEach(x => x.classList.toggle('on', x === t)); $$('.rs-panel').forEach(p => { p.hidden = p.dataset.t !== t.dataset.t; }); drawPrev(); }));
@@ -1042,9 +1063,10 @@
   click($('.rs-tab[data-t="look"]'), lkThumbs);
   pv.addEventListener('seeked', lkThumbs);
   lkMark();
+  $('#rsSubPosReset').addEventListener('click', () => { setSubPos('subY', 92); setSubPos('subX', 50); });
   $$('.rs-dot').forEach(d => d.addEventListener('click', () => { S.color = d.dataset.c; const it = S.items[S.sel]; if (it && it.type === 'text') { it.color = S.color; drawPrev(); } }));
   // ---- subtitle style: font + colours (saved on this phone) ----
-  const STYLE_KEY = 'neoyangon_recap_substyle', STYLE_KEYS = ['subFont', 'subColor', 'subStroke', 'subStrokeW', 'subSize', 'subY', 'subBg', 'subBgColor', 'subBgOp'];
+  const STYLE_KEY = 'neoyangon_recap_substyle', STYLE_KEYS = ['subFont', 'subColor', 'subStroke', 'subStrokeW', 'subSize', 'subY', 'subBg', 'subBgColor', 'subBgOp', 'subX'];
   let booting = true; // do not overwrite the saved style while it is still being restored
   const saveStyle = () => { if (!booting) safeLsSet(STYLE_KEY, JSON.stringify(Object.fromEntries(STYLE_KEYS.map(k => [k, S[k]])))); };
   const fontSel = $('#rsFont'), txtFontSel = $('#rsTxtFont');
@@ -1087,14 +1109,14 @@
     box.querySelectorAll('span').forEach(x => click(x, () => setC(x.dataset.c)));
     inp.addEventListener('input', () => setC(inp.value)); box._paint = paint; paint();
   });
-  ['subStrokeW', 'subSize', 'subY', 'subBgOp'].forEach(k => $('input[data-k="' + k + '"]').addEventListener('input', saveStyle));
+  ['subStrokeW', 'subSize', 'subY', 'subBgOp', 'subX'].forEach(k => $('input[data-k="' + k + '"]').addEventListener('input', saveStyle));
   (() => { // restore the saved style
     let saved = {}; try { saved = JSON.parse(safeLsGet(STYLE_KEY) || '{}') || {}; } catch (err) { /* ignore */ }
     if (['line', 'box', 'bar'].includes(saved.subBg)) S.subBg = saved.subBg;
     $('.rs-tiles[data-k="subBg"]')._paint(); $('#rsSubBgOpt').hidden = S.subBg === 'none';
     ['subColor', 'subStroke', 'subBgColor'].forEach(k => { if (typeof saved[k] === 'string') S[k] = saved[k]; });
     const wantFont = typeof saved.subFont === 'string' ? saved.subFont : 'def';
-    ['subStrokeW', 'subSize', 'subY', 'subBgOp'].forEach(k => { const i = $('input[data-k="' + k + '"]'); if (saved[k] !== undefined && Number.isFinite(+saved[k])) { i.value = saved[k]; i.dispatchEvent(new Event('input')); } });
+    ['subStrokeW', 'subSize', 'subY', 'subBgOp', 'subX'].forEach(k => { const i = $('input[data-k="' + k + '"]'); if (saved[k] !== undefined && Number.isFinite(+saved[k])) { i.value = saved[k]; i.dispatchEvent(new Event('input')); } });
     $$('.rs-cd:not(.cv-cd)').forEach(b => b._paint());
     const boot = list => {
       if (!booting) return; (list || []).forEach(r => { if (!fontOf(r.id)) FONTS.push({ id: r.id, name: r.name, buf: r.buf, w: 400, user: true }); });
