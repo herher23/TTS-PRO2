@@ -47,7 +47,9 @@
       <label>Cue အရှည် (စာလုံးရေ — ကိုယ်လိုသလို ရိုက်ထည့်ပါ)<input id="rsTrLen" class="rs-in" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" placeholder="36" autocomplete="off"></label>
       <div class="rs-cuepre" id="rsTrPre">${[['14', 'တို'], ['24', 'အလယ်'], ['36', 'ရှည်'], ['50', 'အရှည်ဆုံး']].map(([v, t]) => `<div class="rs-tile" data-v="${v}" tabindex="0">${t} (${v})</div>`).join('')}</div>
       <p class="rs-note">5 – 200 ကြား ဂဏန်း ရိုက်နိုင်ပါတယ်။ ဂဏန်းသေးရင် cue တိုတိုလေးတွေ၊ ကြီးရင် ရှည်ရှည်တွေ ထွက်ပါမယ်။</p>
-      <button id="rsTr" class="rs-btn">စာထုတ်မည်</button><div id="rsSegs2" class="rs-segs"></div></section>
+      <button id="rsTr" class="rs-btn">စာထုတ်မည်</button>
+      <div class="rs-tools"><button id="rsTrTs" class="rs-btn">TIMESTAMP CHECK</button><button id="rsTrChk" class="rs-btn">CHECK COMPLETE</button><button id="rsTrRetry" class="rs-btn">RETRY MISSING</button><button id="rsTrDl" class="rs-btn">Download</button><button id="rsTrCp" class="rs-btn">Copy</button></div>
+      <div id="rsTrRep" class="rs-rep"></div><div id="rsSegs2" class="rs-segs"></div></section>
     <section class="rs-card holo-glass" data-p="3"><div class="rs-grid" id="rsTlSet"></div>
       <div class="rs-mt" id="rsMode"><span role="button" tabindex="0" data-m="auto">Auto</span><span role="button" tabindex="0" data-m="manual">Manual</span></div>
       <div id="rsTlAuto"><p class="rs-note">Auto — Gemini key နဲ့ ဒီအပ်ဖ်ကပဲ ဘာသာပြန်ပေးပါတယ်။</p><button id="rsTl" class="rs-btn">ဘာသာပြန်မည်</button></div>
@@ -58,7 +60,10 @@
         <textarea id="rsPrompt" class="rs-in" rows="5" readonly hidden></textarea>
         <textarea id="rsPaste" class="rs-in" rows="6" placeholder="Paste JSON here"></textarea>
         <button id="rsImport" class="rs-btn" disabled>Import JSON</button></div>
-      <div id="rsSegs3" class="rs-segs"></div></section>
+      <div class="rs-tools"><button id="rsTlStop" class="rs-btn">STOP</button><button id="rsTlDl" class="rs-btn">Download</button><button id="rsTlCp" class="rs-btn">Copy</button></div>
+      <h4 class="rs-h4">ဘာသာပြန်ပြီးမှ လုပ်မယ့်အချက်</h4>
+      <div class="rs-tools"><button id="rsTlStrip" class="rs-btn">။ ၊ ! ? ဖယ်ရန် (STRIP)</button><button id="rsTlSpd" class="rs-btn">READING SPEED FIX</button><button id="rsTlTs" class="rs-btn">TIMESTAMP CHECK</button><button id="rsTlUn" class="rs-btn">ဘာသာမပြန်ရသေးတာ CHECK</button><button id="rsTlRetry" class="rs-btn">ကျန်တာပြန်ဘာသာပြန်ရန် (RETRY)</button></div>
+      <div id="rsTlRep" class="rs-rep"></div><div id="rsSegs3" class="rs-segs"></div></section>
     <section class="rs-card holo-glass" data-p="4"><div class="rs-grid" id="rsVoSet"></div>
       <div class="rs-nara"><select id="rsNara" hidden>${opt('', '')}${opt('shoon', 'Shoon')}${opt('thazin', 'Thazin')}${opt('ko-banyar', 'Ko Banyar')}${opt('htet-myat', 'Htet Myat')}</select>
         <div class="nv-seg" id="nvSeg"><span data-m="off" role="button" tabindex="0">Voice Over</span><span data-m="nara" role="button" tabindex="0">Nara <small>အခမဲ့</small></span></div>
@@ -434,6 +439,7 @@
     try { res = await transcribeMediaWithWorkers(buf, chunkSec, workers, transcribeLangSelect.value, maxRetries, timeoutSec, m => log(m), true); }
     finally { window.updateTranscribeChunkProgress = keepTP; window.applyCueMaxChars = keepFn; Object.assign(PHRASE_OPTS.cjk, keep.cjk); Object.assign(PHRASE_OPTS.latin, keep.latin); }
     ST.subs = res.srt ? parseSrt(res.srt) : []; if (!ST.subs.length) throw new Error('စာ မထွက်ပါ');
+    ST.ctx = res.ctx ? Object.assign({}, res.ctx, { fileName: ST.file.name, duration: ST.dur, chunkSizeSec: chunkSec, workerCount: workers, maxRetries, timeoutSec, useWaveformSync: true, retriedEmpty: [] }) : null;
     const used = Object.entries(res.providerCounts || {}).map(([p, c]) => p.toUpperCase() + ':' + c).join(' ');
     renderSegs(); mark(2); prog('Step 2 · Transcribe ✓', 1, ST.subs.length + ' segments'); log('✓ Segments ' + ST.subs.length + ' ခု' + (used ? ' · ' + used : ''));
   });
@@ -669,6 +675,46 @@
     $('#rsVoDone').textContent = 'ပြီးပါပြီ · line ' + mm(ST.cues.length) + ' ကြောင်း · ' + (m ? mm(m) + ' မိနစ် ' : '') + mm(s % 60) + ' စက္ကန့်';
     $('#rsVo').innerHTML = '<i class="fa-solid fa-play"></i> Regenerate'; plPaint();
   }
+
+  // ---- Step 2 / Step 3 tools: the SAME buttons as the Media→SRT and SRT ဘာသာပြန် tabs. They run those tabs' own code on this project. ----
+  const mirrorTo = (box, dst) => { if (box) new MutationObserver(() => { dst.innerHTML = box.innerHTML; }).observe(box, { childList: true, subtree: true, characterData: true }); };
+  mirrorTo(transcribeCheckResultsBox, $('#rsTrRep')); mirrorTo(srtCheckResultsBox, $('#rsTlRep'));
+  const waitFlag = fn => new Promise(ok => { const t = setInterval(() => { if (!fn()) { clearInterval(t); ok(); } }, 300); });
+  const x_copyText = async t => { try { await navigator.clipboard.writeText(t); } catch (e) { const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); } log('✓ Copy လုပ်ပြီး'); };
+  const baseName = () => (ST.file ? ST.file.name.replace(/\.[^.]+$/, '') : 'project');
+  const origSrt = () => rebuildSrt(ST.subs.map(x => ({ ...x, translatedText: (x.textLines || []).join('\n') })), { preserveIndex: true });
+  function trSync() { // hand this project to the Media→SRT tab's state
+    const srt = origSrt(); selectedMediaFile = ST.file; selectedMediaDurationSec = ST.dur || 0;
+    currentTranscribeResult = Object.assign(currentTranscribeResult || {}, { srt, fullText: ST.subs.map(x => (x.textLines || []).join(' ')).join('\n'), sourceFileName: ST.file ? ST.file.name : '' });
+    if (ST.file) { if (!ST.ctx || ST.ctx.fileName !== ST.file.name) ST.ctx = { failedChunks: [], retriedEmpty: [], chunkSizeSec: 60, workerCount: 3, maxRetries: 2, timeoutSec: 120, useWaveformSync: true, fileName: ST.file.name, duration: ST.dur }; lastTranscribeCtx = ST.ctx; }
+    return srt;
+  }
+  const trAct = fn => async () => { if (!ST.subs.length) return log('⚠ Transcription အရင်လုပ်ပါ (Step 2)'); $('#rsTrRep').innerHTML = ''; trSync(); await fn(); if (lastTranscribeCtx) ST.ctx = lastTranscribeCtx; };
+  run('#rsTrTs', trAct(async () => { checkTranscribeTimestampsBtn.click(); }));
+  run('#rsTrChk', trAct(() => handleCheckCompleteness()));
+  run('#rsTrRetry', trAct(async () => {
+    if (!ST.file) return log('⚠ ဗီဒီယိုဖိုင်ကို Step 1 မှာ ပြန်ရွေးပါ (ပျောက်တဲ့အပိုင်းကို အသံကနေ ပြန်ဖြတ်ရမှာမို့)');
+    const before = currentTranscribeResult.srt; await handleRetryMissing(); const after = currentTranscribeResult.srt;
+    if (after && after !== before) {
+      const had = ST.subs.some(x => x.translatedText); ST.subs = parseSrt(after); renderSegs(); refreshList();
+      if (had) { ST.done[3] = false; log('⚠ စာ ပြောင်းသွားလို့ Step 3 ကို ပြန်လုပ်ပါ'); }
+      if (window.History2) History2.recapDirty();
+    }
+  }));
+  $('#rsTrDl').addEventListener('click', () => { if (!ST.subs.length) return log('⚠ Transcription အရင်လုပ်ပါ'); saveBlob(new Blob([origSrt()], { type: 'text/plain;charset=utf-8' }), baseName() + '.srt'); });
+  $('#rsTrCp').addEventListener('click', () => { if (!ST.subs.length) return log('⚠ Transcription အရင်လုပ်ပါ'); x_copyText(origSrt()); });
+
+  const hasTr = () => ST.subs.some(x => x.translatedText);
+  const syncTr = () => { lastTranslatedSubs = ST.subs; const t = rebuildSrt(ST.subs, { preserveIndex: true }); srtOutput.value = t; srtOutputMeta.textContent = `Subtitles: ${ST.subs.length} | Characters: ${t.length}`; return t; };
+  const tlAct = fn => async () => { if (!hasTr()) return log('⚠ ဘာသာပြန်အရင်လုပ်ပါ (Step 3)'); $('#rsTlRep').innerHTML = ''; syncTr(); await fn(); renderSegs(); if (window.History2) History2.recapDirty(); };
+  run('#rsTlStrip', tlAct(async () => { stripMyanmarPunctBtn.click(); }));
+  run('#rsTlSpd', tlAct(async () => { fixReadingSpeedBtn.click(); }));
+  run('#rsTlTs', tlAct(async () => { checkTimestampsOutputBtn.click(); }));
+  run('#rsTlUn', tlAct(async () => { checkUntranslatedBtn.click(); }));
+  run('#rsTlRetry', tlAct(async () => { retryUntranslatedBtn.click(); await waitFlag(() => isRetryingUntranslated); }));
+  $('#rsTlStop').addEventListener('click', () => { translationAborted = true; try { handleStopTranslate(); } catch (e) { /* nothing running */ } log('ရပ်တန့်လိုက်သည်'); });
+  $('#rsTlDl').addEventListener('click', () => { if (!hasTr()) return log('⚠ ဘာသာပြန်အရင်လုပ်ပါ'); saveBlob(new Blob([syncTr()], { type: 'text/plain;charset=utf-8' }), baseName() + '.my.srt'); });
+  $('#rsTlCp').addEventListener('click', () => { if (!hasTr()) return log('⚠ ဘာသာပြန်အရင်လုပ်ပါ'); x_copyText(syncTr()); });
 
   // ---- 4 Voice Over: Text→Speech tab's voice (Edge Thiha/Nilar or Gemini) and settings ----
   run('#rsVo', async () => {

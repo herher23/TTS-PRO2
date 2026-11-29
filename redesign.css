@@ -362,3 +362,10 @@ html[data-theme] main .lk button.lk-f.on span{color:var(--b2)!important}
 
 /* Step 5 SUBTITLE: background options */
 #rsSubBgOpt{display:flex;flex-direction:column;gap:12px}
+
+/* Recap Studio: tool buttons (same ones as the Media→SRT / SRT ဘာသာပြန် tabs) + mirrored report */
+.rs-tools{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.rs-tools>button:last-child:nth-child(odd){grid-column:1/-1}
+html[data-theme] .rs-tools>button{white-space:normal;line-height:1.25;font-size:13px;padding:9px 8px}
+.rs-rep{background:var(--tint);border:1px solid var(--line);border-radius:14px;padding:10px;max-height:42vh;overflow:auto;font-size:13px;color:var(--ink)}
+.rs-rep:empty{display:none}
