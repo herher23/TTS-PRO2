@@ -10,13 +10,14 @@
   const opt = (v, t) => `<option value="${v}">${t}</option>`;
   const fmtT = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
   const STEPS = ['Video Import', 'Transcription', 'Translation', 'Voice Over', 'Render'];
-  const ST = { file: null, url: '', dur: 0, w: 0, h: 0, subs: [], mixed: null, cues: [], plan: [], done: {}, srcDur: 0, clips: [], subSig: null };
+  const ST = { file: null, url: '', dur: 0, w: 0, h: 0, subs: [], mixed: null, cues: [], plan: [], done: {}, srcDur: 0, clips: [], subSig: null, keep: false, keepInfo: null };
   const S = { ratio: '16:9', size: '720', quality: (['small', 'balanced', 'high'].includes(safeLsGet('neoyangon_recap_quality')) ? safeLsGet('neoyangon_recap_quality') : 'balanced'), mx: 0, my: 0, zoom: 100, fill: 'blur', mirror: 'off', fb: '0', fbColor: '#ffd34d', fbW: 0.7, fbGap: 1.6, fu: '0', fuMir: '1', fuZoom: '1', fuSmart: '0', fuN: 3, fuInt: 4, fuDur: 2, fuPow: 1.15, grain: 0, hue: 0, look: 'none', sub: '1', subSize: 100, subY: 92, subX: 50, subFont: 'def', subColor: '#ffffff', subStroke: '#000000', subStrokeW: 4, subBg: 'none', subBgColor: '#000000', subBgOp: 70,
-              orig: 0, musicVol: 0.15, autoSrt: '1', items: [], sel: -1, color: '#ffffff', txtFont: 'def', imgShape: 'circle', wm: '0', wmText: '', wmOp: 55, wmSpeed: 100, wmSize: 100, wmLogo: '0', wmLogoImg: null, cover: null, coverDur: '0.5', coverFit: 'crop', coverTexts: [], cvSel: -1,
+              keepLen: '0', kMode: 'mute', kBg: 100, kPad: 0.15, kMax: '1.5', orig: 0, musicVol: 0.15, autoSrt: '1', items: [], sel: -1, color: '#ffffff', txtFont: 'def', imgShape: 'circle', wm: '0', wmText: '', wmOp: 55, wmSpeed: 100, wmSize: 100, wmLogo: '0', wmLogoImg: null, cover: null, coverDur: '0.5', coverFit: 'crop', coverTexts: [], cvSel: -1,
               cvStyle: { font: 'def', color: '#ffd34d', stroke: '#000000', strokeW: 5, size: 100, bg: 'none' } };
   // ---- shared by the Step 5 SRT editor (5b) and drawPrev ----
   const X = { on: false, t: 0, pi: 0, sel: -1, undo: [], zoom: 40, playing: false };
   let xPage = () => {};
+  let keepUI = () => {}; // Step 4 "keep the original length" status (set up further below)
   // SRT Edit / Render WITHOUT a voice-over: the (edited) video is the timeline, cue times = edited-video times, plan = one 1:1 piece.
   const noVo = () => !ST.mixed;
   function vplan() {
@@ -98,7 +99,20 @@
       <h4 class="rs-h4">ဘာသာပြန်ပြီးမှ လုပ်မယ့်အချက်</h4>
       <div class="rs-tools"><button id="rsTlStrip" class="rs-btn">။ ၊ ! ? ဖယ်ရန် (STRIP)</button><button id="rsTlSpd" class="rs-btn">READING SPEED FIX</button><button id="rsTlTs" class="rs-btn">TIMESTAMP CHECK</button><button id="rsTlUn" class="rs-btn">ဘာသာမပြန်ရသေးတာ CHECK</button><button id="rsTlRetry" class="rs-btn">ကျန်တာပြန်ဘာသာပြန်ရန် (RETRY)</button></div>
       <div id="rsTlRep" class="rs-rep"></div><div id="rsSegs3" class="rs-segs"></div></section>
-    <section class="rs-card holo-glass" data-p="4"><div class="rs-grid" id="rsVoSet"></div>
+    <section class="rs-card holo-glass" data-p="4">
+      <div class="rs-wcard rs-keep" id="rsKeep">
+        <div class="rs-wt"><div><b>မူရင်း video အရှည်အတိုင်း ထုတ်မယ်</b><small>10 မိနစ် video → 10 မိနစ် ပြန်ထွက်မယ်</small></div><label class="rs-sw"><input type="checkbox" id="rsKeepOn" aria-label="မူရင်း video အရှည်အတိုင်း ထုတ်မယ်"><i></i></label></div>
+        <div id="rsKeepBox" hidden>
+          <p class="rs-note">• စကားပြောချိန် — မူရင်းအသံကို ဖယ်မယ်<br>• စကားမပြောချိန် — မူရင်း နောက်ခံအသံ / Effect ကို ဆက်ထားမယ်<br>• မြန်မာ Recap အသံကို မူရင်းစကားပြောတဲ့ အချိန်နေရာမှာ ထည့်မယ်</p>
+          <h4 class="rs-h4">စကားပြောချိန် မူရင်းအသံ</h4>${tiles('kMode', [['mute', 'အသံပိတ် (သေချာ)'], ['cut', 'BGM ချန်ကြည့် (Stereo)']])}
+          <p class="rs-note" id="rsKeepModeNote"></p>
+          ${rng('kBg', 'နောက်ခံအသံ ပမာဏ', 0, 150, 5, 100, '%')}
+          ${rng('kPad', 'စကားသံ အစ/အဆုံးမှာ အပိုဖယ်ချိန်', 0, 0.5, 0.05, 0.15, 's')}
+          ${sel('kMax', 'မြန်မာအသံ ရှည်နေရင် အများဆုံး ဘယ်လောက် အမြန်ညှိမလဲ', [['1.3', '1.3x (သဘာဝ အကျဆုံး)'], ['1.5', '1.5x (အကြံပြု)'], ['1.75', '1.75x'], ['2', '2x']])}
+        </div>
+        <p class="rs-note" id="rsKeepSt"></p>
+      </div>
+      <div class="rs-grid" id="rsVoSet"></div>
       <div class="rs-nara"><select id="rsNara" hidden>${opt('', '')}${opt('shoon', 'Shoon')}${opt('thazin', 'Thazin')}${opt('ko-banyar', 'Ko Banyar')}${opt('htet-myat', 'Htet Myat')}</select>
         <div class="nv-seg" id="nvSeg"><span data-m="off" role="button" tabindex="0">Voice Over</span><span data-m="nara" role="button" tabindex="0">Nara <small>အခမဲ့</small></span></div>
         <div id="nvBox" hidden>
@@ -195,7 +209,7 @@
       </div>
       <div class="rs-tabs rs-ibar">${[['ratio', 'RATIO'], ['thumb', 'THUMBNAIL'], ['size', 'SIZE'], ['quality', 'QUALITY'], ['move', 'MOVE'], ['zoom', 'ZOOM'], ['fill', 'FILL'], ['mirror', 'MIRROR'], ['frame', 'FRAME'], ['fairuse', 'FAIR USE'], ['look', 'LOOK'], ['overlay', 'OVERLAY'], ['music', 'MUSIC'], ['sub', 'SUBTITLE'], ['extras', 'EXTRAS']].map(([t, n]) => `<div class="rs-tab" data-t="${t}" tabindex="0"><i class="fa-solid ${({ ratio: 'fa-crop-simple', thumb: 'fa-photo-film', size: 'fa-image', quality: 'fa-gauge-high', move: 'fa-up-down-left-right', zoom: 'fa-magnifying-glass-plus', fill: 'fa-border-all', mirror: 'fa-table-columns', frame: 'fa-vector-square', fairuse: 'fa-expand', look: 'fa-wand-magic-sparkles', overlay: 'fa-layer-group', music: 'fa-music', sub: 'fa-closed-captioning', extras: 'fa-sliders' })[t]}"></i><span>${n}</span></div>`).join('')}</div>
       <div class="rs-act2"><button id="rsRender" class="rs-btn rs-big"><i class="fa-solid fa-play"></i> Start render</button><button id="rsStopR" class="rs-btn rs-big rs-stop" disabled><i class="fa-solid fa-stop"></i> Stop</button></div>
-      <div class="rs-note">ဗီဒီယိုကို အသံအလိုက် အမြန်/အနှေး ညှိထုတ်မှာမို့ အရှည်က အသံအရှည်အတိုင်း ဖြစ်ပါမယ်။ Render ပြီးတဲ့အထိ ဒီစာမျက်နှာကို ဖွင့်ထားပါ။</div>
+      <div class="rs-note" id="rsRNote">ဗီဒီယိုကို အသံအလိုက် အမြန်/အနှေး ညှိထုတ်မှာမို့ အရှည်က အသံအရှည်အတိုင်း ဖြစ်ပါမယ်။ Render ပြီးတဲ့အထိ ဒီစာမျက်နှာကို ဖွင့်ထားပါ။</div>
       <h4 class="rs-h4">Output</h4><div id="rsOut"><div class="rs-note">Render ပြီးရင် ရလဒ်ဗီဒီယို ဒီမှာ ပေါ်မယ်။</div></div></section>
   </div>
   <div class="rs-pg" id="rsPg" hidden><div class="rs-pgh"><b id="rsPgL">Progress</b><span id="rsPgN">0%</span></div><div class="rs-bar"><i id="rsBar"></i></div><small id="rsPgD"></small></div>
@@ -418,7 +432,7 @@
 
   // ---- step list / pages ----
   function refreshList(extra) {
-    showQEst();
+    showQEst(); keepUI();
     const info = Object.assign({ 1: ST.file ? `${fmtT(ST.dur)} · ${ST.w}×${ST.h}` : 'ဗီဒီယို မရွေးရသေးပါ', 2: ST.subs.length ? ST.subs.length + ' segments' : '', 3: ST.subs.some(s => s.translatedText) ? targetLangSelect.value : '', 4: ST.mixed ? fmtT(ST.mixed.duration) : '', 5: '' }, extra);
     $$('.rs-step').forEach((d, i) => { const n = i + 1, ok = ST.done[n]; d.classList.toggle('ok', !!ok); d.querySelector('small').textContent = info[n] || ''; d.querySelector('.rs-badge').textContent = ok ? 'Completed' : 'Pending'; d.querySelector('.rs-ck').innerHTML = ok ? '<i class="fa-solid fa-check"></i>' : n; });
   }
@@ -455,7 +469,7 @@
   // ---- 1 Import ----
   $('#rsFile').addEventListener('change', e => {
     const f = e.target.files[0]; if (!f) return;
-    Object.assign(ST, { file: f, subs: [], mixed: null, plan: [], cues: [], done: {}, hid: null, srcDur: 0, clips: [], subSig: null }); renderSegs(); clearCover();
+    Object.assign(ST, { file: f, subs: [], mixed: null, plan: [], cues: [], done: {}, hid: null, srcDur: 0, clips: [], subSig: null, keep: false, keepInfo: null }); dropVoices(); renderSegs(); clearCover();
     if (ST.url) URL.revokeObjectURL(ST.url); ST.url = URL.createObjectURL(f);
     $('#rsInV').hidden = true; pv.src = ST.url; pv.load(); // the edited preview now lives inside Step 1
     prog('Step 1 · ဗီဒီယို ဖတ်နေသည်', null, f.name);
@@ -570,7 +584,7 @@
   // ---- editing (every change goes through setClips so Undo / Redo and "results are now stale" work in one place) ----
   const needsReset = next => !!((ST.subs.length || ST.mixed) && sigOf(next) !== (ST.subSig || fullSig()));
   function invalidate() {
-    ST.subs = []; ST.mixed = null; ST.plan = []; ST.cues = []; ST.subSig = null; [2, 3, 4, 5].forEach(n => { delete ST.done[n]; });
+    ST.subs = []; ST.mixed = null; ST.plan = []; ST.cues = []; ST.subSig = null; ST.keep = false; ST.keepInfo = null; dropVoices(); [2, 3, 4, 5].forEach(n => { delete ST.done[n]; });
     renderSegs(); log('⚠ Timeline ပြောင်းသွားလို့ Step 2–5 ကို ပြန်လုပ်ရပါမယ်');
   }
   function afterEdit() {
@@ -930,7 +944,7 @@
     const r = voResults[i]; if (!r) return; stopFin();
     if (i !== finalIdx) {
       try { const ac = new (window.AudioContext || window.webkitAudioContext)(); ST.mixed = await ac.decodeAudioData(await r.wav.arrayBuffer()); ac.close(); } catch (e) { return log('⚠ အသံ ပြန်ဖွင့်မရပါ: ' + e.message); }
-      ST.cues = r.cues; ST.plan = r.plan; ST.voLabel = r.label;
+      ST.cues = r.cues; ST.plan = r.plan; ST.voLabel = r.label; ST.keep = !!r.keep; ST.keepInfo = r.info || null; ST.vplanAuto = false; S.keepLen = r.keep ? '1' : '0'; X.undo = [];
       if (ST.voUrl) URL.revokeObjectURL(ST.voUrl); ST.voUrl = URL.createObjectURL(r.wav); plAu.src = ST.voUrl;
       setVoLinks(r.wav, r.srt); finalIdx = i; refreshList(); log('✓ Final voice: ' + r.label);
     }
@@ -938,8 +952,9 @@
   }
   $('#rsFinal').addEventListener('click', () => { const box = $('#rsFinalBox'); if (box.hidden) renderFinal(); else stopFin(); box.hidden = !box.hidden; });
   // called when a voice-over finished: keep it in the "Choose Final Voice" list (last 3), show status + Regenerate
-  function voDone(label, sub, wav, srtBlob) {
-    ST.voLabel = label; voResults.push({ label, sub, wav, srt: srtBlob, cues: ST.cues, plan: ST.plan }); while (voResults.length > 3) voResults.shift();
+  function voDone(label, sub, a, build) {
+    ST.voLabel = label; voResults.push({ label, sub, wav: a.wav, srt: build.srt, cues: a.cues, plan: a.plan, keep: a.keep, info: a.info, sig: a.sig, build }); while (voResults.length > 3) voResults.shift();
+    voResults.slice(0, -2).forEach(r => { r.build = null; }); // raw clips are large: only the 2 newest can be re-arranged
     finalIdx = voResults.length - 1; paintFinal(); $('#rsFinalBox').hidden = true;
     const s = Math.round(ST.mixed.duration), m = Math.floor(s / 60);
     $('#rsVoDone').textContent = 'ပြီးပါပြီ · line ' + mm(ST.cues.length) + ' ကြောင်း · ' + (m ? mm(m) + ' မိနစ် ' : '') + mm(s % 60) + ' စက္ကန့်';
@@ -966,7 +981,7 @@
     if (!ST.file) return log('⚠ ဗီဒီယိုဖိုင်ကို Step 1 မှာ ပြန်ရွေးပါ (ပျောက်တဲ့အပိုင်းကို အသံကနေ ပြန်ဖြတ်ရမှာမို့)');
     const before = currentTranscribeResult.srt; await handleRetryMissing(); const after = currentTranscribeResult.srt;
     if (after && after !== before) {
-      const had = ST.subs.some(x => x.translatedText); ST.subs = parseSrt(after); renderSegs(); refreshList();
+      const had = ST.subs.some(x => x.translatedText), startOf = x => String(x.timeLine).split('-->')[0].trim(), orig = new Map(ST.subs.filter(x => x.srcTime).map(x => [startOf(x), x.srcTime])); ST.subs = parseSrt(after); ST.subs.forEach(x => { if (orig.has(startOf(x))) x.srcTime = orig.get(startOf(x)); }); renderSegs(); refreshList();
       if (had) { ST.done[3] = false; log('⚠ စာ ပြောင်းသွားလို့ Step 3 ကို ပြန်လုပ်ပါ'); }
       if (window.History2) History2.recapDirty();
     }
@@ -978,7 +993,7 @@
   const syncTr = () => { lastTranslatedSubs = ST.subs; const t = rebuildSrt(ST.subs, { preserveIndex: true }); srtOutput.value = t; srtOutputMeta.textContent = `Subtitles: ${ST.subs.length} | Characters: ${t.length}`; return t; };
   const tlAct = fn => async () => { if (!hasTr()) return log('⚠ ဘာသာပြန်အရင်လုပ်ပါ (Step 3)'); $('#rsTlRep').innerHTML = ''; syncTr(); await fn(); renderSegs(); if (window.History2) History2.recapDirty(); };
   run('#rsTlStrip', tlAct(async () => { stripMyanmarPunctBtn.click(); }));
-  run('#rsTlSpd', tlAct(async () => { fixReadingSpeedBtn.click(); }));
+  run('#rsTlSpd', tlAct(async () => { ST.subs.forEach(s => { if (!s.srcTime) s.srcTime = s.timeLine; }); fixReadingSpeedBtn.click(); }));
   run('#rsTlTs', tlAct(async () => { checkTimestampsOutputBtn.click(); }));
   run('#rsTlUn', tlAct(async () => { checkUntranslatedBtn.click(); }));
   run('#rsTlRetry', tlAct(async () => { retryUntranslatedBtn.click(); await waitFlag(() => isRetryingUntranslated); }));
@@ -988,6 +1003,7 @@
 
   // ---- 4 Voice Over: Text→Speech tab's voice (Edge Thiha/Nilar or Gemini) and settings ----
   run('#rsVo', async () => {
+    await layoutJob;
     const subs = ST.subs, total = subs.length;
     if (!total || subs.every(s => !(s.translatedText || '').trim())) return log('⚠ ဘာသာပြန်အရင်လုပ်ပါ (Step 3)');
     readTtsSettings(); const nara = $('#rsNara').value, voice = voiceSelect.value, edge = !nara && String(voice).startsWith('edge:');
@@ -1042,37 +1058,162 @@
     await Promise.all(Array.from({ length: Math.min(nara ? 1 : TTS_WORKERS, groups.length) }, worker));
     if (typeof setEdgeProsody === 'function') setEdgeProsody(0, 0);
     if (ttsAborted) return log('ရပ်လိုက်သည်');
-    let cursor = 0; const place = []; ST.cues = []; ST.plan = [];
-    groups.forEach((g, gi) => {
-      const c = clips[gi]; if (!c) return;
-      const gLen = c.f.length / c.sr / rate, tot = g.items.reduce((n, x) => n + x.n, 0); let off = 0;
-      place.push({ c, start: cursor });
-      g.items.forEach(it => {
-        const len = gLen * it.n / tot, prev = ST.plan.length ? ST.plan[ST.plan.length - 1].vb : 0, va = it.tm ? it.tm.start : prev, vb = it.tm ? it.tm.end : va + len;
-        ST.cues.push({ a: cursor + off, b: cursor + off + len, text: it.t }); ST.plan.push({ o: cursor + off, len, va, vb }); off += len;
+    const build = { groups: groups.map(g => ({ items: g.items.map(x => ({ t: x.t, tm: x.tm, n: x.n })) })), clips, rate, pause, warm, srt: new Blob([rebuildSrt(subs, { preserveIndex: true })], { type: 'text/plain;charset=utf-8'}) };
+    const res = await assembleVoice(build); applyVoice(res, build);
+    const made = clips.filter(Boolean).length;
+    mark(4); log(`✓ Voice over ပြီး (${made}/${groups.length} အပိုင်း) · ${Math.round(res.length)}s`);
+    voDone(nara ? $('#rsNara').selectedOptions[0].text : (voiceSelect.selectedOptions[0] || {}).text || 'Voice', (nara ? 'Nara' : edge ? 'Edge' : 'Gemini') + ' · ' + speed.toFixed(1) + 'x', res, build);
+    keepUI();
+  });
+
+  /*KEEP-PURE-BEGIN*/
+  // WSOLA time-stretch: speech gets faster WITHOUT the pitch going up (rate 1.4 = 1.4x faster).
+  function wsolaStretch(x, sr, rate) {
+    if (!(rate > 1.001)) return x;
+    const outLen = Math.max(1, Math.floor(x.length / rate)), N = Math.round(sr * 0.03) & ~1, H = N >> 1, seek = Math.round(sr * 0.01);
+    if (x.length < N * 3) return x.slice(0, outLen);
+    const win = new Float32Array(N); for (let i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N);
+    const out = new Float32Array(outLen + N), norm = new Float32Array(outLen + N); let prev = 0;
+    for (let k = 0; k * H < outLen; k++) {
+      let pos = 0;
+      if (k) {
+        const ideal = Math.round(k * H * rate), ref = prev + H; let best = -Infinity; pos = ideal; // ref = what naturally follows the previous frame
+        for (let d = -seek; d <= seek; d += 2) {
+          const p = ideal + d; if (p < 0 || p + H > x.length) continue;
+          let xy = 0, yy = 1e-9; for (let i = 0; i < H; i += 4) { const a = x[ref + i] || 0, b = x[p + i]; xy += a * b; yy += b * b; }
+          const sc = xy / Math.sqrt(yy); if (sc > best) { best = sc; pos = p; }
+        }
+      }
+      pos = Math.max(0, Math.min(pos, x.length - 1));
+      const at = k * H; for (let i = 0; i < N && pos + i < x.length; i++) { out[at + i] += x[pos + i] * win[i]; norm[at + i] += win[i]; }
+      prev = pos;
+    }
+    for (let i = 0; i < outLen; i++) if (norm[i] > 1e-3) out[i] /= norm[i];
+    return out.slice(0, outLen);
+  }
+  // items [{want, len}] in time order -> each gets a start and a speed so everything stays inside 0..D without overlap.
+  // A line is sped up only when it would run into the next one; null = it cannot fit even at 3x.
+  function fitTimeline(items, D, maxRate, gap) {
+    const n = items.length, room = D - gap * Math.max(n - 1, 0); if (!(room > 0)) return null;
+    let floor = 1, out;
+    for (;;) {
+      let cur = 0;
+      out = items.map((it, i) => {
+        const start = Math.max(it.want, cur), avail = (i + 1 < n ? items[i + 1].want - gap : D) - start;
+        const rate = Math.max(floor, it.len > avail ? Math.min(maxRate, it.len / Math.max(avail, 0.05)) : 1), dur = it.len / rate;
+        cur = start + dur + gap; return { start, rate, dur, want: it.want };
       });
-      cursor += gLen + pause;
-    });
-    const SR = 24000, secs = cursor + 1; if (secs > 3600) log('⚠ ၁ နာရီထက် ရှည်ရင် ဖုန်း memory မလောက်နိုင်ပါ');
+      if (out.reduce((t, o) => t + o.dur, 0) <= room) break;
+      if (floor >= 3) return null;
+      floor = Math.min(3, floor * 1.03);
+    }
+    let limit = D; // whatever sticks out past the end moves earlier
+    for (let i = n - 1; i >= 0; i--) { const o = out[i]; if (o.start + o.dur > limit) o.start = Math.max(0, limit - o.dur); limit = o.start - gap; }
+    return { items: out, sped: out.filter(o => o.rate > 1.02).length, top: out.reduce((m, o) => Math.max(m, o.rate), 1), lag: out.reduce((m, o) => Math.max(m, o.start - o.want), 0) };
+  }
+  // [[start,end]] of original speech -> padded, sorted, merged (gaps under 0.35 s stay muted so the background does not "pump")
+  function speechSpans(times, pad, D) {
+    const m = [];
+    times.filter(t => t && t[1] > t[0]).map(t => [Math.max(0, t[0] - pad), Math.min(D, t[1] + pad)]).filter(t => t[1] > t[0]).sort((p, q) => p[0] - q[0])
+      .forEach(t => { const l = m[m.length - 1]; if (l && t[0] - l[1] < 0.35) l[1] = Math.max(l[1], t[1]); else m.push(t); });
+    return m;
+  }
+  function inSpan(spans, t) { let lo = 0, hi = spans.length - 1; while (lo <= hi) { const k = (lo + hi) >> 1; if (t < spans[k][0]) hi = k - 1; else if (t >= spans[k][1]) lo = k + 1; else return true; } return false; }
+  /*KEEP-PURE-END*/
+  const speechNow = D => speechSpans(ST.subs.map(s => { const t = srtCueTimes({ timeLine: s.srcTime || s.timeLine }); return t && [t.start, t.end]; }), +S.kPad, D);
+  const voSig = () => S.keepLen === '1' ? 'keep' + S.kMax : 'free';
+
+  // clips -> narration track + subtitle cues + video plan
+  async function assembleVoice(b) {
+    const SR = 24000, cues = [], place = []; let plan = [], keep = S.keepLen === '1', info = null, length = 0, secs = 0;
+    const sig = voSig(), live = b.groups.map((g, i) => ({ g, c: b.clips[i] })).filter(x => x.c);
+    const addCues = (g, start, dur) => { const tot = g.items.reduce((n, x) => n + x.n, 0); let off = 0; return g.items.map(it => { const len = dur * it.n / tot, a = start + off; off += len; return { it, a, len }; }); };
+    if (keep) { // output = the video's own timeline: every line starts where the original line was spoken
+      const D = edDur() || ST.dur || 0; if (!(D > 0)) throw new Error('ဗီဒီယို အရှည် မသိရပါ — Step 1 မှာ ဗီဒီယို ပြန်ရွေးပါ');
+      let last = 0;
+      const items = live.map(x => { const tm = x.g.items[0].tm, want = Math.min(D, tm ? Math.max(tm.start, 0) : last), e = x.g.items[x.g.items.length - 1].tm; last = e ? e.end : want; return { want, len: x.c.f.length / x.c.sr / b.rate }; });
+      const fit = fitTimeline(items, D, +S.kMax || 1.5, Math.min(b.pause, 0.08));
+      if (!fit) { keep = false; log('⚠ မြန်မာအသံက video ထက် အရမ်းရှည်လွန်းလို့ (3x နဲ့တောင် မဆံ့) မူရင်းအရှည်အတိုင်း မထုတ်နိုင်ပါ — ပုံမှန် mode နဲ့ ထုတ်ထားပါတယ်။ Step 3 စာကို တိုအောင်ပြင်ပြီး Regenerate လုပ်ပါ'); }
+      else {
+        for (let i = 0; i < live.length; i++) {
+          const x = live[i], r = fit.items[i], f = r.rate > 1.001 ? wsolaStretch(x.c.f, x.c.sr, r.rate) : x.c.f;
+          place.push({ c: { f, sr: x.c.sr }, start: r.start });
+          addCues(x.g, r.start, r.dur).forEach(q => cues.push({ a: q.a, b: Math.min(D, q.a + q.len), text: q.it.t }));
+          if (i % 20 === 19) { prog('Step 4 · အချိန် ညှိနေသည်', i / live.length, (i + 1) + ' / ' + live.length); await new Promise(ok => setTimeout(ok)); }
+        }
+        // the video plays 1:1; it is only split at the lines so "random mirror" and re-syncing keep working
+        const cut = [0]; cues.forEach(q => { if (q.a - cut[cut.length - 1] >= 1 && D - q.a >= 1) cut.push(q.a); }); cut.push(D);
+        plan = cut.slice(0, -1).map((a, i) => ({ o: a, len: cut[i + 1] - a, va: a, vb: cut[i + 1] }));
+        secs = length = D; info = { sped: fit.sped, top: fit.top, lag: fit.lag, lines: live.length };
+        log('✓ Video အရှည် ' + fmtT(D) + ' အတိုင်း စီပြီး — အမြန်ညှိ ' + fit.sped + '/' + live.length + ' အပိုင်း (အမြင့်ဆုံး ' + fit.top.toFixed(2) + 'x) · အများဆုံး နောက်ကျ ' + fit.lag.toFixed(1) + 's');
+        if (fit.top > (+S.kMax || 1.5) + 0.02) log('⚠ စာများလွန်းလို့ သတ်မှတ်ထားတာထက် ပိုမြန်အောင် (' + fit.top.toFixed(2) + 'x) ညှိရပါတယ် — Step 3 စာကို တိုအောင်ပြင်ရင် ပိုကောင်းပါမယ်');
+      }
+    }
+    if (!keep) { // the video follows the narration (length = length of the voice)
+      let cursor = 0;
+      live.forEach(x => {
+        const gLen = x.c.f.length / x.c.sr / b.rate; place.push({ c: x.c, start: cursor });
+        addCues(x.g, cursor, gLen).forEach(q => {
+          const tm = q.it.tm, prev = plan.length ? plan[plan.length - 1].vb : 0, va = tm ? tm.start : prev, vb = tm ? tm.end : va + q.len;
+          cues.push({ a: q.a, b: q.a + q.len, text: q.it.t }); plan.push({ o: q.a, len: q.len, va, vb });
+        });
+        cursor += gLen + b.pause;
+      });
+      length = cursor; secs = cursor + 1;
+    }
+    if (secs > 3600) log('⚠ ၁ နာရီထက် ရှည်ရင် ဖုန်း memory မလောက်နိုင်ပါ');
     const oc = new OfflineAudioContext(1, Math.ceil(secs * SR), SR);
     let tail = oc.destination; // "warm" = a little low-end body, softer digital sibilance, gentle compression
-    if (warm) {
+    if (b.warm) {
       const lo = oc.createBiquadFilter(), hi = oc.createBiquadFilter(), cp = oc.createDynamicsCompressor(), mk = oc.createGain();
       lo.type = 'lowshelf'; lo.frequency.value = 180; lo.gain.value = 2.5; hi.type = 'highshelf'; hi.frequency.value = 6500; hi.gain.value = -3;
       cp.threshold.value = -24; cp.ratio.value = 3; cp.attack.value = 0.01; cp.release.value = 0.2; mk.gain.value = 1.25;
       lo.connect(hi); hi.connect(cp); cp.connect(mk); mk.connect(oc.destination); tail = lo;
     }
-    place.forEach(({ c, start }) => { const b = oc.createBuffer(1, c.f.length, c.sr); b.copyToChannel(c.f, 0); const s = oc.createBufferSource(); s.buffer = b; s.playbackRate.value = rate; s.connect(tail); s.start(start); });
-    prog('Step 4 · အသံ ပေါင်းစပ်နေသည်', null, 'ခဏစောင့်ပါ'); ST.mixed = await oc.startRendering(); prog('Step 4 · Voice Over ✓', 1, Math.round(cursor) + ' စက္ကန့်');
-    const ch = ST.mixed.getChannelData(0), out = new Int16Array(ch.length);
-    for (let k = 0; k < ch.length; k++) { const v = clamp(ch[k], -1, 1); out[k] = v < 0 ? v * 32768 : v * 32767; }
-    const wav = createWavBlob(out.buffer, SR), srtBlob = new Blob([rebuildSrt(subs, { preserveIndex: true })], { type: 'text/plain;charset=utf-8'});
-    if (ST.voUrl) URL.revokeObjectURL(ST.voUrl); ST.voUrl = URL.createObjectURL(wav); const au = $('#rsAudio'); au.src = ST.voUrl; au.hidden = false;
-    const links = $('#rsVoLinks'); links.innerHTML = '';
-    dlBtn(links, 'WAV ဒေါင်းလုဒ်', () => wav, 'voiceover.wav'); dlBtn(links, 'SRT ဒေါင်းလုဒ်', () => srtBlob, 'translated.srt');
-    mark(4); log(`✓ Voice over ပြီး (${place.length}/${groups.length} အပိုင်း) · ${Math.round(cursor)}s`);
-    voDone(nara ? $('#rsNara').selectedOptions[0].text : (voiceSelect.selectedOptions[0] || {}).text || 'Voice', (nara ? 'Nara' : edge ? 'Edge' : 'Gemini') + ' · ' + speed.toFixed(1) + 'x', wav, srtBlob);
-  });
+    place.forEach(({ c, start }) => { const buf = oc.createBuffer(1, c.f.length, c.sr); buf.copyToChannel(c.f, 0); const s = oc.createBufferSource(); s.buffer = buf; s.playbackRate.value = b.rate; s.connect(tail); s.start(start); });
+    prog('Step 4 · အသံ ပေါင်းစပ်နေသည်', null, 'ခဏစောင့်ပါ'); const mixed = await oc.startRendering(); prog('Step 4 · Voice Over ✓', 1, Math.round(length) + ' စက္ကန့်');
+    const ch = mixed.getChannelData(0), pcm = new Int16Array(ch.length);
+    for (let k = 0; k < ch.length; k++) { const v = clamp(ch[k], -1, 1); pcm[k] = v < 0 ? v * 32768 : v * 32767; }
+    return { mixed, cues, plan, keep, info, sig, length, wav: createWavBlob(pcm.buffer, SR) };
+  }
+  function applyVoice(a, b) {
+    ST.mixed = a.mixed; ST.cues = a.cues; ST.plan = a.plan; ST.keep = a.keep; ST.keepInfo = a.info; ST.vplanAuto = false; X.undo = [];
+    if (ST.voUrl) URL.revokeObjectURL(ST.voUrl); ST.voUrl = URL.createObjectURL(a.wav); const au = $('#rsAudio'); au.src = ST.voUrl; au.hidden = false;
+    setVoLinks(a.wav, b.srt);
+  }
+  // switch flipped (or max speed changed) after the voice exists: re-arrange the same clips, no new TTS calls
+  let layoutJob = Promise.resolve();
+  function relayout() {
+    layoutJob = layoutJob.then(async () => {
+      const r = voResults[finalIdx];
+      if (!ST.mixed || !r || !r.build || r.sig === voSig() || $('#rsVo').disabled) return keepUI();
+      const a = await assembleVoice(r.build);
+      if (voResults[finalIdx] !== r || !ST.mixed) return keepUI(); // another project / voice was opened meanwhile
+      applyVoice(a, r.build); Object.assign(r, { wav: a.wav, cues: a.cues, plan: a.plan, keep: a.keep, info: a.info, sig: a.sig });
+      $('#rsVo').innerHTML = '<i class="fa-solid fa-play"></i> Regenerate'; refreshList(); drawPrev(); if (window.History2) History2.recapDirty();
+    }).catch(err => { log('✗ ' + ((err && err.message) || err)); failBar(); });
+    return layoutJob;
+  }
+  function dropVoices() { voResults.length = 0; finalIdx = -1; stopFin(); paintFinal(); $('#rsFinalBox').hidden = true; }
+
+  // original sound during the final render: full volume between the lines, muted (or centre-removed) while someone speaks
+  function makeDuck(ac, src, dest, centreCut) {
+    const up = ac.createGain(); up.channelCount = 2; up.channelCountMode = 'explicit'; up.channelInterpretation = 'speakers'; src.connect(up); // mono -> L = R
+    const full = ac.createGain(); full.gain.value = 0; up.connect(full); full.connect(dest);
+    let cut = null;
+    if (centreCut) { // dialogue usually sits in the middle of a stereo mix: keep only L−R, plus the deep bass
+      const sp = ac.createChannelSplitter(2); up.connect(sp);
+      const mix = (l, r) => { const sum = ac.createGain(); sum.channelCount = 1; sum.channelCountMode = 'explicit'; [l, r].forEach((k, ch) => { const g = ac.createGain(); g.gain.value = k; sp.connect(g, ch); g.connect(sum); }); return sum; };
+      cut = ac.createGain(); cut.gain.value = 0; mix(0.5, -0.5).connect(cut);
+      let low = mix(0.5, 0.5); for (let i = 0; i < 2; i++) { const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 120; low.connect(f); low = f; }
+      low.connect(cut); cut.connect(dest);
+    }
+    let was = '';
+    return (fullV, cutV, instant) => {
+      const key = fullV + '/' + cutV; if (key === was) return; was = key;
+      [[full, fullV], [cut, cutV]].forEach(([n, v]) => { if (!n) return; if (instant) n.gain.setValueAtTime(v, ac.currentTime); else n.gain.setTargetAtTime(v, ac.currentTime, 0.025); });
+    };
+  }
 
   // ---- 5 Render settings + painter (shared by preview and final render) ----
   const noise = document.createElement('canvas'); noise.width = noise.height = 256;
@@ -1339,8 +1480,8 @@
     const [W, H] = dims(640); if (pc.width !== W || pc.height !== H) { pc.width = W; pc.height = H; }
     const t = s2e(pv.currentTime), k = S.sub === '1' ? ST.plan.findIndex(x => t >= x.va && t < x.vb) : -1;
     const smp = S.sub === '1' && pv.paused && !$('.rs-panel[data-t="sub"]').hidden ? 'စာတန်းထိုး နမူနာ စာသား' : '';
-    const cuV = S.sub === '1' && noVo() ? ST.cues.find(q => t >= q.a && t < q.b) : null;
-    if (coverOnScreen()) drawCover(pg, W, H, true); else paint(pg, W, H, pv, { mirror: mirrorAt(Math.max(X.on ? X.pi : k, 0)), text: X.on ? xText() : noVo() ? (cuV ? cuV.text : smp) : k >= 0 && ST.cues[k] ? ST.cues[k].text : smp, sel: !X.on, t });
+    const byTime = noVo() || ST.keep, cuV = S.sub === '1' && byTime ? ST.cues.find(q => t >= q.a && t < q.b) : null;
+    if (coverOnScreen()) drawCover(pg, W, H, true); else paint(pg, W, H, pv, { mirror: mirrorAt(Math.max(X.on ? X.pi : k, 0)), text: X.on ? xText() : byTime ? (cuV ? cuV.text : smp) : k >= 0 && ST.cues[k] ? ST.cues[k].text : smp, sel: !X.on, t });
     if (!coverOnScreen()) drawSubGuides();
     const d = edDur() || pv.duration || 1; if (!seeking) $('#rsSeek').value = Math.round(t / d * 1000); $('#rsT').textContent = fmtT(t) + ' / ' + fmtT(d);
   }
@@ -1393,6 +1534,35 @@
   $$('input[data-k]').forEach(i => { const k = i.dataset.k, lab = $('[data-o="' + k + '"]'), show = () => { if (lab) lab.textContent = i.value + i.dataset.u; };
     i.addEventListener('input', () => { S[k] = +i.value; show(); drawPrev(); }); show(); });
   $$('select[data-k]').forEach(s => s.addEventListener('change', () => { S[s.dataset.k] = s.value; drawPrev(); }));
+  // ---- Step 4: "keep the original video length" switch + its settings (remembered on this phone) ----
+  const KEEP_KEY = 'neoyangon_recap_keep', KEEP_KEYS = ['keepLen', 'kMode', 'kBg', 'kPad', 'kMax'], KEEP_NOTE = $('#rsRNote').textContent;
+  const keepSave = () => safeLsSet(KEEP_KEY, JSON.stringify(Object.fromEntries(KEEP_KEYS.map(k => [k, S[k]]))));
+  function keepPaint() {
+    const on = S.keepLen === '1', kept = !!(ST.mixed && ST.keep), D = ST.subs.length ? (edDur() || ST.dur || 0) : 0, out = [];
+    $('#rsKeepOn').checked = on; $('#rsKeepBox').hidden = !on;
+    $('#rsKeepModeNote').textContent = S.kMode === 'cut' ? 'Stereo ဗီဒီယိုမှာ အလယ်က အသံကို ဖယ်ပြီး ဘေးက တေးသံ/Effect ကို ချန်ကြည့်ပါတယ်။ စကားသံ အနည်းငယ် ကျန်နိုင်ပြီး Mono ဗီဒီယိုမှာတော့ bass ပဲ ကျန်ပါမယ်။' : 'စကားပြောနေတဲ့ အချိန်အတွင်း မူရင်းအသံ တစ်ခုလုံး (အဲဒီအချိန်က နောက်ခံတေးသံ အပါအဝင်) ပိတ်ပါမယ်။';
+    if (ST.mixed && !!ST.keep !== on) out.push('⚠ အခုရှိတဲ့ အသံက ' + (ST.keep ? 'ON' : 'OFF') + ' mode နဲ့ ထုတ်ထားတာပါ — Step 4 မှာ Regenerate နှိပ်မှ ' + (on ? 'ON' : 'OFF') + ' ဖြစ်ပါမယ်');
+    else if (kept && ST.keepInfo) out.push('✓ အသံ ' + fmtT(ST.mixed.duration) + ' = video အရှည် · အမြန်ညှိ ' + ST.keepInfo.sped + '/' + ST.keepInfo.lines + ' အပိုင်း (အမြင့်ဆုံး ' + ST.keepInfo.top.toFixed(2) + 'x) · အများဆုံး နောက်ကျ ' + ST.keepInfo.lag.toFixed(1) + 's');
+    if (on && D > 0) { const sp = speechNow(D).reduce((n, x) => n + x[1] - x[0], 0); out.push('စကားပြောချိန် ' + fmtT(sp) + ' (' + Math.round(sp / D * 100) + '%) မှာ မူရင်းအသံ ဖယ်မယ် · ကျန် ' + fmtT(Math.max(0, D - sp)) + ' မှာ နောက်ခံအသံ ထားမယ်'); }
+    if (on) out.push('ဒီ mode မှာ Step 5 ရဲ့ “မူရင်းအသံ” / Master အစား အပေါ်က နောက်ခံအသံ ပမာဏကို သုံးပါတယ် (clip volume က ဆက်သက်ရောက်ပါတယ်)။');
+    $('#rsKeepSt').textContent = out.join('\n');
+    $('#rsRNote').textContent = kept ? 'ဗီဒီယိုက မူရင်းအရှည် (' + fmtT(ST.mixed.duration) + ') အတိုင်း ထွက်ပါမယ်။ စကားပြောချိန်မှာ မူရင်းအသံ ဖယ်ပြီး ကျန်ချိန်မှာ နောက်ခံအသံ ထားပါမယ်။ Render ပြီးတဲ့အထိ ဒီစာမျက်နှာကို ဖွင့်ထားပါ။' : KEEP_NOTE;
+  }
+  {
+    let saved = {}; try { saved = JSON.parse(safeLsGet(KEEP_KEY) || '{}') || {}; } catch (e) { /* defaults */ }
+    if (saved.keepLen === '1' || saved.keepLen === '0') S.keepLen = saved.keepLen;
+    if (saved.kMode === 'mute' || saved.kMode === 'cut') S.kMode = saved.kMode;
+    $('.rs-tiles[data-k="kMode"]')._paint();
+    ['kBg', 'kPad'].forEach(k => { const i = $('input[data-k="' + k + '"]'); if (Number.isFinite(saved[k])) i.value = saved[k]; i.dispatchEvent(new Event('input')); });
+    const mx = $('select[data-k="kMax"]'); if (['1.3', '1.5', '1.75', '2'].includes(saved.kMax)) S.kMax = saved.kMax; mx.value = S.kMax;
+    // re-arranging replaces the subtitle cues, so ask first when they were hand-edited in SRT Edit
+    const mayRearrange = () => { const r = voResults[finalIdx]; return !X.undo.length || !(ST.mixed && r && r.build) || confirm('SRT Edit မှာ ပြင်ထားတဲ့ စာတန်းအချိန်/စာတွေ ပြန်စီလိုက်ရင် ပျောက်ပါမယ်။ ဆက်လုပ်မလား?'); };
+    $('#rsKeepOn').addEventListener('change', e => { if (!mayRearrange()) { e.target.checked = S.keepLen === '1'; return; } S.keepLen = e.target.checked ? '1' : '0'; keepSave(); keepPaint(); relayout(); });
+    let lastMax = S.kMax;
+    mx.addEventListener('change', () => { if (!mayRearrange()) { mx.value = S.kMax = lastMax; return; } lastMax = S.kMax; keepSave(); relayout(); });
+    ['click', 'input', 'keydown'].forEach(ev => $('#rsKeepBox').addEventListener(ev, () => setTimeout(() => { keepSave(); keepPaint(); }, 0)));
+    keepUI = keepPaint; keepUI();
+  }
   $$('[data-reset]').forEach(b => b.addEventListener('click', () => b.dataset.reset.split(',').forEach(k => { const i = $('input[data-k="' + k + '"]'); i.value = k === 'zoom' ? 100 : 0; i.dispatchEvent(new Event('input')); })));
   (() => { // restore Frame border + Fair Use settings
     let saved = {}; try { saved = JSON.parse(safeLsGet(FX_KEY) || '{}') || {}; } catch (err) { /* ignore */ }
@@ -1730,7 +1900,10 @@
   // ---- final render: real-time canvas + MediaRecorder; video follows the narration timeline ----
   run('#rsRender', async () => {
     if (!ST.file) return log('⚠ ဗီဒီယို မရှိပါ (Step 1)');
-    const noV = noVo(); if (noV && !vplan()) return log('⚠ ဗီဒီယို ဖတ်လို့မရသေးပါ — ခဏစောင့်ပြီး ပြန်နှိပ်ပါ');
+    await layoutJob;
+    const noV = noVo(), keep = !noV && !!ST.keep, spans = keep ? speechNow(edDur() || ST.dur) : [];
+    if (keep && !spans.length) throw new Error('မူရင်းစကားပြောချိန် မသိရပါ — Step 2 စာထုတ်ထားတာ ရှိမှ စကားသံကို ဖယ်နိုင်ပါမယ်');
+    if (noV && !vplan()) return log('⚠ ဗီဒီယို ဖတ်လို့မရသေးပါ — ခဏစောင့်ပြီး ပြန်နှိပ်ပါ');
     if (noV) log('ℹ Voice Over မရှိ → video ရဲ့ မူရင်းအသံ' + (ST.cues.length ? ' + SRT ' + ST.cues.length + ' ခု' : ' (SRT မရှိ — စာတန်းမပါပါ)') + ' နဲ့ render လုပ်မည်');
     if (typeof MediaRecorder === 'undefined') throw new Error('ဒီ browser မှာ MediaRecorder မရှိပါ (Chrome သုံးပါ)');
     prog('Step 5 · ပြင်ဆင်နေသည်', null, 'ဖောင့် / ဗီဒီယို load လုပ်နေသည်'); pv.pause(); await loadFont(S.subFont); for (const id of new Set([...S.items.filter(x => x.type === 'text').map(x => x.font || 'def'), ...S.coverTexts.map(x => x.font)])) await loadFont(id); await document.fonts.ready; const L = { 480: 854, 720: 1280, 1080: 1920 }[S.size], [W, H] = dims(L), BR = vBits(W, H), AB = qOf().ab;
@@ -1739,8 +1912,13 @@
     const v = document.createElement('video'); v.playsInline = true; v.preload = 'auto'; v.src = ST.url;
     await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error('ဗီဒီယို ဖွင့်မရပါ')); });
     const ac = new (window.AudioContext || window.webkitAudioContext)(); await ac.resume(); const dest = ac.createMediaStreamDestination();
-    const vs = ac.createBufferSource(); if (ST.mixed) { vs.buffer = ST.mixed; vs.connect(dest); } const oVol = noV ? (S.orig > 0 ? S.orig : 1) : S.orig;
-    let og = null; if (oVol > 0) { og = ac.createGain(); og.gain.value = oVol * volAt(v.currentTime); ac.createMediaElementSource(v).connect(og); og.connect(dest); } else v.muted = true;
+    const vs = ac.createBufferSource(); if (ST.mixed) { vs.buffer = ST.mixed; vs.connect(dest); } const oVol = keep ? S.kBg / 100 : noV ? (S.orig > 0 ? S.orig : 1) : S.orig;
+    let duck = null, duckAt = () => {};
+    let og = null; if (oVol > 0 && !keep) { og = ac.createGain(); og.gain.value = oVol * volAt(v.currentTime); ac.createMediaElementSource(v).connect(og); og.connect(dest); } else if (oVol > 0) {
+      const cutMode = S.kMode === 'cut'; duck = makeDuck(ac, ac.createMediaElementSource(v), dest, cutMode);
+      duckAt = (src, instant) => { const lv = Math.round(oVol * volAt(src) * 1000) / 1000, talk = inSpan(spans, s2e(src)); duck(talk ? 0 : lv, talk && cutMode ? lv : 0, instant); };
+    } else v.muted = true;
+    if (keep) log('🔇 စကားပြောချိန် ' + spans.length + ' နေရာမှာ မူရင်းအသံ ' + (S.kMode === 'cut' && duck ? '(အလယ်အသံ) ' : '') + 'ဖယ်မည် · နောက်ခံအသံ ' + S.kBg + '%');
     let ms = null; const mf = $('#rsMusic').files[0];
     if (mf) { ms = ac.createBufferSource(); ms.buffer = await ac.decodeAudioData(await mf.arrayBuffer()); ms.loop = true; const gn = ac.createGain(); gn.gain.value = S.musicVol; ms.connect(gn); gn.connect(dest); }
     const stream = cv.captureStream(30); dest.stream.getAudioTracks().forEach(t => stream.addTrack(t));
@@ -1757,16 +1935,18 @@
       if (ended) return; const ot = ac.currentTime - t0;
       while (pi + 1 < plan.length && ot >= plan[pi + 1].o) { const p = plan[++pi]; v.playbackRate = clamp((p.vb - p.va) / p.len, 0.5, 3); const sv = e2s(p.va); if (Math.abs(v.currentTime - sv) > 0.6) v.currentTime = sv; }
       if (!gapFix(v)) return finish(); // skips the deleted parts; ends when the last clip ends
+      if (duck) duckAt(v.currentTime);
       if (og) { const gv = oVol * volAt(v.currentTime); if (Math.abs(og.gain.value - gv) > 0.001) og.gain.setTargetAtTime(gv, ac.currentTime, 0.02); }
-      if (ot > total + 0.3) return finish();
+      if (ot > total + (keep ? 0.02 : 0.3)) return finish();
       const cu = S.sub === '1' ? cues.find(x => ot >= x.a && ot < x.b) : null;
       paint(g, W, H, v, { mirror: mirrorAt(Math.max(pi, 0)), text: cu ? cu.text : '', sel: false, t: Math.max(ot, 0) }); prog('Step 5 · Render', clamp(ot / total, 0, 1), fmtT(Math.max(ot, 0)) + ' / ' + fmtT(total) + ' · ကျန် ' + fmtT(Math.max(total - ot, 0))); requestAnimationFrame(frame);
     }
     log('Render စတင်ပြီ — စာမျက်နှာကို မပိတ်ပါနဲ့'); rec.start(1000);
     t0 = ac.currentTime + 0.15 + intro; if (ST.mixed) vs.start(t0); ms && ms.start(t0 - intro); // narration waits for the thumbnail; music starts with it
-    if (intro) {
+    if (intro || keep) { // same-length mode: the video must start together with the narration, not 0.15 s before it
+      if (keep) { if (!gapFix(v)) finish(); duckAt(v.currentTime, true); }
       if (plan.length && Math.abs(v.currentTime - e2s(plan[0].va)) > 0.6) v.currentTime = e2s(plan[0].va);
-      await new Promise(ok => { const hold = () => { if (ended || ac.currentTime >= t0) return ok(); drawCover(g, W, H); prog('Step 5 · Thumbnail ထည့်နေသည်', null, intro + 's'); requestAnimationFrame(hold); }; hold(); });
+      await new Promise(ok => { const hold = () => { if (ended || ac.currentTime >= t0) return ok(); if (intro) { drawCover(g, W, H); prog('Step 5 · Thumbnail ထည့်နေသည်', null, intro + 's'); } else paint(g, W, H, v, { mirror: mirrorAt(0), text: '', sel: false, t: 0 }); requestAnimationFrame(hold); }; hold(); });
     }
     if (!ended) { await v.play(); frame(); }
     await done; if (wake) wake.release(); ac.close(); btn.disabled = true; prog('Step 5 · ဖိုင် ပြင်ဆင်နေသည်', null, 'ဗီဒီယိုကို ပေါင်းစည်းနေသည်');
@@ -1794,14 +1974,14 @@
       if (S.cover) { const c = coverCanvas(320); ST.thumb = c.toDataURL('image/jpeg', 0.7); }
       const blobOf = async u => { try { return u ? await (await fetch(u)).blob() : null; } catch (e) { return null; } };
       const n = Object.keys(ST.done).length;
-      return { id: ST.hid, tool: 'recap', title: ST.file ? ST.file.name.replace(/\.[^.]+$/, '') : 'Untitled Project', meta: n + '/5 steps', dur: ST.dur, w: ST.w, h: ST.h, done: { ...ST.done }, thumb: ST.thumb || '', srcDur: ST.srcDur, clips: JSON.parse(JSON.stringify(ST.clips)), subSig: ST.subSig,
+      return { id: ST.hid, tool: 'recap', title: ST.file ? ST.file.name.replace(/\.[^.]+$/, '') : 'Untitled Project', meta: n + '/5 steps', dur: ST.dur, w: ST.w, h: ST.h, done: { ...ST.done }, thumb: ST.thumb || '', srcDur: ST.srcDur, clips: JSON.parse(JSON.stringify(ST.clips)), subSig: ST.subSig, keep: ST.keep, keepInfo: ST.keepInfo,
         cover: ST.coverBlob || null, coverDur: S.coverDur, coverFit: S.coverFit, coverTexts: S.coverTexts.filter(t => t.text.trim()).map(t => ({ ...t })),
         subs: JSON.parse(JSON.stringify(ST.subs)), plan: ST.plan, cues: ST.cues, vo: await blobOf(ST.voUrl), out: await blobOf(ST.outUrl),
         src: ST.file && ST.file.size <= 120 * 1048576 ? ST.file : null, srcName: ST.file ? ST.file.name : '' };
     },
     async restore(rec) {
       Object.assign(ST, { subs: rec.subs || [], plan: rec.plan || [], cues: rec.cues || [], done: rec.done || {}, dur: rec.dur || 0, w: rec.w || 0, h: rec.h || 0, hid: rec.id, thumb: rec.thumb, mixed: null,
-        srcDur: rec.srcDur || rec.dur || 0, subSig: rec.subSig || null,
+        srcDur: rec.srcDur || rec.dur || 0, subSig: rec.subSig || null, keep: !!rec.keep, keepInfo: rec.keepInfo || null,
         clips: rec.clips && rec.clips.length ? rec.clips : (rec.srcDur || rec.dur ? [{ a: 0, b: rec.srcDur || rec.dur, vol: 1 }] : []) });
       if (rec.src) {
         ST.file = new File([rec.src], rec.srcName || 'video.mp4', { type: rec.src.type });
@@ -1809,7 +1989,7 @@
         $('#rsInV').hidden = true; pv.src = ST.url; pv.load(); // the edited preview now lives inside Step 1
         paintChips();
       } else { ST.file = null; $('#rsChips').innerHTML = '<span>ဗီဒီယိုဖိုင်ကို မသိမ်းထားပါ — Step 1 မှာ ပြန်ရွေးပါ</span>'; }
-      edLoad();
+      edLoad(); dropVoices(); if (rec.vo) S.keepLen = rec.keep ? '1' : '0';
       if (rec.vo) {
         if (ST.voUrl) URL.revokeObjectURL(ST.voUrl); ST.voUrl = URL.createObjectURL(rec.vo); const au = $('#rsAudio'); au.src = ST.voUrl; au.hidden = false;
         try { const ac = new (window.AudioContext || window.webkitAudioContext)(); ST.mixed = await ac.decodeAudioData(await rec.vo.arrayBuffer()); ac.close(); } catch (e) { log('⚠ အသံ ပြန်ဖွင့်မရပါ: ' + e.message); }

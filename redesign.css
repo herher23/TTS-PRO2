@@ -414,3 +414,12 @@ html[data-theme] main button.rs-stop[class]:disabled{opacity:.4}
 .rs section[data-p="5"] .rs-btn{min-height:50px;font-size:15px}
 html[data-theme] main button.rs-ic{min-height:46px;width:46px;font-size:16px}
 .rs-tab{padding:10px 16px;font-size:13.5px}
+
+/* Step 4: keep-the-original-length switch */
+.rs-keep .rs-wt b{font-size:15.5px;line-height:1.5}
+.rs-keep .rs-wt small{font-size:12.5px}
+#rsKeepBox{display:flex;flex-direction:column;gap:12px}
+#rsKeepBox .rs-tiles{grid-template-columns:1fr 1fr}
+#rsKeepBox .rs-tile{padding:12px 6px;font-size:13px}
+#rsKeepSt{white-space:pre-line;line-height:1.7}
+#rsKeepSt:empty{display:none}
