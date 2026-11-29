@@ -355,3 +355,7 @@ html[data-theme] main .lk button.lk-f{display:flex;flex-direction:column;align-i
 html[data-theme] main .lk button.lk-f span{font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink)!important}
 html[data-theme] main .lk button.lk-f.on canvas{border-color:var(--b2)}
 html[data-theme] main .lk button.lk-f.on span{color:var(--b2)!important}
+
+/* Step 5 THUMBNAIL: text editor */
+#rsCoverBox,#rsCvEdit{display:flex;flex-direction:column;gap:10px}
+#rsCvText{box-sizing:border-box;width:100%;min-height:64px;resize:vertical;line-height:1.7}

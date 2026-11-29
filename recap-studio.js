@@ -12,7 +12,8 @@
   const STEPS = ['Video Import', 'Transcription', 'Translation', 'Voice Over', 'Render'];
   const ST = { file: null, url: '', dur: 0, w: 0, h: 0, subs: [], mixed: null, cues: [], plan: [], done: {} };
   const S = { ratio: '16:9', size: '720', quality: (['small', 'balanced', 'high'].includes(safeLsGet('neoyangon_recap_quality')) ? safeLsGet('neoyangon_recap_quality') : 'balanced'), mx: 0, my: 0, zoom: 100, fill: 'blur', mirror: 'off', grain: 0, hue: 0, look: 'none', sub: '1', subSize: 100, subY: 92, subFont: 'def', subColor: '#ffffff', subStroke: '#000000', subStrokeW: 4,
-              orig: 0, musicVol: 0.15, autoSrt: '1', items: [], sel: -1, color: '#ffffff', txtFont: 'def', imgShape: 'circle', wm: '0', wmText: '', wmOp: 55, wmSpeed: 100, wmSize: 100, wmLogo: '0', wmLogoImg: null, cover: null, coverDur: '0.5', coverFit: 'crop' };
+              orig: 0, musicVol: 0.15, autoSrt: '1', items: [], sel: -1, color: '#ffffff', txtFont: 'def', imgShape: 'circle', wm: '0', wmText: '', wmOp: 55, wmSpeed: 100, wmSize: 100, wmLogo: '0', wmLogoImg: null, cover: null, coverDur: '0.5', coverFit: 'crop', coverTexts: [], cvSel: -1,
+              cvStyle: { font: 'def', color: '#ffd34d', stroke: '#000000', strokeW: 5, size: 100, bg: 'none' } };
   const tiles = (k, vals) => `<div class="rs-tiles" data-k="${k}">${vals.map(([v, t]) => `<div class="rs-tile" data-v="${v}" tabindex="0">${t}</div>`).join('')}</div>`;
   const rng = (k, label, min, max, step, val, u) => `<label>${label} <b data-o="${k}"></b><input type="range" data-k="${k}" data-u="${u || ''}" min="${min}" max="${max}" step="${step}" value="${val}"></label>`;
   const cdots = k => `<div class="rs-cd" data-k="${k}">${['#ffffff', '#ffd34d', '#ff9f1c', '#ff5b5b', '#59d46a', '#22d3ee', '#4da3ff', '#e879f9', '#000000'].map(c => `<span data-c="${c}" style="background:${c}" tabindex="0"></span>`).join('')}<input type="color" aria-label="Custom colour"></div>`;
@@ -85,7 +86,19 @@
         <div class="rs-panel" data-t="ratio"><h4 class="rs-h4">OUTPUT RATIO</h4>${tiles('ratio', [['16:9', '16:9'], ['9:16', '9:16'], ['1:1', '1:1'], ['orig', 'Original'], ['3:4', '3:4'], ['4:3', '4:3'], ['4:5', '4:5']])}</div>
         <div class="rs-panel" data-t="thumb" hidden><h4 class="rs-h4">THUMBNAIL</h4>
           <label>ဖုန်းထဲက Thumbnail ပုံ ရွေးပါ<input id="rsCover" class="rs-in" type="file" accept="image/*"></label>
-          <div id="rsCoverBox" hidden><h4 class="rs-h4">ဗီဒီယိုအစမှာ ပြမယ့် ကြာချိန်</h4>${tiles('coverDur', [['0.1', '0.1s'], ['0.5', '0.5s'], ['1', '1s'], ['2', '2s'], ['3', '3s']])}
+          <div id="rsCoverBox" hidden><h4 class="rs-h4">THUMBNAIL ပေါ်မှာ စာရေးရန်</h4>
+            <textarea id="rsCvText" class="rs-in" rows="2" placeholder="ဒီမှာ စာရိုက်ပါ..." aria-label="Thumbnail စာ"></textarea>
+            <button id="rsCvNew" class="rs-btn" type="button" hidden>+ နောက်ထပ် စာတစ်ခု</button>
+            <p class="rs-note">စာရိုက်တာနဲ့ ပုံပေါ်မှာ ပေါ်ပါမယ်။ စာကို လက်နဲ့ ဖိဆွဲပြီး နေရာရွှေ့ပါ။ ပြင်ချင်ရင် အဲဒီစာကို နှိပ်ပါ။</p>
+            <div id="rsCvEdit" hidden>
+              <label>Font<select id="rsCvFont" class="rs-in"></select></label>
+              <h4 class="rs-h4">စာအရောင်</h4>${cdots('color').replace('class="rs-cd"', 'class="rs-cd cv-cd"')}
+              <h4 class="rs-h4">အနားကွပ် အရောင်</h4>${cdots('stroke').replace('class="rs-cd"', 'class="rs-cd cv-cd"')}
+              <label><span>စာအရွယ် <b data-cvo="size"></b></span><input type="range" data-cv="size" min="40" max="300" step="5" value="100"></label>
+              <label><span>အနားကွပ် အထူ <b data-cvo="strokeW"></b></span><input type="range" data-cv="strokeW" min="0" max="10" step="1" value="5"></label>
+              <label>စာနောက်ခံ<select id="rsCvBg" class="rs-in">${opt('none', 'မထည့်')}${opt('dark', 'အမည်း')}${opt('red', 'အနီ')}${opt('white', 'အဖြူ')}</select></label>
+              <button id="rsCvDel" class="rs-btn rs-stop" type="button">ဒီစာ ဖျက်မည်</button></div>
+            <h4 class="rs-h4">ဗီဒီယိုအစမှာ ပြမယ့် ကြာချိန်</h4>${tiles('coverDur', [['0.1', '0.1s'], ['0.5', '0.5s'], ['1', '1s'], ['2', '2s'], ['3', '3s']])}
             <h4 class="rs-h4">ပုံထည့်ပုံ</h4>${tiles('coverFit', [['crop', 'အပြည့် (ဖြတ်)'], ['fit', 'ပုံလုံး (Fit)']])}
             <button id="rsCoverDl" class="rs-btn" type="button">Thumbnail ဒေါင်းလုဒ် (.jpg)</button><button id="rsCoverDel" class="rs-btn rs-stop" type="button">Thumbnail ဖျက်မည်</button></div>
           <p class="rs-note">ရွေးထားတဲ့ပုံကို ဗီဒီယိုရဲ့ အစမှာ ထည့်ပေးပါမယ်။ အသံနဲ့ စာတန်းက ပုံပြပြီးမှ စပါမယ်။ YouTube / TikTok / Facebook မှာ Thumbnail သီးသန့် တင်ချင်ရင် .jpg ကို ဒေါင်းပြီး သုံးပါ။</p></div>
@@ -851,16 +864,78 @@
   }
 
   // ---- custom thumbnail: an image from the phone, shown at the very start of the rendered video ----
-  function drawCover(g, W, H) {
+  const CV_BG = { dark: 'rgba(0,0,0,.65)', red: '#e5322d', white: 'rgba(255,255,255,.92)' };
+  // break points: after a space, or before a new Myanmar syllable (never between a consonant and its asat / stacked letter)
+  const CV_BREAK = /(?<= )|(?=(?<!္)[က-အဣ-ဪဿ၌-၏](?!့?[်္]))/;
+  function cvLayout(g, it, W, H) {
+    const fs = Math.min(W, H) * 0.11 * it.size / 100, lh = fs * 1.6, max = W * 0.92, lines = [];
+    g.font = fontFor(it.font, fs);
+    it.text.trim().split('\n').forEach(row => {
+      let cur = '';
+      row.split(CV_BREAK).forEach(unit => {
+        if (cur && g.measureText((cur + unit).trimEnd()).width > max) { lines.push(cur.trimEnd()); cur = ''; }
+        cur += unit;
+        while (g.measureText(cur.trimEnd()).width > max && [...cur].length > 1) { // one very long word
+          const ch = [...cur]; let n = ch.length - 1; while (n > 1 && g.measureText(ch.slice(0, n).join('')).width > max) n--;
+          lines.push(ch.slice(0, n).join('')); cur = ch.slice(n).join('');
+        }
+      });
+      lines.push(cur.trimEnd());
+    });
+    const w = Math.max(...lines.map(l => g.measureText(l).width)) + fs * 0.6, h = lines.length * lh + fs * 0.2;
+    return { fs, lh, lines, w, h, x0: it.x * W - w / 2, y0: it.y * H - h / 2 };
+  }
+  function drawCoverTexts(g, W, H, showSel) {
+    S.coverTexts.forEach((it, i) => {
+      if (!it.text.trim()) return;
+      const b = cvLayout(g, it, W, H), cx = it.x * W, ly = n => b.y0 + b.fs * 0.1 + b.lh * (n + 0.5);
+      g.save(); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+      if (CV_BG[it.bg]) { g.fillStyle = CV_BG[it.bg]; rrect(g, b.x0, b.y0, b.w, b.h, b.fs * 0.3); g.fill(); }
+      if (it.strokeW > 0) { g.lineWidth = b.fs * it.strokeW / 30; g.strokeStyle = it.stroke; b.lines.forEach((l, n) => g.strokeText(l, cx, ly(n))); }
+      g.fillStyle = it.color; b.lines.forEach((l, n) => g.fillText(l, cx, ly(n)));
+      if (showSel && i === S.cvSel) { g.setLineDash([8, 6]); g.lineWidth = 2; g.strokeStyle = '#ff7a2f'; g.strokeRect(b.x0, b.y0, b.w, b.h); }
+      g.restore();
+    });
+  }
+  function cvPanel() { // keep the editor controls in step with the selected text
+    const it = S.coverTexts[S.cvSel], src = it || S.cvStyle;
+    $('#rsCvEdit').hidden = !it; $('#rsCvNew').hidden = !it;
+    if ($('#rsCvText').value !== (it ? it.text : '')) $('#rsCvText').value = it ? it.text : '';
+    $$('.cv-cd').forEach(box => { const k = box.dataset.k; box.querySelectorAll('span').forEach(x => x.classList.toggle('on', x.dataset.c === src[k])); box.querySelector('input').value = src[k]; });
+    $$('[data-cv]').forEach(i => { const k = i.dataset.cv; i.value = src[k]; $('[data-cvo="' + k + '"]').textContent = src[k] + (k === 'size' ? '%' : ''); });
+    $('#rsCvBg').value = src.bg; $('#rsCvFont').value = fontOf(src.font) ? src.font : 'def';
+  }
+  function cvSelect(i) { // texts left empty are dropped when the selection moves away
+    const next = S.coverTexts[i];
+    S.coverTexts = S.coverTexts.filter(t => t === next || t.text.trim()); S.cvSel = next ? S.coverTexts.indexOf(next) : -1; cvPanel(); drawPrev();
+  }
+  const cvApply = (k, val) => { const it = S.coverTexts[S.cvSel]; if (!it) return; it[k] = val; S.cvStyle[k] = val; cvPanel(); drawPrev(); dirty(); };
+  const coverOnScreen = () => !!S.cover && pv.paused && !$('.rs-panel[data-t="thumb"]').hidden;
+  $('#rsCvText').addEventListener('input', e => {
+    const val = e.target.value; let it = S.coverTexts[S.cvSel];
+    if (!it) { if (!val.trim()) return; const y = [0.8, 0.2, 0.5][S.coverTexts.length % 3]; it = { ...S.cvStyle, text: val, x: 0.5, y }; S.coverTexts.push(it); S.cvSel = S.coverTexts.length - 1; }
+    it.text = val; pv.pause(); cvPanel(); drawPrev(); dirty(); loadFont(it.font).then(drawPrev);
+  });
+  $('#rsCvNew').addEventListener('click', () => { cvSelect(-1); $('#rsCvText').focus(); });
+  $('#rsCvDel').addEventListener('click', () => { if (S.coverTexts[S.cvSel]) { S.coverTexts.splice(S.cvSel, 1); S.cvSel = -1; cvPanel(); drawPrev(); dirty(); } });
+  $$('.cv-cd').forEach(box => {
+    box.querySelectorAll('span').forEach(x => click(x, () => cvApply(box.dataset.k, x.dataset.c)));
+    box.querySelector('input').addEventListener('input', e => cvApply(box.dataset.k, e.target.value));
+  });
+  $$('[data-cv]').forEach(i => i.addEventListener('input', () => cvApply(i.dataset.cv, +i.value)));
+  $('#rsCvBg').addEventListener('change', e => cvApply('bg', e.target.value));
+  $('#rsCvFont').addEventListener('change', async e => { const id = e.target.value; cvApply('font', id); await loadFont(id); drawPrev(); });
+  function drawCover(g, W, H, showSel) {
     const im = S.cover, iw = im.naturalWidth, ih = im.naturalHeight;
     const put = k => g.drawImage(im, (W - iw * k) / 2, (H - ih * k) / 2, iw * k, ih * k);
     g.save(); g.filter = 'none'; g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
     if (S.coverFit === 'fit') { g.filter = `blur(${Math.round(W / 40)}px) brightness(.65)`; put(Math.max(W / iw, H / ih)); g.filter = 'none'; put(Math.min(W / iw, H / ih)); }
     else put(Math.max(W / iw, H / ih));
     g.restore();
+    drawCoverTexts(g, W, H, showSel);
   }
   const coverCanvas = L => { const [W, H] = dims(L), c = document.createElement('canvas'); c.width = W; c.height = H; drawCover(c.getContext('2d'), W, H); return c; };
-  function clearCover() { S.cover = null; ST.coverBlob = null; $('#rsCover').value = ''; $('#rsCoverBox').hidden = true; }
+  function clearCover() { S.cover = null; S.coverTexts = []; S.cvSel = -1; cvPanel(); ST.coverBlob = null; $('#rsCover').value = ''; $('#rsCoverBox').hidden = true; }
   function setCover(blob) {
     return new Promise(done => {
       const u = URL.createObjectURL(blob), img = new Image();
@@ -881,8 +956,7 @@
     if (!pv.videoWidth || $('#rsPage').hidden) return;
     const [W, H] = dims(640); if (pc.width !== W || pc.height !== H) { pc.width = W; pc.height = H; }
     const t = pv.currentTime, k = S.sub === '1' ? ST.plan.findIndex(x => t >= x.va && t < x.vb) : -1;
-    const showCover = S.cover && pv.paused && !$('.rs-panel[data-t="thumb"]').hidden;
-    if (showCover) drawCover(pg, W, H); else paint(pg, W, H, pv, { mirror: mirrorAt(Math.max(k, 0)), text: k >= 0 ? ST.cues[k].text : '', sel: true, t });
+    if (coverOnScreen()) drawCover(pg, W, H, true); else paint(pg, W, H, pv, { mirror: mirrorAt(Math.max(k, 0)), text: k >= 0 ? ST.cues[k].text : '', sel: true, t });
     const d = pv.duration || 1; if (!seeking) $('#rsSeek').value = Math.round(t / d * 1000); $('#rsT').textContent = fmtT(t) + ' / ' + fmtT(d);
   }
   const ploop = () => { drawPrev(); praf = pv.paused ? 0 : requestAnimationFrame(ploop); };
@@ -896,14 +970,21 @@
   const select = i => { S.sel = i; const it = S.items[i]; $('#rsSelBox').hidden = !it; if (it) { $('#rsSelName').textContent = it.type === 'text' ? '“' + it.text + '”' : it.type === 'img' ? 'Photo' : 'Blur box'; $('#rsItSize').value = it.size; $('#rsItOp').value = it.op; $('#rsItOp').disabled = it.type === 'blur'; if (it.type === 'text') txtFontSel.value = it.font || 'def'; if (it.type === 'img') $('#rsShape').value = it.shape || 'rect'; } drawPrev(); };
   const pos = e => { const r = pc.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * pc.width, (e.clientY - r.top) / r.height * pc.height]; };
   pc.addEventListener('pointerdown', e => {
-    if (S.cover && pv.paused && !$('.rs-panel[data-t="thumb"]').hidden) return;
+    if (coverOnScreen()) { // drag the thumbnail texts
+      const [px, py] = pos(e);
+      for (let i = S.coverTexts.length - 1; i >= 0; i--) {
+        const it = S.coverTexts[i]; if (!it.text.trim()) continue; const b = cvLayout(pg, it, pc.width, pc.height);
+        if (px >= b.x0 && px <= b.x0 + b.w && py >= b.y0 && py <= b.y0 + b.h) { drag = { cover: it, dx: px - it.x * pc.width, dy: py - it.y * pc.height }; pc.setPointerCapture(e.pointerId); cvSelect(i); return; }
+      }
+      return cvSelect(-1);
+    }
     const [px, py] = pos(e);
     for (let i = S.items.length - 1; i >= 0; i--) { const b = bounds(S.items[i], pc.width, pc.height, pg);
       if (px >= b.x0 && px <= b.x1 && py >= b.y0 && py <= b.y1) { select(i); drag = { dx: px - S.items[i].x * pc.width, dy: py - S.items[i].y * pc.height }; pc.setPointerCapture(e.pointerId); return; } }
     select(-1);
   });
-  pc.addEventListener('pointermove', e => { if (!drag || S.sel < 0) return; const [px, py] = pos(e), it = S.items[S.sel]; it.x = clamp((px - drag.dx) / pc.width, 0, 1); it.y = clamp((py - drag.dy) / pc.height, 0, 1); drawPrev(); });
-  ['pointerup', 'pointercancel'].forEach(n => pc.addEventListener(n, () => { drag = null; }));
+  pc.addEventListener('pointermove', e => { if (drag && drag.cover) { const [mx, my] = pos(e); drag.cover.x = clamp((mx - drag.dx) / pc.width, 0, 1); drag.cover.y = clamp((my - drag.dy) / pc.height, 0, 1); return drawPrev(); } if (!drag || S.sel < 0) return; const [px, py] = pos(e), it = S.items[S.sel]; it.x = clamp((px - drag.dx) / pc.width, 0, 1); it.y = clamp((py - drag.dy) / pc.height, 0, 1); drawPrev(); });
+  ['pointerup', 'pointercancel'].forEach(n => pc.addEventListener(n, () => { if (drag && drag.cover) dirty(); drag = null; }));
 
   // ---- settings tabs / tiles / sliders ----
   $$('.rs-tab').forEach(t => click(t, () => { $$('.rs-tab').forEach(x => x.classList.toggle('on', x === t)); $$('.rs-panel').forEach(p => { p.hidden = p.dataset.t !== t.dataset.t; }); drawPrev(); }));
@@ -948,10 +1029,11 @@
   const saveStyle = () => { if (!booting) safeLsSet(STYLE_KEY, JSON.stringify(Object.fromEntries(STYLE_KEYS.map(k => [k, S[k]])))); };
   const fontSel = $('#rsFont'), txtFontSel = $('#rsTxtFont');
   const buildFontSel = () => {
-    fontSel.innerHTML = ''; txtFontSel.innerHTML = '';
-    FONTS.forEach(f => { const label = f.name + (f.user ? ' (ကိုယ်ပိုင်)' : ''); [fontSel, txtFontSel].forEach(s => { const o = document.createElement('option'); o.value = f.id; o.textContent = label; s.appendChild(o); }); });
+    fontSel.innerHTML = ''; txtFontSel.innerHTML = ''; $('#rsCvFont').innerHTML = '';
+    FONTS.forEach(f => { const label = f.name + (f.user ? ' (ကိုယ်ပိုင်)' : ''); [fontSel, txtFontSel, $('#rsCvFont')].forEach(s => { const o = document.createElement('option'); o.value = f.id; o.textContent = label; s.appendChild(o); }); });
     if (!fontOf(S.subFont)) S.subFont = 'def'; fontSel.value = S.subFont; $('#rsFontDel').hidden = !(fontOf(S.subFont) || {}).user;
     if (!fontOf(S.txtFont)) S.txtFont = 'def'; const cur = S.items[S.sel]; txtFontSel.value = cur && cur.type === 'text' && fontOf(cur.font) ? cur.font : S.txtFont;
+    const ct = S.coverTexts[S.cvSel] || S.cvStyle; $('#rsCvFont').value = fontOf(ct.font) ? ct.font : 'def';
   };
   txtFontSel.addEventListener('change', async () => {
     S.txtFont = txtFontSel.value; const it = S.items[S.sel]; if (it && it.type === 'text') it.font = S.txtFont;
@@ -979,7 +1061,7 @@
     await pickFont('def'); log('Font ဖျက်ပြီး: ' + f.name);
   });
 
-  $$('.rs-cd').forEach(box => {
+  $$('.rs-cd:not(.cv-cd)').forEach(box => {
     const k = box.dataset.k, inp = box.querySelector('input'), paint = () => { box.querySelectorAll('span').forEach(x => x.classList.toggle('on', x.dataset.c === S[k])); inp.value = S[k]; };
     const setC = c => { S[k] = c; paint(); drawPrev(); saveStyle(); };
     box.querySelectorAll('span').forEach(x => click(x, () => setC(x.dataset.c)));
@@ -991,7 +1073,7 @@
     ['subColor', 'subStroke'].forEach(k => { if (typeof saved[k] === 'string') S[k] = saved[k]; });
     const wantFont = typeof saved.subFont === 'string' ? saved.subFont : 'def';
     ['subStrokeW', 'subSize', 'subY'].forEach(k => { const i = $('input[data-k="' + k + '"]'); if (saved[k] !== undefined && Number.isFinite(+saved[k])) { i.value = saved[k]; i.dispatchEvent(new Event('input')); } });
-    $$('.rs-cd').forEach(b => b._paint());
+    $$('.rs-cd:not(.cv-cd)').forEach(b => b._paint());
     const boot = list => {
       if (!booting) return; (list || []).forEach(r => { if (!fontOf(r.id)) FONTS.push({ id: r.id, name: r.name, buf: r.buf, w: 400, user: true }); });
       if (fontOf(wantFont)) S.subFont = wantFont; booting = false; buildFontSel(); if (S.subFont !== 'def') pickFont(S.subFont);
@@ -1025,7 +1107,7 @@
   run('#rsRender', async () => {
     if (!ST.file) return log('⚠ ဗီဒီယို မရှိပါ (Step 1)'); if (!ST.mixed) return log('⚠ Voice Over အရင်လုပ်ပါ (Step 4)');
     if (typeof MediaRecorder === 'undefined') throw new Error('ဒီ browser မှာ MediaRecorder မရှိပါ (Chrome သုံးပါ)');
-    prog('Step 5 · ပြင်ဆင်နေသည်', null, 'ဖောင့် / ဗီဒီယို load လုပ်နေသည်'); pv.pause(); await loadFont(S.subFont); for (const id of new Set(S.items.filter(x => x.type === 'text').map(x => x.font || 'def'))) await loadFont(id); await document.fonts.ready; const L = { 480: 854, 720: 1280, 1080: 1920 }[S.size], [W, H] = dims(L), BR = vBits(W, H), AB = qOf().ab;
+    prog('Step 5 · ပြင်ဆင်နေသည်', null, 'ဖောင့် / ဗီဒီယို load လုပ်နေသည်'); pv.pause(); await loadFont(S.subFont); for (const id of new Set([...S.items.filter(x => x.type === 'text').map(x => x.font || 'def'), ...S.coverTexts.map(x => x.font)])) await loadFont(id); await document.fonts.ready; const L = { 480: 854, 720: 1280, 1080: 1920 }[S.size], [W, H] = dims(L), BR = vBits(W, H), AB = qOf().ab;
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
     const intro = S.cover ? +S.coverDur : 0; if (intro) drawCover(g, W, H); // the very first recorded frame is the thumbnail
     const v = document.createElement('video'); v.playsInline = true; v.preload = 'auto'; v.src = ST.url;
@@ -1084,7 +1166,7 @@
       const blobOf = async u => { try { return u ? await (await fetch(u)).blob() : null; } catch (e) { return null; } };
       const n = Object.keys(ST.done).length;
       return { id: ST.hid, tool: 'recap', title: ST.file ? ST.file.name.replace(/\.[^.]+$/, '') : 'Untitled Project', meta: n + '/5 steps', dur: ST.dur, w: ST.w, h: ST.h, done: { ...ST.done }, thumb: ST.thumb || '',
-        cover: ST.coverBlob || null, coverDur: S.coverDur, coverFit: S.coverFit,
+        cover: ST.coverBlob || null, coverDur: S.coverDur, coverFit: S.coverFit, coverTexts: S.coverTexts.filter(t => t.text.trim()).map(t => ({ ...t })),
         subs: JSON.parse(JSON.stringify(ST.subs)), plan: ST.plan, cues: ST.cues, vo: await blobOf(ST.voUrl), out: await blobOf(ST.outUrl),
         src: ST.file && ST.file.size <= 120 * 1048576 ? ST.file : null, srcName: ST.file ? ST.file.name : '' };
     },
@@ -1103,7 +1185,11 @@
       if (rec.out) { if (ST.outUrl) URL.revokeObjectURL(ST.outUrl); ST.outUrl = URL.createObjectURL(rec.out); const out = $('#rsOut'); out.innerHTML = ''; const v = document.createElement('video'); v.controls = true; v.playsInline = true; v.src = ST.outUrl; out.appendChild(v); }
       clearCover(); S.coverDur = rec.coverDur || '0.5'; S.coverFit = rec.coverFit || 'crop';
       ['coverDur', 'coverFit'].forEach(k => $$('.rs-tiles[data-k="' + k + '"] .rs-tile').forEach(x => x.classList.toggle('on', x.dataset.v === S[k])));
-      if (rec.cover) await setCover(rec.cover);
+      if (rec.cover && await setCover(rec.cover)) {
+        S.coverTexts = (rec.coverTexts || []).map(t => ({ ...t })); S.cvSel = -1; cvPanel();
+        for (const t of S.coverTexts) await loadFont(t.font);
+        drawPrev();
+      }
       renderSegs(); refreshList(); log('✓ History ကနေ project ပြန်ဖွင့်ပြီး');
     }
   };
