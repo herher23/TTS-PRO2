@@ -10,7 +10,7 @@
   const opt = (v, t) => `<option value="${v}">${t}</option>`;
   const fmtT = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
   const STEPS = ['Video Import', 'Transcription', 'Translation', 'Voice Over', 'Render'];
-  const ST = { file: null, url: '', dur: 0, w: 0, h: 0, subs: [], mixed: null, cues: [], plan: [], done: {} };
+  const ST = { file: null, url: '', dur: 0, w: 0, h: 0, subs: [], mixed: null, cues: [], plan: [], done: {}, srcDur: 0, clips: [], subSig: null };
   const S = { ratio: '16:9', size: '720', quality: (['small', 'balanced', 'high'].includes(safeLsGet('neoyangon_recap_quality')) ? safeLsGet('neoyangon_recap_quality') : 'balanced'), mx: 0, my: 0, zoom: 100, fill: 'blur', mirror: 'off', fb: '0', fbColor: '#ffd34d', fbW: 0.7, fbGap: 1.6, fu: '0', fuMir: '1', fuZoom: '1', fuSmart: '0', fuN: 3, fuInt: 4, fuDur: 2, fuPow: 1.15, grain: 0, hue: 0, look: 'none', sub: '1', subSize: 100, subY: 92, subX: 50, subFont: 'def', subColor: '#ffffff', subStroke: '#000000', subStrokeW: 4, subBg: 'none', subBgColor: '#000000', subBgOp: 70,
               orig: 0, musicVol: 0.15, autoSrt: '1', items: [], sel: -1, color: '#ffffff', txtFont: 'def', imgShape: 'circle', wm: '0', wmText: '', wmOp: 55, wmSpeed: 100, wmSize: 100, wmLogo: '0', wmLogoImg: null, cover: null, coverDur: '0.5', coverFit: 'crop', coverTexts: [], cvSel: -1,
               cvStyle: { font: 'def', color: '#ffd34d', stroke: '#000000', strokeW: 5, size: 100, bg: 'none' } };
@@ -42,7 +42,27 @@
   </div>
   <div id="rsPage" hidden>
     <div class="rs-ph"><div id="rsBack" class="rs-back" tabindex="0"><i class="fa-solid fa-arrow-left"></i></div><b id="rsPT"></b></div>
-    <section class="rs-card holo-glass" data-p="1"><input id="rsFile" class="rs-in" type="file" accept="video/*,audio/*"><div id="rsChips" class="rs-chips"><span>ဗီဒီယို ရွေးပါ (MP4 / MOV / MKV)</span></div></section>
+    <section class="rs-card holo-glass" data-p="1"><input id="rsFile" class="rs-in" type="file" accept="video/*,audio/*"><div id="rsChips" class="rs-chips"><span>ဗီဒီယို ရွေးပါ (MP4 / MOV / MKV)</span></div>
+    <div id="edBox" class="ed" hidden>
+      <div class="ed-stage"><video id="edV" playsinline preload="auto"></video></div>
+      <div class="ed-bar"><b id="edT" class="ed-time">0:00.0 / 0:00</b><button type="button" id="edPP" class="ed-ic" aria-label="Play / Pause"><i class="fa-solid fa-play"></i></button><button type="button" id="edUn" class="ed-ic" aria-label="Undo"><i class="fa-solid fa-rotate-left"></i></button><button type="button" id="edRe" class="ed-ic" aria-label="Redo"><i class="fa-solid fa-rotate-right"></i></button></div>
+      <div id="edTl" class="ed-tl"><div id="edTrack" class="ed-track"><div id="edTiles" class="ed-tiles"></div><div id="edClips" class="ed-clips"></div><div id="edRule" class="ed-rule"></div></div><div class="ed-ph"></div></div>
+      <small id="edTh" class="ed-note"></small>
+      <div class="ed-tools">
+        <button type="button" class="ed-tb" data-e="split"><i class="fa-solid fa-scissors"></i><span>Split</span></button>
+        <button type="button" class="ed-tb" data-e="del"><i class="fa-regular fa-trash-can"></i><span>Delete</span></button>
+        <button type="button" class="ed-tb" data-e="vol"><i class="fa-solid fa-volume-high"></i><span>Volume</span></button>
+        <button type="button" class="ed-tb" data-e="zo"><i class="fa-solid fa-magnifying-glass-minus"></i><span>Zoom −</span></button>
+        <button type="button" class="ed-tb" data-e="zi"><i class="fa-solid fa-magnifying-glass-plus"></i><span>Zoom +</span></button>
+      </div>
+      <div id="edVol" class="ed-vol" hidden>
+        <label>ရွေးထားတဲ့ clip ရဲ့ အသံ <b id="edVv">100%</b><input id="edVr" type="range" min="0" max="200" step="5" value="100"></label>
+        <div class="ed-row"><button type="button" id="edMute" class="ed-sb">Mute</button><button type="button" id="edAll" class="ed-sb">Clip အားလုံးကို ထည့်မယ်</button></div>
+        <label>မူရင်းအသံ Master <b id="edMv">0.00x</b><input id="edMr" type="range" min="0" max="1" step="0.05" value="0"></label>
+        <small class="ed-note">Render ထဲက မူရင်းအသံ = Master × clip volume ဖြစ်လို့ Master က 0 ဆိုရင် မူရင်းအသံ မကြားရပါဘူး (Step 5 › Extras ‘မူရင်းအသံ’ နဲ့ တူတူပါပဲ)။ 100% ကျော်တာကို preview မှာ 100% အထိပဲ ကြားရပြီး Render မှာ တကယ်တက်ပါမယ်။ Transcribe လုပ်တဲ့အခါ ဖျက်ထားတဲ့အပိုင်းကို ထည့်မတွက်ပါ။</small>
+      </div>
+    </div>
+    </section>
     <section class="rs-card holo-glass" data-p="2"><div class="rs-grid" id="rsTrSet"></div>
       <label>Cue အရှည် (စာလုံးရေ — ကိုယ်လိုသလို ရိုက်ထည့်ပါ)<input id="rsTrLen" class="rs-in" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" placeholder="36" autocomplete="off"></label>
       <div class="rs-cuepre" id="rsTrPre">${[['14', 'တို'], ['24', 'အလယ်'], ['36', 'ရှည်'], ['50', 'အရှည်ဆုံး']].map(([v, t]) => `<div class="rs-tile" data-v="${v}" tabindex="0">${t} (${v})</div>`).join('')}</div>
@@ -391,17 +411,17 @@
   const mark = n => { ST.done[n] = true; refreshList(); if (window.History2) History2.recapDirty(); };
   function go(n) {
     $('#rsList').hidden = true; $('#rsPage').hidden = false; $('#rsPT').textContent = `Step ${n} · ${STEPS[n - 1]}`;
-    $$('#rsPage section').forEach(s => { s.hidden = +s.dataset.p !== n; }); syncAll(); if (n === 3 && !$('#rsTlManual').hidden) refreshParts(); if (n === 5) drawPrev();
+    $$('#rsPage section').forEach(s => { s.hidden = +s.dataset.p !== n; }); syncAll(); if (n === 1) edShow(); else edV.pause(); if (n === 3 && !$('#rsTlManual').hidden) refreshParts(); if (n === 5) drawPrev();
   }
   $$('.rs-step').forEach(d => click(d, () => go(+d.dataset.s)));
   // "Next" button at the bottom of every step page: 1→2, 2→3, 3→4, 4→5; the last page goes back to the step list
   $$('#rsPage section[data-p]').forEach(sec => {
     const n = +sec.dataset.p, b = document.createElement('button'); b.type = 'button'; b.className = 'rs-btn rs-next';
     b.innerHTML = n < STEPS.length ? `Next · ${STEPS[n]} <i class="fa-solid fa-arrow-right"></i>` : '<i class="fa-solid fa-check"></i> ပြီးပြီ — Step စာရင်းသို့';
-    b.addEventListener('click', () => { if (n < STEPS.length) go(n + 1); else { pv.pause(); $('#rsPage').hidden = true; $('#rsList').hidden = false; refreshList(); } window.scrollTo({ top: 0, behavior: 'smooth' }); });
+    b.addEventListener('click', () => { if (n < STEPS.length) go(n + 1); else { pv.pause(); edV.pause(); $('#rsPage').hidden = true; $('#rsList').hidden = false; refreshList(); } window.scrollTo({ top: 0, behavior: 'smooth' }); });
     sec.appendChild(b);
   });
-  click($('#rsBack'), () => { pv.pause(); $('#rsPage').hidden = true; $('#rsList').hidden = false; refreshList(); });
+  click($('#rsBack'), () => { pv.pause(); edV.pause(); $('#rsPage').hidden = true; $('#rsList').hidden = false; refreshList(); });
   refreshList();
 
   function renderSegs() {
@@ -421,18 +441,237 @@
   // ---- 1 Import ----
   $('#rsFile').addEventListener('change', e => {
     const f = e.target.files[0]; if (!f) return;
-    Object.assign(ST, { file: f, subs: [], mixed: null, plan: [], cues: [], done: {}, hid: null }); renderSegs(); clearCover();
+    Object.assign(ST, { file: f, subs: [], mixed: null, plan: [], cues: [], done: {}, hid: null, srcDur: 0, clips: [], subSig: null }); renderSegs(); clearCover();
     if (ST.url) URL.revokeObjectURL(ST.url); ST.url = URL.createObjectURL(f);
-    const iv = $('#rsInV'); iv.src = ST.url; iv.hidden = false; pv.src = ST.url; pv.load();
+    $('#rsInV').hidden = true; pv.src = ST.url; pv.load(); // the edited preview now lives inside Step 1
     prog('Step 1 · ဗီဒီယို ဖတ်နေသည်', null, f.name);
     const v = document.createElement('video'); v.preload = 'metadata'; v.src = ST.url;
     v.onerror = () => { prog('Step 1 · ဗီဒီယို ဖတ်မရပါ', 0); failBar(); log('✗ ဗီဒီယို ဖတ်မရပါ — ဖိုင်ပုံစံ မမှန်နိုင်ပါ'); };
     v.onloadedmetadata = () => {
-      Object.assign(ST, { dur: v.duration || 0, w: v.videoWidth, h: v.videoHeight });
-      $('#rsChips').innerHTML = [fmtT(ST.dur), `${ST.w}×${ST.h}`, (f.size / 1048576).toFixed(1) + ' MB', 'Audio'].map(x => `<span>${x}</span>`).join('');
+      Object.assign(ST, { dur: v.duration || 0, w: v.videoWidth, h: v.videoHeight, srcDur: v.duration || 0 });
+      ST.clips = ST.srcDur ? [{ a: 0, b: ST.srcDur, vol: 1 }] : []; ST.subSig = null;
+      paintChips(); edLoad();
       mark(1); drawPrev(); prog('Step 1 · ဗီဒီယို ✓', 1, fmtT(ST.dur) + ' · ' + (f.size / 1048576).toFixed(1) + ' MB');
     };
   });
+
+  // ---- 1b Video editor (like VN): Split / Delete / Volume on a timeline ----
+  // ST.clips = ranges of the SOURCE file that are played back to back ({a, b, vol}). Everything after Step 1 (transcription,
+  // cue timing, preview, render) works on the EDITED timeline, so the helpers below convert edited <-> source time.
+  /*ED-BEGIN*/
+  const EPS = 0.02, ED_CONFIRM = 'Video ကို ဖြတ်/ဖျက်လိုက်ရင် Step 2–5 (စာထုတ်၊ ဘာသာပြန်၊ အသံ၊ Render) ရလဒ်တွေ ပြန်လုပ်ရပါမယ်။ ဆက်လုပ်မလား?';
+  const hasClips = () => !!(ST.clips && ST.clips.length);
+  const edDur = () => hasClips() ? ST.clips.reduce((n, c) => n + (c.b - c.a), 0) : ST.dur;
+  function s2e(s) { if (!hasClips()) return s; let o = 0; for (const c of ST.clips) { if (s < c.a) return o; if (s < c.b) return o + s - c.a; o += c.b - c.a; } return o; }
+  function e2s(t) { if (!hasClips()) return t; let o = 0; for (const c of ST.clips) { const l = c.b - c.a; if (t < o + l) return c.a + Math.max(0, t - o); o += l; } return ST.clips[ST.clips.length - 1].b; }
+  function eIdx(t) { let o = 0; for (let i = 0; i < ST.clips.length; i++) { const l = ST.clips[i].b - ST.clips[i].a; if (t < o + l) return i; o += l; } return ST.clips.length - 1; }
+  const inClip = s => ST.clips.findIndex(c => s >= c.a - EPS && s < c.b);
+  const volAt = s => { if (!hasClips()) return 1; const i = inClip(s); return i < 0 ? 1 : ST.clips[i].vol; };
+  // keeps a playing source <video> inside the kept clips: jumps over deleted parts, returns false when the edited video is over
+  function gapFix(v) { if (!hasClips()) return true; const t = v.currentTime; if (inClip(t) >= 0) return true; const nx = ST.clips.find(c => c.a > t); if (!nx) return false; v.currentTime = nx.a; return true; }
+  const merged = cl => { const m = []; (cl || ST.clips).forEach(c => { const l = m[m.length - 1]; if (l && Math.abs(l.b - c.a) < 0.001) l.b = c.b; else m.push({ a: c.a, b: c.b }); }); return m; };
+  const sigOf = cl => merged(cl).map(r => r.a.toFixed(3) + '-' + r.b.toFixed(3)).join('|');   // what is kept (split points and volume do not matter)
+  const fullSig = () => sigOf([{ a: 0, b: ST.srcDur }]);
+  const isCut = () => hasClips() && sigOf() !== fullSig();
+  // transcription must hear the edited video: cut the decoded audio the same way (volume is NOT applied, so speech stays readable)
+  function editBuffer(buf) {
+    const sr = buf.sampleRate, ch = buf.numberOfChannels, rg = merged(), n = buf.length;
+    const from = rg.map(r => Math.min(n, Math.max(0, Math.round(r.a * sr)))), lens = rg.map((r, i) => Math.max(0, Math.min(n, Math.round(r.b * sr)) - from[i]));
+    const total = lens.reduce((x, y) => x + y, 0); if (!total) return buf;
+    const out = new AudioBuffer({ length: total, numberOfChannels: ch, sampleRate: sr });
+    for (let c = 0; c < ch; c++) { const src = buf.getChannelData(c), dst = out.getChannelData(c); let o = 0; rg.forEach((r, i) => { dst.set(src.subarray(from[i], from[i] + lens[i]), o); o += lens[i]; }); }
+    return out;
+  }
+  if (typeof window.decodeMediaToAudioBuffer === 'function' && !window.decodeMediaToAudioBuffer._rs) {
+    const plainDecode = window.decodeMediaToAudioBuffer;
+    const wrapped = async (file, onLog) => {
+      const buf = await plainDecode(file, onLog);
+      if (file !== ST.file || !isCut()) return buf;
+      if (onLog) onLog('✂ Edit လုပ်ထားတဲ့ အပိုင်းတွေပဲ စာထုတ်မယ် (' + fmtT(edDur()) + ')');
+      return editBuffer(buf);
+    };
+    wrapped._rs = true; window.decodeMediaToAudioBuffer = wrapped;
+  }
+
+  const E = { et: 0, pps: 30, selI: -1, undo: [], redo: [], win: null, raf: 0, thumbs: null, have: [], nT: 0, tw: 64, th: 40, gen: 0, drag: null, volOpen: false, vdirty: false, fresh: true, msgT: 0 };
+  const edBox = $('#edBox'), edV = $('#edV'), edTl = $('#edTl'), edTrack = $('#edTrack'), edTiles = $('#edTiles'), edClips = $('#edClips'), edRule = $('#edRule');
+  const tlW = () => edTl.clientWidth || 0;
+  const fmtL = t => { t = Math.max(0, t); const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = Math.floor(t % 60); return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0'); };
+  const fmtP = t => fmtL(t) + '.' + Math.floor(Math.max(0, t) * 10 % 10);
+  const edLo = () => Math.max(0.02, (tlW() || 300) * 0.9 / Math.max(edDur(), 1));   // smallest zoom = whole video fits
+  const clone = () => JSON.parse(JSON.stringify(ST.clips));
+  const edMsg = t => { const n = $('#edTh'); n.textContent = t; clearTimeout(E.msgT); E.msgT = setTimeout(() => { n.textContent = ''; }, 4000); };
+  const edPP = () => { $('#edPP').innerHTML = '<i class="fa-solid fa-' + (edV.paused ? 'play' : 'pause') + '"></i>'; };
+  function paintChips() {
+    if (!ST.file) return;
+    const x = [fmtT(ST.dur), `${ST.w}×${ST.h}`, (ST.file.size / 1048576).toFixed(1) + ' MB', 'Audio'];
+    if (ST.clips.length > 1 || isCut()) x.push('✂ ' + ST.clips.length + ' clips');
+    $('#rsChips').innerHTML = x.map(t => `<span>${t}</span>`).join('');
+  }
+
+  function edTile(cv) {
+    const g = cv.getContext('2d'); g.fillStyle = '#2b2321'; g.fillRect(0, 0, cv.width, cv.height);
+    if (!E.thumbs || !ST.srcDur) return;
+    const i = clamp(Math.floor(e2s((+cv.dataset.k + 0.5) * E.tw / E.pps) / ST.srcDur * E.nT), 0, E.nT - 1);
+    if (E.have[i]) g.drawImage(E.thumbs, i * E.tw, 0, E.tw, E.th, 0, 0, cv.width, cv.height);
+  }
+  function edDrawClips() {   // one block per clip (white edges = cut points, yellow = the clip under the playhead)
+    let o = 0, h = '';
+    ST.clips.forEach((c, i) => {
+      const l = c.b - c.a, w = l * E.pps;
+      const badge = c.vol !== 1 && w > 40 ? '<em><i class="fa-solid fa-volume-' + (c.vol === 0 ? 'xmark' : 'high') + '"></i>' + (c.vol === 0 ? '' : ' ' + Math.round(c.vol * 100) + '%') + '</em>' : '';
+      h += `<div class="ed-clip" style="left:${o * E.pps}px;width:${w}px">${badge}</div>`; o += l;
+    });
+    edClips.innerHTML = h; edTrack.style.width = o * E.pps + 'px'; E.selI = -1;
+  }
+  function edDrawWin() {   // thumbnails + ruler only for what is on screen (+1 screen each side), so a 3-hour video stays light
+    const W = tlW(); if (!W || !hasClips()) return;
+    const pps = E.pps, dur = edDur(), half = W / 2 / pps, t0 = Math.max(0, E.et - half * 2.2), t1 = Math.min(dur, E.et + half * 2.2), TW = E.tw;
+    E.win = { c: E.et }; edTiles.innerHTML = '';
+    for (let k = Math.floor(t0 * pps / TW), k1 = Math.ceil(t1 * pps / TW); k < k1; k++) { const cv = document.createElement('canvas'); cv.width = TW; cv.height = E.th; cv.dataset.k = k; cv.style.left = k * TW + 'px'; edTiles.appendChild(cv); edTile(cv); }
+    const step = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200].find(s => s * pps >= 70) || 7200;
+    let h = ''; for (let t = Math.ceil(t0 / step) * step; t <= t1; t += step) h += `<span style="left:${t * pps}px">${fmtL(t)}</span>`;
+    edRule.innerHTML = h;
+  }
+  function edVolSync() {
+    const c = ST.clips[E.selI]; if (!E.volOpen || !c) return;
+    $('#edVr').value = Math.round(c.vol * 100); $('#edVv').textContent = Math.round(c.vol * 100) + '%'; $('#edMute').textContent = c.vol === 0 ? 'Unmute' : 'Mute';
+  }
+  function edPaint() {
+    const W = tlW(); if (!W || !hasClips()) return;
+    edTrack.style.transform = `translate3d(${W / 2 - E.et * E.pps}px,0,0)`;
+    if (!E.win || Math.abs(E.et - E.win.c) * E.pps > W * 0.5) edDrawWin();
+    const i = eIdx(E.et); if (i !== E.selI) { E.selI = i; [...edClips.children].forEach((d, k) => d.classList.toggle('sel', k === i)); edVolSync(); }
+    $('#edT').textContent = fmtP(E.et) + ' / ' + fmtL(edDur());
+  }
+  function edBtns() { $('#edUn').disabled = !E.undo.length; $('#edRe').disabled = !E.redo.length; }
+  function edFit() {   // (re)measure the timeline; called when the Step 1 page opens, after loading and on resize
+    if (edBox.hidden || !tlW() || !hasClips()) return;
+    if (E.fresh) { E.pps = clamp(tlW() / Math.min(Math.max(edDur(), 1), 30), edLo(), 240); E.fresh = false; }
+    E.pps = clamp(E.pps, edLo(), 240); edDrawClips(); edDrawWin(); edPaint(); edBtns();
+  }
+  const edShow = () => requestAnimationFrame(edFit);
+  window.addEventListener('resize', () => edFit());
+
+  // ---- editing (every change goes through setClips so Undo / Redo and "results are now stale" work in one place) ----
+  const needsReset = next => !!((ST.subs.length || ST.mixed) && sigOf(next) !== (ST.subSig || fullSig()));
+  function invalidate() {
+    ST.subs = []; ST.mixed = null; ST.plan = []; ST.cues = []; ST.subSig = null; [2, 3, 4, 5].forEach(n => { delete ST.done[n]; });
+    renderSegs(); log('⚠ Timeline ပြောင်းသွားလို့ Step 2–5 ကို ပြန်လုပ်ရပါမယ်');
+  }
+  function afterEdit() {
+    ST.dur = edDur(); E.et = clamp(E.et, 0, ST.dur); edV.currentTime = e2s(E.et);
+    paintChips(); edDrawClips(); edDrawWin(); edPaint(); edBtns(); refreshList(); if (window.History2) History2.recapDirty();
+  }
+  function setClips(next, et) {
+    edV.pause(); const stale = needsReset(next); if (stale && !confirm(ED_CONFIRM)) return false;
+    E.undo.push(clone()); if (E.undo.length > 60) E.undo.shift(); E.redo = [];
+    ST.clips = next; if (stale) invalidate(); if (et != null) E.et = et; afterEdit(); return true;
+  }
+  function edHist(from, to) {
+    const prev = from[from.length - 1]; if (!prev) return; edV.pause();
+    const stale = needsReset(prev); if (stale && !confirm(ED_CONFIRM)) return;
+    from.pop(); to.push(clone()); ST.clips = prev; if (stale) invalidate(); afterEdit();
+  }
+  function edSplit() {
+    if (!hasClips()) return; edV.pause();
+    const i = eIdx(E.et), c = ST.clips[i], s = e2s(E.et);
+    if (s - c.a < 0.1 || c.b - s < 0.1) return edMsg('Playhead က clip အစ/အဆုံးနဲ့ နီးလွန်းလို့ မခွဲနိုင်ပါ — နည်းနည်းရွှေ့ပြီး ပြန်ခွဲပါ');
+    const next = clone(); next.splice(i, 1, { a: c.a, b: s, vol: c.vol }, { a: s, b: c.b, vol: c.vol });
+    if (setClips(next, E.et)) edMsg('✂ ခွဲပြီးပါပြီ — ' + next.length + ' clips');
+  }
+  function edDel() {
+    if (!hasClips()) return;
+    if (ST.clips.length < 2) return edMsg('Clip တစ်ခုတည်းမို့ မဖျက်နိုင်ပါ — အရင် Split နဲ့ ခွဲပါ');
+    const i = eIdx(E.et); let o = 0; for (let k = 0; k < i; k++) o += ST.clips[k].b - ST.clips[k].a;
+    const next = clone(); next.splice(i, 1);
+    if (setClips(next, o)) edMsg('🗑 ဖျက်ပြီးပါပြီ — ' + next.length + ' clips');
+  }
+  function edVolToggle() { E.volOpen = !E.volOpen; $('#edVol').hidden = !E.volOpen; $('[data-e="vol"]').classList.toggle('on', E.volOpen); edVolSync(); }
+  function edVolSet(v, push) {
+    const c = ST.clips[E.selI]; if (!c) return;
+    if (push) { E.undo.push(clone()); if (E.undo.length > 60) E.undo.shift(); E.redo = []; edBtns(); }
+    c.vol = v; edDrawClips(); edPaint(); edVolSync(); edV.volume = clamp(volAt(edV.currentTime), 0, 1); if (window.History2) History2.recapDirty();
+  }
+  function edZoom(f) { E.pps = clamp(E.pps * f, edLo(), 240); edDrawClips(); edDrawWin(); edPaint(); }
+  edBox.addEventListener('click', e => {
+    const b = e.target.closest('[data-e]'); if (!b) return;
+    ({ split: edSplit, del: edDel, vol: edVolToggle, zo: () => edZoom(1 / 1.6), zi: () => edZoom(1.6) })[b.dataset.e]();
+  });
+  $('#edUn').addEventListener('click', () => edHist(E.undo, E.redo));
+  $('#edRe').addEventListener('click', () => edHist(E.redo, E.undo));
+  $('#edVr').addEventListener('input', e => { edVolSet(+e.target.value / 100, !E.vdirty); E.vdirty = true; });
+  $('#edVr').addEventListener('change', () => { E.vdirty = false; });
+  $('#edMute').addEventListener('click', () => { const c = ST.clips[E.selI]; if (!c) return; if (c.vol > 0) { c.pre = c.vol; edVolSet(0, true); } else edVolSet(c.pre || 1, true); });
+  $('#edAll').addEventListener('click', () => {
+    const c = ST.clips[E.selI]; if (!c) return; E.undo.push(clone()); E.redo = []; ST.clips.forEach(x => { x.vol = c.vol; });
+    edDrawClips(); edPaint(); edBtns(); edMsg('Clip အားလုံးကို ' + Math.round(c.vol * 100) + '% ထည့်ပြီး'); if (window.History2) History2.recapDirty();
+  });
+  { // Master = the same value as Step 5 > Extras > မူရင်းအသံ
+    const og = $('input[data-k="orig"]'), mr = $('#edMr');
+    if (og) { const pull = () => { mr.value = og.value; $('#edMv').textContent = (+og.value).toFixed(2) + 'x'; }; og.addEventListener('input', pull); mr.addEventListener('input', () => { og.value = mr.value; og.dispatchEvent(new Event('input', { bubbles: true })); pull(); }); pull(); }
+  }
+
+  // ---- playback + scrubbing (the playhead stays in the middle, the timeline moves like in VN) ----
+  function edTick() {
+    E.raf = 0; if (edV.paused) return;
+    if (!gapFix(edV)) { edV.pause(); E.et = edDur(); edPaint(); return; }
+    E.et = clamp(s2e(edV.currentTime), 0, edDur()); edV.volume = clamp(volAt(edV.currentTime), 0, 1);
+    edPaint(); E.raf = requestAnimationFrame(edTick);
+  }
+  edV.addEventListener('play', () => { edPP(); if (!E.raf) E.raf = requestAnimationFrame(edTick); });
+  edV.addEventListener('pause', edPP);
+  edV.addEventListener('ended', () => { E.et = edDur(); edPaint(); });
+  edV.addEventListener('seeked', () => { if (!E.drag && edV.paused && hasClips()) { E.et = clamp(s2e(edV.currentTime), 0, edDur()); edPaint(); } });
+  $('#edPP').addEventListener('click', () => {
+    if (!hasClips() || !ST.file) return;
+    if (!edV.paused) return edV.pause();
+    if (E.et >= edDur() - 0.05) E.et = 0;
+    edV.currentTime = e2s(E.et); edV.volume = clamp(volAt(edV.currentTime), 0, 1); edV.play().catch(() => {});
+  });
+  edV.addEventListener('click', () => $('#edPP').click());
+  const softSeek = () => { if (!edV.seeking) edV.currentTime = e2s(E.et); };
+  edTl.addEventListener('pointerdown', e => {
+    if (!hasClips()) return;
+    E.drag = { x: e.clientX, et: E.et, moved: false, was: !edV.paused }; edV.pause();
+    try { edTl.setPointerCapture(e.pointerId); } catch (x) { /* older browsers */ }
+  });
+  edTl.addEventListener('pointermove', e => {
+    const d = E.drag; if (!d) return; const dx = e.clientX - d.x;
+    if (Math.abs(dx) > 4) d.moved = true; if (!d.moved) return;
+    E.et = clamp(d.et - dx / E.pps, 0, edDur()); edPaint(); softSeek();
+  });
+  const edUp = e => {
+    const d = E.drag; if (!d) return; E.drag = null;
+    if (!d.moved && e.type === 'pointerup') E.et = clamp(E.et + (e.clientX - edTl.getBoundingClientRect().left - edTl.clientLeft - tlW() / 2) / E.pps, 0, edDur());   // tap = jump there
+    edV.currentTime = e2s(E.et); edPaint(); if (d.was) edV.play().catch(() => {});
+  };
+  edTl.addEventListener('pointerup', edUp); edTl.addEventListener('pointercancel', edUp);
+
+  // ---- film-strip thumbnails (made once per video in the background, from a separate hidden <video>) ----
+  async function edThumbs(gen) {
+    E.thumbs = null; E.have = []; E.nT = 0;
+    const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = ST.url;
+    try { await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error('x')); setTimeout(() => no(new Error('timeout')), 10000); }); } catch (e) { return; }
+    if (gen !== E.gen || !v.videoWidth) return;
+    const N = clamp(Math.round(ST.srcDur / 6), 16, 120), tw = E.tw, th = E.th, k = Math.max(tw / v.videoWidth, th / v.videoHeight), w = v.videoWidth * k, h = v.videoHeight * k;
+    const cv = document.createElement('canvas'); cv.width = N * tw; cv.height = th; const g = cv.getContext('2d'); E.thumbs = cv; E.nT = N; E.have = new Array(N).fill(false);
+    const redraw = () => edTiles.querySelectorAll('canvas').forEach(edTile);
+    for (let i = 0; i < N; i++) {
+      if (gen !== E.gen) return;
+      await new Promise(ok => { const t = setTimeout(ok, 3000); v.onseeked = () => { clearTimeout(t); ok(); }; v.currentTime = (i + 0.5) * ST.srcDur / N; });
+      try { g.save(); g.beginPath(); g.rect(i * tw, 0, tw, th); g.clip(); g.drawImage(v, i * tw + (tw - w) / 2, (th - h) / 2, w, h); g.restore(); E.have[i] = true; } catch (e) { /* frame not ready */ }
+      if (i % 8 === 7 || i === N - 1) redraw();
+    }
+    v.removeAttribute('src'); v.load();
+  }
+  function edLoad() {   // call whenever ST.file / ST.url / ST.clips were just (re)set
+    E.undo = []; E.redo = []; E.et = 0; E.gen++; E.fresh = true; E.win = null; E.selI = -1; edV.pause();
+    const ok = !!(ST.file && ST.url && hasClips());
+    edBox.hidden = !ok; if (!ok) { edV.removeAttribute('src'); return; }
+    edV.src = ST.url; edV.load(); edPP(); edBtns(); requestAnimationFrame(edFit); edThumbs(E.gen);
+  }
+  /*ED-END*/
 
   // ---- 2 Transcribe: uses the Media→SRT tab's own settings (they are linked above) ----
   run('#rsTr', async () => {
@@ -455,7 +694,7 @@
     window.updateTranscribeChunkProgress = (d, t) => { if (keepTP) keepTP(d, t); prog('Step 2 · စာထုတ်နေသည်', t ? d / t : 0, d + ' / ' + t + ' အပိုင်း'); };
     try { res = await transcribeMediaWithWorkers(buf, chunkSec, workers, transcribeLangSelect.value, maxRetries, timeoutSec, m => log(m), true); }
     finally { window.updateTranscribeChunkProgress = keepTP; window.applyCueMaxChars = keepFn; Object.assign(PHRASE_OPTS.cjk, keep.cjk); Object.assign(PHRASE_OPTS.latin, keep.latin); }
-    ST.subs = res.srt ? parseSrt(res.srt) : []; if (!ST.subs.length) throw new Error('စာ မထွက်ပါ');
+    ST.subs = res.srt ? parseSrt(res.srt) : []; if (!ST.subs.length) throw new Error('စာ မထွက်ပါ'); ST.subSig = sigOf();
     ST.ctx = res.ctx ? Object.assign({}, res.ctx, { fileName: ST.file.name, duration: ST.dur, chunkSizeSec: chunkSec, workerCount: workers, maxRetries, timeoutSec, useWaveformSync: true, retriedEmpty: [] }) : null;
     const used = Object.entries(res.providerCounts || {}).map(([p, c]) => p.toUpperCase() + ':' + c).join(' ');
     renderSegs(); mark(2); prog('Step 2 · Transcribe ✓', 1, ST.subs.length + ' segments'); log('✓ Segments ' + ST.subs.length + ' ခု' + (used ? ' · ' + used : ''));
@@ -1084,18 +1323,18 @@
   function drawPrev() {
     if (!pv.videoWidth || $('#rsPage').hidden) return;
     const [W, H] = dims(640); if (pc.width !== W || pc.height !== H) { pc.width = W; pc.height = H; }
-    const t = pv.currentTime, k = S.sub === '1' ? ST.plan.findIndex(x => t >= x.va && t < x.vb) : -1;
+    const t = s2e(pv.currentTime), k = S.sub === '1' ? ST.plan.findIndex(x => t >= x.va && t < x.vb) : -1;
     if (coverOnScreen()) drawCover(pg, W, H, true); else paint(pg, W, H, pv, { mirror: mirrorAt(Math.max(k, 0)), text: k >= 0 ? ST.cues[k].text : (S.sub === '1' && pv.paused && !$('.rs-panel[data-t="sub"]').hidden ? 'စာတန်းထိုး နမူနာ စာသား' : ''), sel: true, t });
     if (!coverOnScreen()) drawSubGuides();
-    const d = pv.duration || 1; if (!seeking) $('#rsSeek').value = Math.round(t / d * 1000); $('#rsT').textContent = fmtT(t) + ' / ' + fmtT(d);
+    const d = edDur() || pv.duration || 1; if (!seeking) $('#rsSeek').value = Math.round(t / d * 1000); $('#rsT').textContent = fmtT(t) + ' / ' + fmtT(d);
   }
-  const ploop = () => { drawPrev(); praf = pv.paused ? 0 : requestAnimationFrame(ploop); };
+  const ploop = () => { if (!pv.paused && !gapFix(pv)) pv.pause(); drawPrev(); praf = pv.paused ? 0 : requestAnimationFrame(ploop); };
   const ico = n => { $('#rsPP').innerHTML = '<i class="fa-solid fa-' + n + '"></i>'; };
-  pv.addEventListener('loadeddata', () => { pv.currentTime = Math.min(1, (pv.duration || 1) / 10); });
+  pv.addEventListener('loadeddata', () => { pv.currentTime = e2s(Math.min(1, (edDur() || pv.duration || 1) / 10)); });
   pv.addEventListener('seeked', () => { seeking = false; drawPrev(); });
   pv.addEventListener('play', () => { ico('pause'); if (!praf) ploop(); }); pv.addEventListener('pause', () => ico('play'));
   $('#rsPP').addEventListener('click', () => { if (!pv.videoWidth) return log('⚠ ဗီဒီယို အရင်ရွေးပါ'); pv.paused ? pv.play() : pv.pause(); });
-  $('#rsSeek').addEventListener('input', () => { seeking = true; pv.currentTime = $('#rsSeek').value / 1000 * (pv.duration || 0); });
+  $('#rsSeek').addEventListener('input', () => { seeking = true; pv.currentTime = e2s($('#rsSeek').value / 1000 * (edDur() || pv.duration || 0)); });
   $('#rsFS').addEventListener('click', () => { if (pc.requestFullscreen) pc.requestFullscreen(); });
   const select = i => { S.sel = i; const it = S.items[i]; $('#rsSelBox').hidden = !it; if (it) { $('#rsSelName').textContent = it.type === 'text' ? '“' + it.text + '”' : it.type === 'img' ? 'Photo' : 'Blur box'; $('#rsItSize').value = it.size; $('#rsItOp').value = it.op; $('#rsItOp').disabled = it.type === 'blur'; if (it.type === 'text') txtFontSel.value = it.font || 'def'; if (it.type === 'img') $('#rsShape').value = it.shape || 'rect'; } drawPrev(); };
   const pos = e => { const r = pc.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * pc.width, (e.clientY - r.top) / r.height * pc.height]; };
@@ -1267,7 +1506,7 @@
     await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error('ဗီဒီယို ဖွင့်မရပါ')); });
     const ac = new (window.AudioContext || window.webkitAudioContext)(); await ac.resume(); const dest = ac.createMediaStreamDestination();
     const vs = ac.createBufferSource(); vs.buffer = ST.mixed; vs.connect(dest);
-    if (S.orig > 0) { const gn = ac.createGain(); gn.gain.value = S.orig; ac.createMediaElementSource(v).connect(gn); gn.connect(dest); } else v.muted = true;
+    let og = null; if (S.orig > 0) { og = ac.createGain(); og.gain.value = S.orig * volAt(v.currentTime); ac.createMediaElementSource(v).connect(og); og.connect(dest); } else v.muted = true;
     let ms = null; const mf = $('#rsMusic').files[0];
     if (mf) { ms = ac.createBufferSource(); ms.buffer = await ac.decodeAudioData(await mf.arrayBuffer()); ms.loop = true; const gn = ac.createGain(); gn.gain.value = S.musicVol; ms.connect(gn); gn.connect(dest); }
     const stream = cv.captureStream(30); dest.stream.getAudioTracks().forEach(t => stream.addTrack(t));
@@ -1282,7 +1521,9 @@
     btn.onclick = finish; v.onended = finish; const done = new Promise(ok => { rec.onstop = ok; });
     function frame() {
       if (ended) return; const ot = ac.currentTime - t0;
-      while (pi + 1 < plan.length && ot >= plan[pi + 1].o) { const p = plan[++pi]; v.playbackRate = clamp((p.vb - p.va) / p.len, 0.5, 3); if (Math.abs(v.currentTime - p.va) > 0.6) v.currentTime = p.va; }
+      while (pi + 1 < plan.length && ot >= plan[pi + 1].o) { const p = plan[++pi]; v.playbackRate = clamp((p.vb - p.va) / p.len, 0.5, 3); const sv = e2s(p.va); if (Math.abs(v.currentTime - sv) > 0.6) v.currentTime = sv; }
+      if (!gapFix(v)) return finish(); // skips the deleted parts; ends when the last clip ends
+      if (og) { const gv = S.orig * volAt(v.currentTime); if (Math.abs(og.gain.value - gv) > 0.001) og.gain.setTargetAtTime(gv, ac.currentTime, 0.02); }
       if (ot > total + 0.3) return finish();
       const cu = S.sub === '1' ? cues.find(x => ot >= x.a && ot < x.b) : null;
       paint(g, W, H, v, { mirror: mirrorAt(Math.max(pi, 0)), text: cu ? cu.text : '', sel: false, t: Math.max(ot, 0) }); prog('Step 5 · Render', clamp(ot / total, 0, 1), fmtT(Math.max(ot, 0)) + ' / ' + fmtT(total) + ' · ကျန် ' + fmtT(Math.max(total - ot, 0))); requestAnimationFrame(frame);
@@ -1290,7 +1531,7 @@
     log('Render စတင်ပြီ — စာမျက်နှာကို မပိတ်ပါနဲ့'); rec.start(1000);
     t0 = ac.currentTime + 0.15 + intro; vs.start(t0); ms && ms.start(t0 - intro); // narration waits for the thumbnail; music starts with it
     if (intro) {
-      if (plan.length && Math.abs(v.currentTime - plan[0].va) > 0.6) v.currentTime = plan[0].va;
+      if (plan.length && Math.abs(v.currentTime - e2s(plan[0].va)) > 0.6) v.currentTime = e2s(plan[0].va);
       await new Promise(ok => { const hold = () => { if (ended || ac.currentTime >= t0) return ok(); drawCover(g, W, H); prog('Step 5 · Thumbnail ထည့်နေသည်', null, intro + 's'); requestAnimationFrame(hold); }; hold(); });
     }
     if (!ended) { await v.play(); frame(); }
@@ -1318,19 +1559,22 @@
       if (S.cover) { const c = coverCanvas(320); ST.thumb = c.toDataURL('image/jpeg', 0.7); }
       const blobOf = async u => { try { return u ? await (await fetch(u)).blob() : null; } catch (e) { return null; } };
       const n = Object.keys(ST.done).length;
-      return { id: ST.hid, tool: 'recap', title: ST.file ? ST.file.name.replace(/\.[^.]+$/, '') : 'Untitled Project', meta: n + '/5 steps', dur: ST.dur, w: ST.w, h: ST.h, done: { ...ST.done }, thumb: ST.thumb || '',
+      return { id: ST.hid, tool: 'recap', title: ST.file ? ST.file.name.replace(/\.[^.]+$/, '') : 'Untitled Project', meta: n + '/5 steps', dur: ST.dur, w: ST.w, h: ST.h, done: { ...ST.done }, thumb: ST.thumb || '', srcDur: ST.srcDur, clips: JSON.parse(JSON.stringify(ST.clips)), subSig: ST.subSig,
         cover: ST.coverBlob || null, coverDur: S.coverDur, coverFit: S.coverFit, coverTexts: S.coverTexts.filter(t => t.text.trim()).map(t => ({ ...t })),
         subs: JSON.parse(JSON.stringify(ST.subs)), plan: ST.plan, cues: ST.cues, vo: await blobOf(ST.voUrl), out: await blobOf(ST.outUrl),
         src: ST.file && ST.file.size <= 120 * 1048576 ? ST.file : null, srcName: ST.file ? ST.file.name : '' };
     },
     async restore(rec) {
-      Object.assign(ST, { subs: rec.subs || [], plan: rec.plan || [], cues: rec.cues || [], done: rec.done || {}, dur: rec.dur || 0, w: rec.w || 0, h: rec.h || 0, hid: rec.id, thumb: rec.thumb, mixed: null });
+      Object.assign(ST, { subs: rec.subs || [], plan: rec.plan || [], cues: rec.cues || [], done: rec.done || {}, dur: rec.dur || 0, w: rec.w || 0, h: rec.h || 0, hid: rec.id, thumb: rec.thumb, mixed: null,
+        srcDur: rec.srcDur || rec.dur || 0, subSig: rec.subSig || null,
+        clips: rec.clips && rec.clips.length ? rec.clips : (rec.srcDur || rec.dur ? [{ a: 0, b: rec.srcDur || rec.dur, vol: 1 }] : []) });
       if (rec.src) {
         ST.file = new File([rec.src], rec.srcName || 'video.mp4', { type: rec.src.type });
         if (ST.url) URL.revokeObjectURL(ST.url); ST.url = URL.createObjectURL(ST.file);
-        const iv = $('#rsInV'); iv.src = ST.url; iv.hidden = false; pv.src = ST.url; pv.load();
-        $('#rsChips').innerHTML = [fmtT(ST.dur), `${ST.w}×${ST.h}`, (ST.file.size / 1048576).toFixed(1) + ' MB', 'Audio'].map(x => `<span>${x}</span>`).join('');
+        $('#rsInV').hidden = true; pv.src = ST.url; pv.load(); // the edited preview now lives inside Step 1
+        paintChips();
       } else { ST.file = null; $('#rsChips').innerHTML = '<span>ဗီဒီယိုဖိုင်ကို မသိမ်းထားပါ — Step 1 မှာ ပြန်ရွေးပါ</span>'; }
+      edLoad();
       if (rec.vo) {
         if (ST.voUrl) URL.revokeObjectURL(ST.voUrl); ST.voUrl = URL.createObjectURL(rec.vo); const au = $('#rsAudio'); au.src = ST.voUrl; au.hidden = false;
         try { const ac = new (window.AudioContext || window.webkitAudioContext)(); ST.mixed = await ac.decodeAudioData(await rec.vo.arrayBuffer()); ac.close(); } catch (e) { log('⚠ အသံ ပြန်ဖွင့်မရပါ: ' + e.message); }

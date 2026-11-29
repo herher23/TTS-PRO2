@@ -369,3 +369,39 @@ html[data-theme] main .lk button.lk-f.on span{color:var(--b2)!important}
 html[data-theme] .rs-tools>button{white-space:normal;line-height:1.25;font-size:13px;padding:9px 8px}
 .rs-rep{background:var(--tint);border:1px solid var(--line);border-radius:14px;padding:10px;max-height:42vh;overflow:auto;font-size:13px;color:var(--ink)}
 .rs-rep:empty{display:none}
+
+/* Step 1 · video editor (Split / Delete / Volume) */
+.ed{display:flex;flex-direction:column;gap:10px;margin-top:4px}
+.ed[hidden],.ed-vol[hidden]{display:none}
+.ed-stage{background:#000;border-radius:14px;overflow:hidden;display:grid;place-items:center}
+.ed-stage video{width:100%;max-height:36vh;display:block;background:#000;cursor:pointer}
+.ed-bar{display:flex;align-items:center;gap:8px}
+.ed-time{flex:1;min-width:0;font-size:12.5px;font-weight:600;color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ed-tl{position:relative;height:64px;overflow:hidden;border-radius:12px;background:var(--tint);border:1px solid var(--line);touch-action:pan-y;cursor:ew-resize;user-select:none;-webkit-user-select:none}
+.ed-track{position:absolute;left:0;top:0;height:100%;will-change:transform}
+.ed-tiles{position:absolute;left:0;top:20px;width:100%;height:40px;overflow:hidden;border-radius:6px}
+.ed-tiles canvas{position:absolute;top:0;width:64px;height:40px}
+.ed-clips{position:absolute;left:0;top:20px;width:100%;height:40px}
+.ed-clip{position:absolute;top:0;height:40px;box-sizing:border-box;border-left:2px solid rgba(255,255,255,.95);border-right:2px solid rgba(255,255,255,.95);box-shadow:inset 0 0 0 1px rgba(0,0,0,.25)}
+.ed-clip.sel{box-shadow:inset 0 0 0 2.5px #ffc83d;background:rgba(255,200,61,.14)}
+.ed-clip em{position:absolute;left:4px;top:3px;font-style:normal;font-size:10px;font-weight:700;color:#fff;background:rgba(0,0,0,.65);border-radius:6px;padding:1px 5px;white-space:nowrap}
+.ed-clip em i{font-size:9px}
+.ed-rule{position:absolute;left:0;top:0;width:100%;height:18px}
+.ed-rule span{position:absolute;top:2px;height:14px;line-height:14px;padding-left:4px;border-left:1px solid var(--tline);font-size:10px;color:var(--mute);white-space:nowrap}
+.ed-ph{position:absolute;left:50%;top:0;bottom:0;width:2px;margin-left:-1px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.5);pointer-events:none;z-index:3}
+.ed-note{display:block;min-height:1em;color:var(--mute);font-size:12px;line-height:1.5}
+.ed-tools{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.ed-vol{display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:14px;background:var(--tint);border:1px solid var(--line)}
+.ed-vol label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600}
+.ed-vol label b{color:var(--b1);font-weight:700}
+.ed-row{display:flex;gap:8px}
+.ed-row>button{flex:1}
+html[data-theme] main button.ed-tb{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:56px;padding:6px 2px;font-size:11.5px;line-height:1.2;background:var(--card)!important;color:var(--ink)!important;border:1px solid var(--line)!important;box-shadow:none!important}
+html[data-theme] main button.ed-tb *{color:inherit!important}
+html[data-theme] main button.ed-tb i{font-size:17px;color:var(--b1)!important}
+html[data-theme] main button.ed-tb.on{background:var(--grad)!important;color:#fff!important;border-color:transparent!important}
+html[data-theme] main button.ed-tb.on *{color:#fff!important}
+html[data-theme] main button.ed-ic{flex:none;width:40px;height:40px;min-height:40px;padding:0;border-radius:50%;background:var(--tint2)!important;border:1px solid var(--line)!important;box-shadow:none!important}
+html[data-theme] main button.ed-ic *{color:var(--b1)!important}
+html[data-theme] main button.ed-ic:disabled{opacity:.35}
+html[data-theme] main button.ed-sb{min-height:40px;padding:0 12px;font-size:13px;background:var(--card)!important;color:var(--ink)!important;border:1px solid var(--line)!important;box-shadow:none!important}
