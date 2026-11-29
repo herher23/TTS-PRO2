@@ -11,7 +11,7 @@
   const fmtT = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
   const STEPS = ['Video Import', 'Transcription', 'Translation', 'Voice Over', 'Render'];
   const ST = { file: null, url: '', dur: 0, w: 0, h: 0, subs: [], mixed: null, cues: [], plan: [], done: {} };
-  const S = { ratio: '16:9', size: '720', quality: (['small', 'balanced', 'high'].includes(safeLsGet('neoyangon_recap_quality')) ? safeLsGet('neoyangon_recap_quality') : 'balanced'), mx: 0, my: 0, zoom: 100, fill: 'blur', mirror: 'off', grain: 0, hue: 0, look: 'none', sub: '1', subSize: 100, subY: 92, subX: 50, subFont: 'def', subColor: '#ffffff', subStroke: '#000000', subStrokeW: 4, subBg: 'none', subBgColor: '#000000', subBgOp: 70,
+  const S = { ratio: '16:9', size: '720', quality: (['small', 'balanced', 'high'].includes(safeLsGet('neoyangon_recap_quality')) ? safeLsGet('neoyangon_recap_quality') : 'balanced'), mx: 0, my: 0, zoom: 100, fill: 'blur', mirror: 'off', fb: '0', fbColor: '#ffd34d', fbW: 0.7, fbGap: 1.6, fu: '0', fuMir: '1', fuZoom: '1', fuSmart: '0', fuN: 3, fuInt: 4, fuDur: 2, fuPow: 1.15, grain: 0, hue: 0, look: 'none', sub: '1', subSize: 100, subY: 92, subX: 50, subFont: 'def', subColor: '#ffffff', subStroke: '#000000', subStrokeW: 4, subBg: 'none', subBgColor: '#000000', subBgOp: 70,
               orig: 0, musicVol: 0.15, autoSrt: '1', items: [], sel: -1, color: '#ffffff', txtFont: 'def', imgShape: 'circle', wm: '0', wmText: '', wmOp: 55, wmSpeed: 100, wmSize: 100, wmLogo: '0', wmLogoImg: null, cover: null, coverDur: '0.5', coverFit: 'crop', coverTexts: [], cvSel: -1,
               cvStyle: { font: 'def', color: '#ffd34d', stroke: '#000000', strokeW: 5, size: 100, bg: 'none' } };
   const tiles = (k, vals) => `<div class="rs-tiles" data-k="${k}">${vals.map(([v, t]) => `<div class="rs-tile" data-v="${v}" tabindex="0">${t}</div>`).join('')}</div>`;
@@ -114,6 +114,23 @@
         <div class="rs-panel" data-t="zoom" hidden><h4 class="rs-h4">ZOOM</h4>${rng('zoom', 'Zoom', 100, 200, 1, 100, '%')}<button class="rs-btn" data-reset="zoom">Reset</button></div>
         <div class="rs-panel" data-t="fill" hidden><h4 class="rs-h4">FILL</h4>${tiles('fill', [['blur', 'Blur'], ['black', 'Black'], ['crop', 'Crop']])}</div>
         <div class="rs-panel" data-t="mirror" hidden><h4 class="rs-h4">MIRROR</h4>${tiles('mirror', [['off', 'Off'], ['full', 'Full'], ['random', 'Random']])}</div>
+        <div class="rs-panel" data-t="frame" hidden><h4 class="rs-h4">FRAME BORDER OVERLAY</h4>${tiles('fb', [['0', 'Off'], ['1', 'On']])}
+          <h4 class="rs-h4">COLOR</h4>${cdots('fbColor')}
+          ${rng('fbW', 'Stroke Thickness', 0.2, 3, 0.1, 0.7, '%')}${rng('fbGap', 'Edge Separation Gap', 0, 6, 0.1, 1.6, '%')}
+          <p class="rs-note">ဗီဒီယိုပေါ်မှာ ဘောင်ကွပ်တစ်ခု ထည့်ပေးပါမယ် (စာတန်းနဲ့ Overlay တွေက ဘောင်အပေါ်မှာ ရှိပါမယ်)။ Preview မှာ ချက်ချင်းမြင်ရပြီး Render မှာလည်း တူတူပါပါမယ်။</p></div>
+        <div class="rs-panel" data-t="fairuse" hidden><h4 class="rs-h4">FAIR USE ZOOM &amp; MIRROR</h4>${tiles('fu', [['0', 'Off'], ['1', 'On']])}
+          <div id="rsFuBox" hidden>
+            <h4 class="rs-h4">HORIZONTAL MIRROR</h4>${tiles('fuMir', [['0', 'Off'], ['1', 'On']])}
+            <h4 class="rs-h4">RANDOM ZOOM &amp; MOTION</h4>${tiles('fuZoom', [['0', 'Off'], ['1', 'On']])}
+            <div id="rsFuZ" hidden>
+              <h4 class="rs-h4">SMART FAIR USE</h4>${tiles('fuSmart', [['0', 'Off'], ['1', 'On']])}
+              <div id="rsFuN" hidden>${rng('fuN', 'Smart Mode (steps × 2s)', 2, 5, 1, 3, '')}<p class="rs-note" id="rsFuInfo"></p></div>
+              ${rng('fuInt', 'Interval', 2, 20, 1, 4, 's')}
+              <div id="rsFuDurW">${rng('fuDur', 'Duration', 1, 10, 1, 2, 's')}</div>
+              ${rng('fuPow', 'Zoom Power', 1.05, 1.5, 0.01, 1.15, 'x')}
+            </div>
+            <p class="rs-note">Mirror = ဗီဒီယိုတစ်ခုလုံး ဘယ်/ညာ ပြောင်းပြန်။ Random Zoom = Interval စက္ကန့်တိုင်း Duration စက္ကန့်ကြာ ဖြည်းဖြည်း ချဲ့ပြီး ပြန်ချုံ့ (နေရာ ကျပန်း)။ Smart = ၂ စက္ကန့်စီ ပြောင်းတဲ့ ချဲ့မှုအဆင့်တွေကို ဆက်တိုက်လုပ်။ Preview မှာ Play နှိပ်ကြည့်ပါ။</p>
+          </div></div>
         <div class="rs-panel lk" data-t="look" hidden>
           <div class="lk-top"><div class="lk-seg">${[['grain', 'Grain'], ['hue', 'Hue'], ['filter', 'Filter']].map(([v, t], i) => `<button type="button" class="lk-sg${i ? '' : ' on'}" data-lk="${v}">${t}</button>`).join('')}</div><button type="button" class="lk-reset">RESET</button></div>
           ${[['grain', 0, 100], ['hue', -180, 180]].map(([k, min, max]) => `<div class="lk-view" data-view="${k}"${k === 'hue' ? ' hidden' : ''}>
@@ -142,7 +159,7 @@
         <div class="rs-panel" data-t="extras" hidden><h4 class="rs-h4">EXTRAS</h4>${rng('orig', 'မူရင်းအသံ', 0, 1, 0.05, 0, 'x')}${sel('autoSrt', 'Auto-save SRT', [['1', 'On'], ['0', 'Off']])}
           <div class="rs-wmrow" id="rsWmOpen" tabindex="0"><div><b>Watermarks</b><small id="rsWmSum">Off</small></div><i class="fa-solid fa-chevron-right"></i></div></div>
       </div>
-      <div class="rs-tabs rs-ibar">${[['ratio', 'RATIO'], ['thumb', 'THUMBNAIL'], ['size', 'SIZE'], ['quality', 'QUALITY'], ['move', 'MOVE'], ['zoom', 'ZOOM'], ['fill', 'FILL'], ['mirror', 'MIRROR'], ['look', 'LOOK'], ['overlay', 'OVERLAY'], ['music', 'MUSIC'], ['sub', 'SUBTITLE'], ['extras', 'EXTRAS']].map(([t, n]) => `<div class="rs-tab" data-t="${t}" tabindex="0"><i class="fa-solid ${({ ratio: 'fa-crop-simple', thumb: 'fa-photo-film', size: 'fa-image', quality: 'fa-gauge-high', move: 'fa-up-down-left-right', zoom: 'fa-magnifying-glass-plus', fill: 'fa-border-all', mirror: 'fa-table-columns', look: 'fa-wand-magic-sparkles', overlay: 'fa-layer-group', music: 'fa-music', sub: 'fa-closed-captioning', extras: 'fa-sliders' })[t]}"></i><span>${n}</span></div>`).join('')}</div>
+      <div class="rs-tabs rs-ibar">${[['ratio', 'RATIO'], ['thumb', 'THUMBNAIL'], ['size', 'SIZE'], ['quality', 'QUALITY'], ['move', 'MOVE'], ['zoom', 'ZOOM'], ['fill', 'FILL'], ['mirror', 'MIRROR'], ['frame', 'FRAME'], ['fairuse', 'FAIR USE'], ['look', 'LOOK'], ['overlay', 'OVERLAY'], ['music', 'MUSIC'], ['sub', 'SUBTITLE'], ['extras', 'EXTRAS']].map(([t, n]) => `<div class="rs-tab" data-t="${t}" tabindex="0"><i class="fa-solid ${({ ratio: 'fa-crop-simple', thumb: 'fa-photo-film', size: 'fa-image', quality: 'fa-gauge-high', move: 'fa-up-down-left-right', zoom: 'fa-magnifying-glass-plus', fill: 'fa-border-all', mirror: 'fa-table-columns', frame: 'fa-vector-square', fairuse: 'fa-expand', look: 'fa-wand-magic-sparkles', overlay: 'fa-layer-group', music: 'fa-music', sub: 'fa-closed-captioning', extras: 'fa-sliders' })[t]}"></i><span>${n}</span></div>`).join('')}</div>
       <button id="rsRender" class="rs-btn">Start render</button><button id="rsStopR" class="rs-btn" hidden>Stop</button>
       <div class="rs-note">ဗီဒီယိုကို အသံအလိုက် အမြန်/အနှေး ညှိထုတ်မှာမို့ အရှည်က အသံအရှည်အတိုင်း ဖြစ်ပါမယ်။ Render ပြီးတဲ့အထိ ဒီစာမျက်နှာကို ဖွင့်ထားပါ။</div>
       <h4 class="rs-h4">Output</h4><div id="rsOut"><div class="rs-note">Render ပြီးရင် ရလဒ်ဗီဒီယို ဒီမှာ ပေါ်မယ်။</div></div></section>
@@ -864,14 +881,42 @@
     g.save(); g.globalCompositeOperation = 'overlay'; g.globalAlpha = S.grain / 100 * 0.6; g.scale(k, k); g.translate(-x, -y);
     g.fillStyle = g.createPattern(noise, 'repeat'); g.fillRect(x, y, W / k, H / k); g.restore();
   }
+  // ---- Fair Use: random zoom & motion (smooth in/out) + horizontal mirror; Frame border ----
+  const h01 = (k, n) => { let x = Math.imul(k + 1, 2654435761) ^ Math.imul(n + 7, 1597334677); x ^= x >>> 15; x = Math.imul(x, 2246822519); x ^= x >>> 13; return (x >>> 0) / 4294967296; };
+  const sstep = f => f * f * (3 - 2 * f);
+  // returns the extra zoom (>=1) and pan (fractions of the canvas) at time t
+  function fuMotion(t) {
+    const none = { z: 1, px: 0, py: 0 };
+    if (S.fu !== '1' || S.fuZoom !== '1' || t === undefined || !(S.fuPow > 1)) return none;
+    const smart = S.fuSmart === '1', N = smart ? clamp(Math.round(S.fuN), 2, 5) : 1, D = smart ? N * 2 : Math.max(0.5, S.fuDur), cyc = Math.max(S.fuInt, D);
+    const k = Math.floor(t / cyc), ph = t - k * cyc; if (ph >= D) return none;
+    const key = j => { // keyframe j of event k: zoom factor and pan target
+      if (j <= 0 || j >= N) return { z: 1, px: 0, py: 0 };
+      const z = 1 + (S.fuPow - 1) * (0.55 + 0.45 * h01(k * 8 + j, 3)), r = (z - 1) * 0.4;
+      return { z, px: (h01(k * 8 + j, 1) * 2 - 1) * r, py: (h01(k * 8 + j, 2) * 2 - 1) * r };
+    };
+    if (!smart) { // one smooth in-out: 0 -> peak -> 0
+      const e = Math.sin(Math.PI * ph / D), z = 1 + (S.fuPow - 1) * e, r = (z - 1) * 0.4;
+      return { z, px: (h01(k, 1) * 2 - 1) * r, py: (h01(k, 2) * 2 - 1) * r };
+    }
+    const u = ph / 2, j = Math.floor(u), e = sstep(u - j), a = key(j), b = key(j + 1);
+    return { z: a.z + (b.z - a.z) * e, px: a.px + (b.px - a.px) * e, py: a.py + (b.py - a.py) * e };
+  }
+  function drawFrameBorder(g, W, H) {
+    const m = Math.min(W, H), lw = Math.max(1, m * S.fbW / 100), gap = m * S.fbGap / 100;
+    g.save(); g.lineWidth = lw; g.strokeStyle = S.fbColor; g.lineJoin = 'miter';
+    g.strokeRect(gap + lw / 2, gap + lw / 2, W - 2 * gap - lw, H - 2 * gap - lw); g.restore();
+  }
   function paint(g, W, H, v, o) {
     const vw = v.videoWidth, vh = v.videoHeight; if (!vw) return;
     g.canvas._subBox = null; g.fillStyle = '#000'; g.fillRect(0, 0, W, H); const f = filterStr();
     if (S.fill === 'blur') { const s = Math.max(W / vw, H / vh); g.filter = (f ? f + ' ' : '') + `blur(${Math.round(W / 53)}px)`; g.drawImage(v, (W - vw * s) / 2, (H - vh * s) / 2, vw * s, vh * s); }
     g.filter = f || 'none';
-    const s2 = (S.fill === 'crop' ? Math.max(W / vw, H / vh) : Math.min(W / vw, H / vh)) * S.zoom / 100, dw = vw * s2, dh = vh * s2;
-    g.save(); if (o.mirror) { g.translate(W, 0); g.scale(-1, 1); } g.drawImage(v, (W - dw) / 2 + S.mx / 100 * W, (H - dh) / 2 + S.my / 100 * H, dw, dh); g.restore(); g.filter = 'none';
+    const fm = fuMotion(o.t), s2 = (S.fill === 'crop' ? Math.max(W / vw, H / vh) : Math.min(W / vw, H / vh)) * S.zoom / 100 * fm.z, dw = vw * s2, dh = vh * s2;
+    const flip = o.mirror || (S.fu === '1' && S.fuMir === '1');
+    g.save(); if (flip) { g.translate(W, 0); g.scale(-1, 1); } g.drawImage(v, (W - dw) / 2 + S.mx / 100 * W + fm.px * W, (H - dh) / 2 + S.my / 100 * H + fm.py * H, dw, dh); g.restore(); g.filter = 'none';
     if (S.grain > 0) drawGrain(g, W, H);
+    if (S.fb === '1') drawFrameBorder(g, W, H);
     S.items.forEach(it => { if (it.type !== 'blur') return; const b = bounds(it, W, H, g); g.save(); g.beginPath(); g.rect(b.x0, b.y0, b.w, b.h); g.clip(); g.filter = `blur(${Math.round(W / 40)}px)`; g.drawImage(g.canvas, 0, 0); g.restore(); });
     g.textAlign = 'center'; g.lineJoin = 'round';
     S.items.forEach(it => {
@@ -1079,10 +1124,28 @@
   $$('.rs-tiles').forEach(box => { const k = box.dataset.k, paintOn = () => box.querySelectorAll('.rs-tile').forEach(x => x.classList.toggle('on', x.dataset.v === S[k]));
     box._paint = paintOn; box.querySelectorAll('.rs-tile').forEach(x => click(x, () => { S[k] = x.dataset.v; paintOn(); if (k === 'subBg') { $('#rsSubBgOpt').hidden = S.subBg === 'none'; saveStyle(); } drawPrev(); if (k === 'quality') safeLsSet('neoyangon_recap_quality', S.quality); if (k === 'quality' || k === 'size' || k === 'ratio') showQEst(); })); paintOn(); });
   showQEst();
+  // ---- Frame border + Fair Use: show/hide sub options, remember on this phone ----
+  const FX_KEYS = ['fb', 'fbColor', 'fbW', 'fbGap', 'fu', 'fuMir', 'fuZoom', 'fuSmart', 'fuN', 'fuInt', 'fuDur', 'fuPow'], FX_KEY = 'neoyangon_recap_fx';
+  let fxBoot = true;
+  const fuUI = () => {
+    const on = S.fu === '1', z = on && S.fuZoom === '1', sm = z && S.fuSmart === '1';
+    $('#rsFuBox').hidden = !on; $('#rsFuZ').hidden = !z; $('#rsFuN').hidden = !sm; $('#rsFuDurW').hidden = sm;
+    $('#rsFuInfo').textContent = 'Smart: ' + S.fuN + ' step × 2s = ' + S.fuN * 2 + 's (Duration အလိုအလျောက်)';
+    drawPrev();
+  };
+  const saveFx = () => { if (!fxBoot) safeLsSet(FX_KEY, JSON.stringify(Object.fromEntries(FX_KEYS.map(k => [k, S[k]])))); };
+  $$('.rs-panel[data-t="frame"], .rs-panel[data-t="fairuse"]').forEach(p => ['click', 'input', 'keydown'].forEach(ev => p.addEventListener(ev, () => setTimeout(() => { fuUI(); saveFx(); }, 0))));
   $$('input[data-k]').forEach(i => { const k = i.dataset.k, lab = $('[data-o="' + k + '"]'), show = () => { if (lab) lab.textContent = i.value + i.dataset.u; };
     i.addEventListener('input', () => { S[k] = +i.value; show(); drawPrev(); }); show(); });
   $$('select[data-k]').forEach(s => s.addEventListener('change', () => { S[s.dataset.k] = s.value; drawPrev(); }));
   $$('[data-reset]').forEach(b => b.addEventListener('click', () => b.dataset.reset.split(',').forEach(k => { const i = $('input[data-k="' + k + '"]'); i.value = k === 'zoom' ? 100 : 0; i.dispatchEvent(new Event('input')); })));
+  (() => { // restore Frame border + Fair Use settings
+    let saved = {}; try { saved = JSON.parse(safeLsGet(FX_KEY) || '{}') || {}; } catch (err) { /* ignore */ }
+    ['fb', 'fu', 'fuMir', 'fuZoom', 'fuSmart'].forEach(k => { if (saved[k] === '0' || saved[k] === '1') S[k] = saved[k]; $('.rs-tiles[data-k="' + k + '"]')._paint(); });
+    if (typeof saved.fbColor === 'string' && /^#[0-9a-f]{6}$/i.test(saved.fbColor)) S.fbColor = saved.fbColor; // the colour dots are painted by the .rs-cd block further down
+    ['fbW', 'fbGap', 'fuN', 'fuInt', 'fuDur', 'fuPow'].forEach(k => { const i = $('input[data-k="' + k + '"]'); if (saved[k] !== undefined && Number.isFinite(+saved[k])) { i.value = saved[k]; i.dispatchEvent(new Event('input')); } });
+    fxBoot = false; fuUI();
+  })();
   // ---- LOOK: Grain / Hue / Filter ----
   let lkTab = 'grain';
   const lkText = k => k === 'grain' ? String(S.grain) : (S.hue > 0 ? '+' : S.hue < 0 ? '−' : '') + Math.abs(S.hue) + '°';
