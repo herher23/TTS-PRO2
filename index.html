@@ -123,6 +123,10 @@
                 <i class="fa-solid fa-clapperboard"></i>
                 <span class="lbl-full">AI RECAP STUDIO (ONE CLICK)</span><span class="lbl-short">AI Recap</span>
             </button>
+            <button id="tabEpisodeBtn" class="tab-btn flex-1 min-w-[150px] flex items-center justify-center gap-2 px-4 py-3 rounded-lg font-orbitron font-bold text-xs sm:text-sm tracking-widest transition-all" data-view="episode">
+                <i class="fa-solid fa-scissors"></i>
+                <span class="lbl-full">EPISODE MAKER (VIDEO ခွဲရန်)</span><span class="lbl-short">Episode</span>
+            </button>
         </div>
     </nav>
 
@@ -1157,6 +1161,10 @@
     </div>
     <!-- ═══════════════════════ END AI RECAP STUDIO VIEW ═══════════════════════ -->
 
+    <!-- ═══════════════════════ EPISODE MAKER VIEW ═══════════════════════ -->
+    <div id="episodeView" class="hidden"></div>
+    <!-- ═══════════════════════ END EPISODE MAKER VIEW ═══════════════════════ -->
+
     <div id="keyModal" role="dialog" aria-modal="true" aria-labelledby="keyModalTitle">
         <div class="sheet">
             <div class="sheet-head"><button id="closeKeysBtn" aria-label="ပြန်ထွက်ရန်"><i class="fa-solid fa-arrow-left"></i></button><h2 id="keyModalTitle">API keys</h2></div>
@@ -1173,5 +1181,6 @@
     <script src="nara.js?v=2"></script>
     <script src="recap-studio.js?v=23"></script>
     <script src="history.js?v=12"></script>
+    <script src="episode-maker.js?v=5"></script>
 </body>
 </html>
