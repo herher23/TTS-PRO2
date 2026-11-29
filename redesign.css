@@ -405,3 +405,12 @@ html[data-theme] main button.ed-ic{flex:none;width:40px;height:40px;min-height:4
 html[data-theme] main button.ed-ic *{color:var(--b1)!important}
 html[data-theme] main button.ed-ic:disabled{opacity:.35}
 html[data-theme] main button.ed-sb{min-height:40px;padding:0 12px;font-size:13px;background:var(--card)!important;color:var(--ink)!important;border:1px solid var(--line)!important;box-shadow:none!important}
+
+/* ===== Step 5: bigger buttons, Start render (left) + Stop (right) ===== */
+.rs-act2{display:grid;grid-template-columns:1.6fr 1fr;gap:12px}
+html[data-theme] main button.rs-big[class]{min-height:60px;font-size:17px;font-weight:700;border-radius:18px;display:flex;align-items:center;justify-content:center;gap:10px;padding:12px 10px}
+html[data-theme] main button.rs-stop[class]{background:linear-gradient(135deg,#8f1a17,#e5322d)!important}
+html[data-theme] main button.rs-stop[class]:disabled{opacity:.4}
+.rs section[data-p="5"] .rs-btn{min-height:50px;font-size:15px}
+html[data-theme] main button.rs-ic{min-height:46px;width:46px;font-size:16px}
+.rs-tab{padding:10px 16px;font-size:13.5px}
