@@ -1129,6 +1129,8 @@ const ttsViewEl = document.getElementById('ttsView');
 const translatorViewEl = document.getElementById('translatorView');
 const transcribeViewEl = document.getElementById('transcribeView');
 const recapViewEl = document.getElementById('recapView');
+const tabEpisodeBtn = document.getElementById('tabEpisodeBtn');
+const episodeViewEl = document.getElementById('episodeView');
 
 const toggleTransKeyPanelBtn = document.getElementById('toggleTransKeyPanelBtn');
 const transKeyPanelBody = document.getElementById('transKeyPanelBody');
@@ -1201,17 +1203,20 @@ function switchToolView(view) {
     const isTranslator = view === 'translator';
     const isTranscribe = view === 'transcribe';
     const isRecap = view === 'recap';
-    const isTts = !isTranslator && !isTranscribe && !isRecap;
+    const isEpisode = view === 'episode';
+    const isTts = !isTranslator && !isTranscribe && !isRecap && !isEpisode;
 
     translatorViewEl.classList.toggle('hidden', !isTranslator);
     transcribeViewEl.classList.toggle('hidden', !isTranscribe);
     recapViewEl.classList.toggle('hidden', !isRecap);
     ttsViewEl.classList.toggle('hidden', !isTts);
+    if (episodeViewEl) episodeViewEl.classList.toggle('hidden', !isEpisode);
 
     tabTranslatorBtn.classList.toggle('tab-active', isTranslator);
     tabTranscribeBtn.classList.toggle('tab-active', isTranscribe);
     tabRecapBtn.classList.toggle('tab-active', isRecap);
     tabTtsBtn.classList.toggle('tab-active', isTts);
+    if (tabEpisodeBtn) tabEpisodeBtn.classList.toggle('tab-active', isEpisode);
 
     safeLsSet(LS_ACTIVE_TAB, view);
 }
@@ -1220,6 +1225,7 @@ tabTranslatorBtn.addEventListener('click', () => switchToolView('translator'));
 tabTtsBtn.addEventListener('click', () => switchToolView('tts'));
 tabTranscribeBtn.addEventListener('click', () => switchToolView('transcribe'));
 tabRecapBtn.addEventListener('click', () => switchToolView('recap'));
+if (tabEpisodeBtn) tabEpisodeBtn.addEventListener('click', () => switchToolView('episode'));
 
 toggleTransKeyPanelBtn.addEventListener('click', () => {
     transKeyPanelBody.classList.toggle('hidden');
