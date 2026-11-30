@@ -289,7 +289,10 @@ html[data-theme] main button.vo-fs{flex:none;min-height:38px;padding:0 12px;back
 /* Recap Studio: progress card (label + bar + number), sticks above the bottom bar while a job runs */
 .rs-pg{position:sticky;bottom:calc(92px + env(safe-area-inset-bottom));z-index:6;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px 12px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:6px}
 .rs-pgh{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
-.rs-pgh b{font-size:13.5px;min-width:0}
+.rs-pgh b{font-size:13.5px;min-width:0;flex:1}
+#rsPgX{display:none;align-self:center;margin:-8px -8px -8px 0;padding:8px 10px;font-size:14px;line-height:1;color:var(--mute);cursor:pointer}
+.rs-pg.full,.rs-pg.err{cursor:pointer}.rs-pg.full #rsPgX,.rs-pg.err #rsPgX{display:block}
+.rs-pg{transition:opacity .3s,transform .3s}.rs-pg.bye{opacity:0;transform:translateY(10px);pointer-events:none}
 #rsPgN{font-size:18px;font-weight:800;color:var(--b1);font-variant-numeric:tabular-nums;flex:none}
 .rs-pg small{font-size:12px;color:var(--mute);min-height:1.2em}
 .rs-pg.busy .rs-bar i{width:38%!important;animation:rsInd 1.3s ease-in-out infinite}
@@ -423,3 +426,16 @@ html[data-theme] main button.rs-ic{min-height:46px;width:46px;font-size:16px}
 #rsKeepBox .rs-tile{padding:12px 6px;font-size:13px}
 #rsKeepSt{white-space:pre-line;line-height:1.7}
 #rsKeepSt:empty{display:none}
+
+/* Step 5: YouTube-style pinned player. "clip" still hides sideways overflow but, unlike "hidden", lets position:sticky work */
+@supports (overflow:clip){html body{overflow-x:clip}}
+.rs .rs-dock{position:sticky;top:0;z-index:30;background:var(--card);margin:0 -14px;padding:8px 14px;border-bottom:1px solid var(--line);box-shadow:0 10px 14px -12px rgba(0,0,0,.45)}
+.rs-dock .rs-prev canvas{width:auto;height:auto;max-width:100%;max-height:34vh;margin:0 auto}
+.rs-dock .rs-prev canvas:fullscreen{width:100%;height:100%;max-height:100vh;object-fit:contain;border-radius:0}
+.rs-dock .x-bar{margin-top:8px}
+.rs .rs-dock .x-seg{margin:8px 0 0}
+.rs .rs-dock .x-seg>div{padding:8px 6px}
+.rs section.rs-typing .rs-dock .rs-pc,.rs section.rs-typing .rs-dock .x-bar,.rs section.rs-typing .rs-dock .x-seg{display:none}
+.rs section.rs-typing .rs-dock .rs-prev canvas{max-height:22vh}
+@media(min-width:1024px){.rs-dock .rs-prev canvas{max-height:48vh}}
+@media(max-height:520px) and (orientation:landscape){.rs .rs-dock{position:static}}

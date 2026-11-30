@@ -212,7 +212,7 @@
       <div class="rs-note" id="rsRNote">ဗီဒီယိုကို အသံအလိုက် အမြန်/အနှေး ညှိထုတ်မှာမို့ အရှည်က အသံအရှည်အတိုင်း ဖြစ်ပါမယ်။ Render ပြီးတဲ့အထိ ဒီစာမျက်နှာကို ဖွင့်ထားပါ။</div>
       <h4 class="rs-h4">Output</h4><div id="rsOut"><div class="rs-note">Render ပြီးရင် ရလဒ်ဗီဒီယို ဒီမှာ ပေါ်မယ်။</div></div></section>
   </div>
-  <div class="rs-pg" id="rsPg" hidden><div class="rs-pgh"><b id="rsPgL">Progress</b><span id="rsPgN">0%</span></div><div class="rs-bar"><i id="rsBar"></i></div><small id="rsPgD"></small></div>
+  <div class="rs-pg" id="rsPg" hidden><div class="rs-pgh"><b id="rsPgL">Progress</b><span id="rsPgN">0%</span><span id="rsPgX" role="button" tabindex="0" aria-label="ပိတ်">✕</span></div><div class="rs-bar"><i id="rsBar"></i></div><small id="rsPgD"></small></div>
   <div id="rsWmSheet" class="rs-sheet" hidden><div class="rs-sbox">
     <div class="rs-handle"></div>
     <div class="rs-sh"><h3>Watermarks</h3><div id="rsWmX" class="rs-x" tabindex="0"><i class="fa-solid fa-xmark"></i></div></div>
@@ -229,18 +229,38 @@
   const log = m => { const b = $('#rsLog'); b.textContent += '\n' + m; b.scrollTop = b.scrollHeight; };
   // One progress card for every long job: label + bar + number (+ detail such as "3 / 12"). No label = keep the current one.
   const setTxt = (id, t) => { const n = $(id); if (n.textContent !== t) n.textContent = t; };
-  const bar = p => { const v = Math.round(clamp(+p || 0, 0, 1) * 100), pg = $('#rsPg'); pg.hidden = false; pg.classList.remove('busy', 'err'); $('#rsBar').style.width = v + '%'; setTxt('#rsPgN', v + '%'); };
-  const prog = (label, p, detail) => { // p = 0..1, or null when the length of the job is unknown (moving bar + "…")
-    const pg = $('#rsPg'); pg.hidden = false; if (label != null) setTxt('#rsPgL', label); setTxt('#rsPgD', detail || '');
-    if (p == null) { pg.classList.remove('err'); pg.classList.add('busy'); $('#rsBar').style.width = ''; setTxt('#rsPgN', '…'); } else bar(p);
+  // The card is only there while it has something to say: it leaves by itself once the work is done, so it does not
+  // eat into the editing space. While work is running it stays; an error stays until it is closed (✕ / tap / other step).
+  let pgBusy = 0, pgTimer = 0, pgUse = 0; // button jobs still running · pending auto-hide · how often the card was written
+  const idle = () => { clearTimeout(pgTimer); const pg = $('#rsPg'); pg.hidden = true; pg.classList.remove('bye'); };
+  const pgShow = () => { const pg = $('#rsPg'); clearTimeout(pgTimer); pgUse++; pg.hidden = false; pg.classList.remove('bye', 'err', 'full'); return pg; };
+  const pgLater = ms => { clearTimeout(pgTimer); pgTimer = setTimeout(() => { $('#rsPg').classList.add('bye'); pgTimer = setTimeout(idle, 350); }, ms); };
+  const pgOver = () => { const c = $('#rsPg').classList; return c.contains('full') || c.contains('err'); };
+  const pgTidy = () => { if (!pgBusy && pgOver()) idle(); };
+  const bar = p => {
+    const v = Math.round(clamp(+p || 0, 0, 1) * 100), pg = pgShow(); pg.classList.remove('busy'); $('#rsBar').style.width = v + '%'; setTxt('#rsPgN', v + '%');
+    if (v === 100) { pg.classList.add('full'); if (!pgBusy) pgLater(2500); } // inside a button job, wait until the whole job has ended
   };
-  const idle = () => { $('#rsPg').hidden = true; };
-  const failBar = () => { const pg = $('#rsPg'); if (pg.hidden) return; pg.classList.remove('busy'); pg.classList.add('err'); setTxt('#rsPgD', 'မအောင်မြင်ပါ — အောက်က log ကို ကြည့်ပါ'); };
+  const prog = (label, p, detail) => { // p = 0..1, or null when the length of the job is unknown (moving bar + "…")
+    if (label != null) setTxt('#rsPgL', label); setTxt('#rsPgD', detail || '');
+    if (p == null) { pgShow().classList.add('busy'); $('#rsBar').style.width = ''; setTxt('#rsPgN', '…'); } else bar(p);
+  };
+  const failBar = () => { const pg = pgShow(); pg.classList.remove('busy'); pg.classList.add('err'); setTxt('#rsPgD', 'မအောင်မြင်ပါ — အောက်က log ကို ကြည့်ပါ'); };
   const run = (id, fn) => $(id).addEventListener('click', async e => {
-    const b = e.currentTarget; b.disabled = true;
-    try { await fn(); } catch (err) { log('✗ ' + ((err && err.message) || err)); failBar(); } finally { b.disabled = false; }
+    const b = e.currentTarget, use = pgUse; b.disabled = true; pgBusy++;
+    try { await fn(); } catch (err) {
+      log('✗ ' + ((err && err.message) || err));
+      if (pgUse === use) { setTxt('#rsPgL', 'အလုပ် မပြီးပါ'); setTxt('#rsPgN', ''); $('#rsBar').style.width = '0%'; } // don't show the error under an older job's name
+      failBar();
+    } finally {
+      b.disabled = false; pgBusy--;
+      const c = $('#rsPg').classList;
+      // finished, stopped or ended early: hide soon. A job that never touched the card leaves a still-moving bar alone.
+      if (!pgBusy && !$('#rsPg').hidden && !c.contains('err') && (pgUse !== use || !c.contains('busy'))) pgLater(c.contains('full') ? 2500 : 3500);
+    }
   });
   const click = (node, fn) => { node.addEventListener('click', fn); node.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(e); } }); };
+  click($('#rsPg'), () => { if (pgOver()) idle(); });
 
   // <fixMp4>
   // MediaRecorder writes a *fragmented* MP4 (no duration / sample tables). Browsers scan it fine, but VN / CapCut / most
@@ -438,7 +458,7 @@
   }
   const mark = n => { ST.done[n] = true; refreshList(); if (window.History2) History2.recapDirty(); };
   function go(n) {
-    $('#rsList').hidden = true; $('#rsPage').hidden = false; $('#rsPT').textContent = `Step ${n} · ${STEPS[n - 1]}`;
+    pgTidy(); $('#rsList').hidden = true; $('#rsPage').hidden = false; $('#rsPT').textContent = `Step ${n} · ${STEPS[n - 1]}`;
     $$('#rsPage section').forEach(s => { s.hidden = +s.dataset.p !== n; }); syncAll(); if (n === 1) edShow(); else edV.pause(); if (n === 3 && !$('#rsTlManual').hidden) refreshParts(); if (n === 5) drawPrev(); xPage(n);
   }
   $$('.rs-step').forEach(d => click(d, () => go(+d.dataset.s)));
@@ -449,7 +469,7 @@
     b.addEventListener('click', () => { if (n < STEPS.length) go(n + 1); else { pv.pause(); edV.pause(); $('#rsPage').hidden = true; $('#rsList').hidden = false; refreshList(); } window.scrollTo({ top: 0, behavior: 'smooth' }); });
     sec.appendChild(b);
   });
-  click($('#rsBack'), () => { pv.pause(); edV.pause(); $('#rsPage').hidden = true; $('#rsList').hidden = false; refreshList(); });
+  click($('#rsBack'), () => { pgTidy(); pv.pause(); edV.pause(); $('#rsPage').hidden = true; $('#rsList').hidden = false; refreshList(); });
   refreshList();
 
   function renderSegs() {
@@ -1728,6 +1748,32 @@
       <input id="xImp" type="file" accept=".srt,.txt,text/plain" hidden>`;
     const rh = document.createElement('h4'); rh.className = 'rs-h4'; rh.id = 'xRH'; rh.hidden = true; rh.style.display = 'none';
     sec.insertBefore(ed, wrap); sec.insertBefore(rh, wrap);
+    // YouTube-style player: video + play row + Render | SRT Edit stay at the top; everything below scrolls under them
+    const dock = document.createElement('div'); dock.className = 'rs-dock';
+    sec.insertBefore(dock, prevBox); dock.append(prevBox, seg);
+    const xbar = ed.querySelector('.x-bar'); xbar.hidden = true; prevBox.appendChild(xbar); // the editor's play row sits right under the video too
+    // move the page so that "node" starts just below the pinned player
+    const underDock = node => window.scrollBy({ top: node.getBoundingClientRect().top - dock.offsetHeight - 8, behavior: 'smooth' }); // offsetHeight: where the player ends once it is pinned
+    // a settings icon was tapped: if the top of its panel is hidden behind the player, bring it into view
+    sec.querySelectorAll('.rs-ibar .rs-tab').forEach(t => click(t, () => requestAnimationFrame(() => {
+      const pn = sec.querySelector('.rs-panel:not([hidden])'); if (pn && pn.getBoundingClientRect().top < dock.getBoundingClientRect().bottom) underDock(pn);
+    })));
+    // while typing on a phone the keyboard takes half the screen: shrink the player and keep the text box right below it
+    const isField = n => !!n && sec.contains(n) && n.matches('textarea, input[type=text], input[type=number]') && !n.readOnly;
+    const coarse = window.matchMedia('(pointer: coarse)'), vv = window.visualViewport; let fitT = 0, kbSeen = false;
+    const fitField = () => {
+      const n = document.activeElement; if (!isField(n) || !sec.classList.contains('rs-typing')) return;
+      const r = n.getBoundingClientRect(), top = dock.getBoundingClientRect().bottom, bottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
+      if (r.top < top + 4 || r.bottom > bottom - 4) window.scrollBy(0, r.top - dock.offsetHeight - 8);
+    };
+    const fitSoon = ms => { clearTimeout(fitT); fitT = setTimeout(fitField, ms); };
+    sec.addEventListener('focusin', e => { if (coarse.matches && isField(e.target)) { sec.classList.add('rs-typing'); fitSoon(350); } });
+    sec.addEventListener('focusout', () => setTimeout(() => { if (!isField(document.activeElement)) { sec.classList.remove('rs-typing'); kbSeen = false; } }, 250));
+    if (vv) vv.addEventListener('resize', () => {
+      if (!sec.classList.contains('rs-typing')) return;
+      if (vv.height < window.screen.height * 0.6) { kbSeen = true; fitSoon(80); } else if (kbSeen && vv.height > window.screen.height * 0.72) { kbSeen = false; sec.classList.remove('rs-typing'); } // keyboard closed
+    });
+    sec.addEventListener('pointerup', e => { if (coarse.matches && isField(e.target) && document.activeElement === e.target && !sec.classList.contains('rs-typing')) { sec.classList.add('rs-typing'); fitSoon(350); } }); // tapped again after closing the keyboard
 
     const tl = $('#xTl'), C = $('#xC'), esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const total = () => { vplan(); const P = ST.plan[ST.plan.length - 1], Q = ST.cues[ST.cues.length - 1]; return Math.max(ST.mixed ? ST.mixed.duration : 0, Q ? Q.b : 0, P ? P.o + P.len : 0, 1); };
@@ -1780,7 +1826,7 @@
     function select(i, jump) {
       X.sel = i; const c = ST.cues[i]; $('#xSel').hidden = !c;
       C.querySelectorAll('.x-cue').forEach(n => n.classList.toggle('on', +n.dataset.i === i)); handles(); $('#xList').querySelectorAll('.x-li').forEach(n => n.classList.toggle('on', +n.dataset.i === i));
-      if (c) { if (document.activeElement !== $('#xTxt')) $('#xTxt').value = c.text; fields(); const row = $('#xList').querySelector('.x-li.on'); if (row && !X.playing) row.scrollIntoView({ block: 'nearest' }); }
+      if (c) { if (document.activeElement !== $('#xTxt')) $('#xTxt').value = c.text; fields(); const L = $('#xList'), row = L.querySelector('.x-li.on'); if (row && !X.playing) { const a = L.getBoundingClientRect(), b = row.getBoundingClientRect(); if (b.top < a.top) L.scrollTop -= a.top - b.top; else if (b.bottom > a.bottom) L.scrollTop += b.bottom - a.bottom; } }
       if (c && jump) { X.t = c.a + 0.01; scrollTo(X.t); xTime(); seekPrev(X.t); }
     }
     const redo = i => { ST.cues.sort((p, q) => p.a - q.a); draw(); select(i, false); seekPrev(X.t); dirty(); };
@@ -1791,7 +1837,10 @@
       X.t = t; xTime(); const i = cueAt(t); if (i >= 0 && i !== X.sel) select(i, false); seekPrev(t);
     });
     C.addEventListener('click', e => { const n = e.target.closest('.x-cue'); if (n) select(+n.dataset.i, true); });
-    $('#xList').addEventListener('click', e => { const n = e.target.closest('.x-li'); if (n) select(+n.dataset.i, true); });
+    $('#xList').addEventListener('click', e => {
+      const n = e.target.closest('.x-li'); if (!n) return; if (X.playing) stop(); select(+n.dataset.i, true);
+      requestAnimationFrame(() => { const r = $('#xSel').getBoundingClientRect(); if (r.top < dock.getBoundingClientRect().bottom || r.bottom > window.innerHeight - 100) underDock($('#xSel')); });
+    });
 
     // ---- drag the two handles of the selected subtitle ----
     tl.addEventListener('pointerdown', e => { const h = e.target.closest('.x-h'); const c = ST.cues[X.sel]; if (!h || !c) return; e.preventDefault(); h.setPointerCapture(e.pointerId); X.drag = { k: h.dataset.e, x0: e.clientX, v0: c[h.dataset.e], pushed: false }; });
@@ -1884,13 +1933,14 @@
 
     // ---- the dual tab ----
     function show(on) {
-      X.on = on; wrap.hidden = false; rh.hidden = !on; ed.hidden = !on; seg.querySelectorAll('[data-x]').forEach(n => n.classList.toggle('on', (n.dataset.x === 'e') === on)); const pcb = $('.rs-pc'); if (pcb) pcb.hidden = on;
+      X.on = on; wrap.hidden = false; rh.hidden = !on; ed.hidden = !on; seg.querySelectorAll('[data-x]').forEach(n => n.classList.toggle('on', (n.dataset.x === 'e') === on)); const pcb = $('.rs-pc'); if (pcb) pcb.hidden = on; xbar.hidden = !on;
       if (!on) { stop(); drawPrev(); return; }
       if (!pv.paused) pv.pause();
       requestAnimationFrame(() => { X.t = clamp(X.t, 0, total()); draw(); select(cueAt(X.t) >= 0 ? cueAt(X.t) : (ST.cues.length ? Math.min(Math.max(X.sel, 0), ST.cues.length - 1) : -1), false); scrollTo(X.t); seekPrev(X.t); $('#xMode').textContent = noVo() ? 'Voice Over မရှိ → video ရဲ့ မူရင်းအသံ + SRT (video အချိန်) နဲ့ အလုပ်လုပ်ပါမယ်။ အောက်က Render settings ညှိပြီး Start render နှိပ်ပါ။' : 'Voice Over timeline နဲ့ အလုပ်လုပ်နေသည်';
       msg(''); });
     }
-    seg.addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (b) show(b.dataset.x === 'e'); });
+    const fromTop = () => requestAnimationFrame(() => { if (sec.getBoundingClientRect().top < 0) sec.scrollIntoView({ block: 'start' }); });
+    seg.addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (b) { show(b.dataset.x === 'e'); fromTop(); } });
     seg.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { const b = e.target.closest('[data-x]'); if (b) { e.preventDefault(); show(b.dataset.x === 'e'); } } });
     window.addEventListener('resize', () => { if (X.on && !ed.hidden) { draw(); scrollTo(X.t); } });
     pv.addEventListener('loadeddata', () => { if (X.on) setTimeout(() => { X.t = 0; X.sel = -1; show(true); }, 500); });
@@ -1967,6 +2017,17 @@
 
   // ---- History hooks: save / reopen a project (used by history.js) ----
   window.RecapStudio = {
+    // used by autosave.js: which step page is open, jump to a step, is a project loaded, and the overlay items (text / blur) that are not part of the History record
+    page() { return $('#rsPage').hidden ? 0 : (parseInt((($('#rsPT').textContent || '').match(/\d+/) || [0])[0], 10) || 0); },
+    go(n) { if (n >= 1 && n <= STEPS.length) go(n); },
+    isEmpty() { return !ST.file && !ST.subs.length; },
+    extra() { return { items: S.items.filter(x => x.type !== 'img').map(x => ({ ...x })) }; },
+    async applyExtra(o) {
+      if (!o || !Array.isArray(o.items) || !o.items.length) return;
+      S.items = o.items.map(x => ({ ...x })); select(-1);
+      for (const f of new Set(S.items.filter(x => x.type === 'text').map(x => x.font || 'def'))) await loadFont(f);
+      drawPrev();
+    },
     async snapshot() {
       if (!ST.file && !ST.subs.length) return null;
       if (!ST.hid) ST.hid = 'recap-' + Date.now();
@@ -2005,4 +2066,16 @@
       renderSegs(); refreshList(); log('✓ History ကနေ project ပြန်ဖွင့်ပြီး');
     }
   };
+})();
+
+// ---- Step 5 · Render: Stop button is always readable ----
+// Solid red with white text while a render is running; a calm grey (full opacity, readable text) while nothing is running.
+// Uses the button's id so it wins over any rs-stop / :disabled rule of redesign.css, in the light and the dark theme.
+(function () {
+  const st = document.createElement('style');
+  st.textContent = 'html[data-theme] main button#rsStopR{background:#d6282b!important;color:#fff!important;border:1px solid #d6282b!important;opacity:1!important;box-shadow:0 6px 16px rgba(214,40,43,.28)!important;text-shadow:none!important;cursor:pointer}' +
+    'html[data-theme] main button#rsStopR *{color:#fff!important;opacity:1!important}' +
+    'html[data-theme] main button#rsStopR:disabled{background:var(--tint2)!important;color:var(--mute)!important;border:1px solid var(--line)!important;box-shadow:none!important;opacity:1!important;cursor:not-allowed}' +
+    'html[data-theme] main button#rsStopR:disabled *{color:var(--mute)!important}';
+  document.head.appendChild(st);
 })();
