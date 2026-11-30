@@ -226,6 +226,8 @@
       </div>
       <div class="rs-tabs rs-ibar">${[['ratio', 'RATIO'], ['thumb', 'THUMBNAIL'], ['size', 'SIZE'], ['quality', 'QUALITY'], ['move', 'MOVE'], ['zoom', 'ZOOM'], ['rotate', 'ROTATE'], ['fill', 'FILL'], ['mirror', 'MIRROR'], ['frame', 'FRAME'], ['fairuse', 'FAIR USE'], ['look', 'LOOK'], ['overlay', 'OVERLAY'], ['music', 'MUSIC'], ['sub', 'SUBTITLE'], ['extras', 'EXTRAS']].map(([t, n]) => `<div class="rs-tab" data-t="${t}" tabindex="0"><i class="fa-solid ${({ ratio: 'fa-crop-simple', thumb: 'fa-photo-film', size: 'fa-image', quality: 'fa-gauge-high', move: 'fa-up-down-left-right', zoom: 'fa-magnifying-glass-plus', rotate: 'fa-rotate', fill: 'fa-border-all', mirror: 'fa-table-columns', frame: 'fa-vector-square', fairuse: 'fa-expand', look: 'fa-wand-magic-sparkles', overlay: 'fa-layer-group', music: 'fa-music', sub: 'fa-closed-captioning', extras: 'fa-sliders' })[t]}"></i><span>${n}</span></div>`).join('')}</div>
       <div class="rs-act2"><button id="rsRender" class="rs-btn rs-big"><i class="fa-solid fa-play"></i> Start render</button><button id="rsStopR" class="rs-btn rs-big rs-stop" disabled><i class="fa-solid fa-stop"></i> Stop</button></div>
+      <div class="rs-act2"><button id="rsFast" class="rs-btn rs-big" type="button"><i class="fa-solid fa-bolt"></i> Fast render (beta)</button></div>
+      <div class="rs-note">Fast render (beta) = WebCodecs နဲ့ real-time မစောင့်ဘဲ ပိုမြန်မြန် ထုတ်တာပါ (.mp4)။ ဒီ browser/ဖုန်းမှာ မရရင် အရင်နည်း (Start render) နဲ့ အလိုအလျောက် ပြောင်းထုတ်ပေးပါမယ်။</div>
       <div class="rs-note" id="rsRNote">ဗီဒီယိုကို အသံအလိုက် အမြန်/အနှေး ညှိထုတ်မှာမို့ အရှည်က အသံအရှည်အတိုင်း ဖြစ်ပါမယ်။ Render ပြီးတဲ့အထိ ဒီစာမျက်နှာကို ဖွင့်ထားပါ။</div>
       <h4 class="rs-h4">Output</h4><div id="rsOut"><div class="rs-note">Render ပြီးရင် ရလဒ်ဗီဒီယို ဒီမှာ ပေါ်မယ်။</div></div></section>
   </div>
@@ -2194,6 +2196,160 @@
     if (ST.cues.length) dlBtn(lk, 'SRT (ဗီဒီယိုအချိန်) ဒေါင်းလုဒ်', () => new Blob([x_toSrt(ST.cues)], { type: 'text/plain;charset=utf-8' }), 'subtitles-video-time.srt');
     mark(5); prog('Step 5 · Render ✓', 1, (vblob.size / 1048576).toFixed(1) + ' MB'); log('✓ Render ပြီး');
   });
+
+  // ---- Fast render (beta): WebCodecs (VideoEncoder + AudioEncoder) + mp4-muxer. NOT real-time: frames are encoded as soon as they are painted. ----
+  // The old "Start render" above is untouched. Anything that goes wrong here (no WebCodecs / no AAC encoder / muxer not loadable / out of memory ...) falls back to it automatically.
+  const FAST = { fps: 30, boost: 2, sr: 44100, mux: ['https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.js', 'https://unpkg.com/mp4-muxer@5.1.3/build/mp4-muxer.js'] };
+  let fastMux = null;
+  async function fastLoadMuxer() {
+    if (fastMux) return fastMux; if (window.Mp4Muxer && window.Mp4Muxer.Muxer) return (fastMux = window.Mp4Muxer);
+    let last = null;
+    for (const u of FAST.mux) {
+      try {
+        const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 20000); let txt; try { const r = await fetch(u, { signal: ac.signal }); if (!r.ok) throw new Error('HTTP ' + r.status); txt = await r.text(); } finally { clearTimeout(tm); }
+        const m = new Function(txt + '\n;return typeof Mp4Muxer !== "undefined" ? Mp4Muxer : (window.Mp4Muxer || null);')();
+        if (m && m.Muxer && m.ArrayBufferTarget) return (fastMux = m);
+      } catch (e) { last = e; }
+    }
+    throw new Error('mp4-muxer load မရပါ (' + ((last && last.message) || last) + ')');
+  }
+  async function fastPickCodecs(W, H, BR, AB) {
+    if (!window.VideoEncoder || !window.AudioEncoder || !window.VideoFrame || !window.AudioData) throw new Error('ဒီ browser မှာ WebCodecs မရှိပါ');
+    if (!('requestVideoFrameCallback' in HTMLVideoElement.prototype)) throw new Error('ဒီ browser မှာ requestVideoFrameCallback မရှိပါ');
+    const big = W * H > 1280 * 736, names = big ? ['avc1.640028', 'avc1.4d0028', 'avc1.42002a'] : ['avc1.64001f', 'avc1.4d001f', 'avc1.42001f']; let vcfg = null;
+    for (const codec of names) { const c = { codec, width: W, height: H, bitrate: BR, framerate: FAST.fps, avc: { format: 'avc' } }; try { const r = await VideoEncoder.isConfigSupported(c); if (r && r.supported) { vcfg = c; break; } } catch (e) { /* try the next profile */ } }
+    if (!vcfg) throw new Error('H.264 encoder မရပါ (' + W + '×' + H + ')');
+    const acfg = { codec: 'mp4a.40.2', sampleRate: FAST.sr, numberOfChannels: 2, bitrate: AB}; let ok = false; try { const r = await AudioEncoder.isConfigSupported(acfg); ok = !!(r && r.supported); } catch (e) { /* no */ }
+    if (!ok) throw new Error('AAC audio encoder မရပါ');
+    return { vcfg, acfg };
+  }
+  // same topology as makeDuck(), but its gains are scheduled at explicit times of an OfflineAudioContext
+  function fastDuck(oc, input, dest, centreCut) {
+    const up = oc.createGain(); up.channelCount = 2; up.channelCountMode = 'explicit'; up.channelInterpretation = 'speakers'; input.connect(up);
+    const full = oc.createGain(); full.gain.value = 1; up.connect(full); full.connect(dest); let cut = null;
+    if (centreCut) {
+      const sp = oc.createChannelSplitter(2); up.connect(sp);
+      const mix = (l, r) => { const sum = oc.createGain(); sum.channelCount = 1; sum.channelCountMode = 'explicit'; [l, r].forEach((k, ch) => { const g = oc.createGain(); g.gain.value = k; sp.connect(g, ch); g.connect(sum); }); return sum; };
+      cut = oc.createGain(); cut.gain.value = 0; mix(0.5, -0.5).connect(cut);
+      let low = mix(0.5, 0.5); for (let i = 0; i < 2; i++) { const f = oc.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 120; low.connect(f); low = f; }
+      low.connect(cut); cut.connect(dest);
+    }
+    return (t, talk) => { full.gain.setTargetAtTime(talk ? 0 : 1, t, 0.025); if (cut) cut.gain.setTargetAtTime(talk ? 1 : 0, t, 0.025); };
+  }
+
+  run('#rsFast', async () => {
+    if (!ST.file) return log('⚠ ဗီဒီယို မရှိပါ (Step 1)');
+    if (pgBusy > 1) return log('⚠ တခြားအလုပ်တစ်ခု လည်နေပါသေးတယ် — ပြီးမှ ပြန်နှိပ်ပါ');
+    await layoutJob;
+    const noV = noVo(), keep = !noV && !!ST.keep, spans = keep ? speechNow(edDur() || ST.dur) : [];
+    if (keep && !spans.length) throw new Error('မူရင်းစကားပြောချိန် မသိရပါ — Step 2 စာထုတ်ထားတာ ရှိမှ စကားသံကို ဖယ်နိုင်ပါမယ်');
+    if (noV && !vplan()) return log('⚠ ဗီဒီယို ဖတ်လို့မရသေးပါ — ခဏစောင့်ပြီး ပြန်နှိပ်ပါ');
+    const rbtn = $('#rsRender'), sbtn = $('#rsStopR'); let failed = null;
+    rbtn.disabled = true;
+    try { await fastRender(noV, keep, spans); } catch (err) { failed = err; } finally { rbtn.disabled = false; sbtn.disabled = true; }
+    if (failed) { log('⚠ Fast render မရပါ (' + ((failed && failed.message) || failed) + ') — အရင်နည်း (Start render) နဲ့ အလိုအလျောက် ပြောင်းထုတ်မည်'); rbtn.click(); }
+  });
+
+  async function fastRender(noV, keep, spans) {
+    const FPS = FAST.fps, SR = FAST.sr, t00 = performance.now();
+    prog('Fast render · ပြင်ဆင်နေသည်', null, 'encoder / ဖောင့် စစ်နေသည်'); pv.pause();
+    await loadFont(S.subFont); for (const id of new Set([...S.items.filter(x => x.type === 'text').map(x => x.font || 'def'), ...S.coverTexts.map(x => x.font)])) await loadFont(id); await document.fonts.ready;
+    const L = { 480: 854, 720: 1280, 1080: 1920 }[S.size], [W, H] = dims(L), BR = vBits(W, H), AB = qOf().ab;
+    const M = await fastLoadMuxer(), { vcfg, acfg } = await fastPickCodecs(W, H, BR, AB);
+    const plan = ST.plan, cues = ST.cues, last = plan[plan.length - 1], total = last ? last.o + last.len : 1;
+    if (!plan.length) throw new Error('plan မရှိပါ');
+    const oVol = keep ? S.kBg / 100 : noV ? (S.orig > 0 ? S.orig : 1) : S.orig, srcLen = ST.srcDur || ST.dur || 0;
+    if ((total + (oVol > 0 ? srcLen : 0)) * SR * 8 > 600e6) throw new Error('ဗီဒီယိုက ရှည်လွန်းလို့ (memory မလောက်နိုင်လို့) Fast render မသုံးနိုင်ပါ');
+    // sound sources are decoded first, so a failure falls back before any time is spent on the pictures
+    let origBuf = null, musBuf = null; const mf = $('#rsMusic').files[0];
+    if (oVol > 0) { prog('Fast render · ပြင်ဆင်နေသည်', null, 'မူရင်းအသံ decode လုပ်နေသည်'); origBuf = await new OfflineAudioContext(2, 1, SR).decodeAudioData(await ST.file.arrayBuffer()); }
+    if (mf) musBuf = await new OfflineAudioContext(2, 1, SR).decodeAudioData(await mf.arrayBuffer());
+    const v = document.createElement('video'); v.playsInline = true; v.muted = true; v.preload = 'auto'; v.src = ST.url;
+    await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error('ဗီဒီယို ဖွင့်မရပါ')); });
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
+    const mux = new M.Muxer({ target: new M.ArrayBufferTarget(), video: { codec: 'avc', width: W, height: H }, audio: { codec: 'aac', numberOfChannels: 2, sampleRate: SR }, fastStart: 'in-memory', firstTimestampBehavior: 'offset' });
+    let encErr = null, venc = null, aenc = null, wake = null, fin = false, stopped = false, fail = null; const btn = $('#rsStopR');
+    try {
+      venc = new VideoEncoder({ output: (c, m) => mux.addVideoChunk(c, m), error: e => { encErr = e; fin = true; } }); venc.configure(vcfg);
+      log('Fast render: ' + W + '×' + H + ' · ' + (BR / 1e6).toFixed(1) + ' Mbps · ' + vcfg.codec + ' (WebCodecs)');
+      try { wake = await navigator.wakeLock.request('screen'); } catch (e) { /* optional */ }
+      let fi = 0; const intro = S.cover ? +S.coverDur : 0, nIntro = intro ? Math.round(intro * FPS) : 0, introT = nIntro / FPS;
+      const pushFrame = () => { const f = new VideoFrame(cv, { timestamp: Math.round(fi * 1e6 / FPS), duration: Math.round(1e6 / FPS) }); venc.encode(f, { keyFrame: fi % (FPS * 5) === 0 }); f.close(); fi++; };
+      const drain = async () => { if (venc.encodeQueueSize <= 6) return; v.pause(); while (venc.encodeQueueSize > 2 && !encErr) await new Promise(r => setTimeout(r, 5)); if (!fin && !stopped) await v.play().catch(() => {}); };
+      if (nIntro) { drawCover(g, W, H); for (let i = 0; i < nIntro; i++) { pushFrame(); if (venc.encodeQueueSize > 8) await new Promise(r => setTimeout(r, 10)); if (encErr) throw encErr; } }
+      // ---- the pictures: the source video plays faster than real time, every presented frame is painted and encoded at its OUTPUT time ----
+      const rateOf = p => (p.vb - p.va) / Math.max(p.len, 1e-6), setRate = p => { v.playbackRate = clamp(rateOf(p) * FAST.boost, 0.0625, 16); };
+      let pi = 0, lastO = 0, evKey = '', lastUi = 0, seg = null; const segs = [], ev = [], cutSeg = () => { seg = null; };
+      const noteSeg = (m, o) => { if (!seg) { seg = { m0: m, o0: o, m1: m, o1: o }; segs.push(seg); } seg.m1 = m; seg.o1 = o; };
+      const cueAt = o => S.sub === '1' ? cues.find(x => o >= x.a && o < x.b) : null;
+      const shoot = async o => {
+        const cap = Math.min(o, total); if ((fi - nIntro) / FPS > cap + 1e-9) return;
+        const cu = cueAt(o); paint(g, W, H, v, { mirror: mirrorAt(Math.max(pi, 0)), text: cu ? cu.text : '', sel: false, t: Math.max(o, 0) });
+        while ((fi - nIntro) / FPS <= cap + 1e-9) { await drain(); if (encErr) throw encErr; pushFrame(); }
+      };
+      const step = async m => {
+        if (hasClips() && inClip(m) < 0) { const nx = ST.clips.find(c => c.a > m); if (!nx) { fin = true; return; } cutSeg(); v.currentTime = nx.a; return; } // deleted part: jump over it
+        const e = s2e(m); let p = plan[pi]; const calc = () => p.o + (e - p.va) * p.len / Math.max(p.vb - p.va, 1e-6); let o = Math.max(calc(), lastO);
+        while (pi + 1 < plan.length && o >= plan[pi + 1].o) {
+          const nx = plan[pi + 1], sv = e2s(nx.va);
+          if (Math.abs(m - sv) > 0.6) { await shoot(Math.min(o, nx.o - 1e-6)); pi++; setRate(nx); cutSeg(); lastO = Math.max(lastO, nx.o); v.currentTime = sv; return; }
+          pi++; p = nx; setRate(p); cutSeg(); o = Math.max(calc(), lastO);
+        }
+        if (o > total + (keep ? 0.02 : 0.3)) { await shoot(total); fin = true; return; }
+        lastO = o; noteSeg(m, o);
+        const vol = volAt(m), talk = keep ? inSpan(spans, e) : false, key = vol + '|' + talk; if (key !== evKey) { evKey = key; ev.push({ o, vol, talk }); }
+        await shoot(o);
+        const now = performance.now(); if (now - lastUi > 300) { lastUi = now; const sp = o / Math.max((now - t00) / 1000, 0.1); prog('Fast render · Step 5', clamp(o / total, 0, 1), fmtT(Math.max(o, 0)) + ' / ' + fmtT(total) + ' · ×' + sp.toFixed(1) + ' အမြန်'); }
+      };
+      setRate(plan[0]); const s0 = e2s(plan[0].va);
+      if (Math.abs(v.currentTime - s0) > 0.01) await new Promise(ok => { v.onseeked = () => { v.onseeked = null; ok(); }; v.currentTime = s0; });
+      btn.disabled = false; let inStep = Promise.resolve();
+      await new Promise(resolve => {
+        btn.onclick = () => { stopped = true; resolve(); }; v.onended = () => { fin = true; resolve(); };
+        const cb = (now, meta) => {
+          if (stopped || fin) return resolve();
+          inStep = (v.seeking ? Promise.resolve() : step(meta.mediaTime)).then(() => { if (stopped || fin) return resolve(); v.requestVideoFrameCallback(cb); }, e => { fail = e; fin = true; resolve(); });
+        };
+        v.requestVideoFrameCallback(cb); v.play().catch(e => { fail = e; fin = true; resolve(); });
+      });
+      v.pause(); await inStep.catch(() => {}); btn.disabled = true; if (fail) throw fail; if (encErr) throw encErr;
+      if (fi - nIntro < 1) throw new Error('ဗီဒီယို frame တစ်ခုမှ မထွက်ပါ');
+      // ---- the sound: mixed offline on the output timeline (voice-over + original sound following the same video->output map + music) ----
+      const outSec = fi / FPS, n = Math.ceil(outSec * SR); prog('Fast render · အသံ ပေါင်းနေသည်', null, 'ခဏစောင့်ပါ');
+      const oc = new OfflineAudioContext(2, n, SR);
+      if (ST.mixed) { const vs = oc.createBufferSource(); vs.buffer = ST.mixed; vs.connect(oc.destination); vs.start(introT); }
+      if (musBuf) { const ms = oc.createBufferSource(); ms.buffer = musBuf; ms.loop = true; const gn = oc.createGain(); gn.gain.value = S.musicVol; ms.connect(gn); gn.connect(oc.destination); ms.start(0); }
+      if (origBuf && segs.length) {
+        const volG = oc.createGain(); volG.gain.value = oVol * (ev.length ? ev[0].vol : 1);
+        const setDuck = keep ? fastDuck(oc, volG, oc.destination, S.kMode === 'cut') : (volG.connect(oc.destination), null);
+        ev.forEach(x => { const t = introT + x.o; volG.gain.setTargetAtTime(oVol * x.vol, t, 0.02); if (setDuck) setDuck(t, x.talk); });
+        segs.forEach(s => { const dm = s.m1 - s.m0, dO = s.o1 - s.o0; if (dm < 0.03 || dO < 0.03) return; const src = oc.createBufferSource(); src.buffer = origBuf; src.playbackRate.value = clamp(dm / dO, 0.1, 8); src.connect(volG); src.start(introT + s.o0, s.m0); src.stop(introT + s.o1); });
+      }
+      const mixed = await oc.startRendering(); origBuf = musBuf = null;
+      aenc = new AudioEncoder({ output: (c, m) => mux.addAudioChunk(c, m), error: e => { encErr = e; } }); aenc.configure(acfg);
+      const c0 = mixed.getChannelData(0), c1 = mixed.numberOfChannels > 1 ? mixed.getChannelData(1) : c0, CH = SR;
+      for (let i = 0; i < n; i += CH) {
+        const len = Math.min(CH, n - i), buf = new Float32Array(len * 2); buf.set(c0.subarray(i, i + len), 0); buf.set(c1.subarray(i, i + len), len);
+        const ad = new AudioData({ format: 'f32-planar', sampleRate: SR, numberOfFrames: len, numberOfChannels: 2, timestamp: Math.round(i / SR * 1e6), data: buf }); aenc.encode(ad); ad.close();
+        if (aenc.encodeQueueSize > 20) await new Promise(r => setTimeout(r, 10)); if (encErr) throw encErr;
+      }
+      prog('Fast render · ဖိုင် ပြင်ဆင်နေသည်', null, 'MP4 ပေါင်းစည်းနေသည်');
+      await venc.flush(); await aenc.flush(); if (encErr) throw encErr; mux.finalize();
+      const vblob = new Blob([mux.target.buffer], { type: 'video/mp4' }); if (!vblob.size) throw new Error('ထွက်လာတဲ့ဖိုင် ဗလာဖြစ်နေသည်');
+      if (ST.outUrl) URL.revokeObjectURL(ST.outUrl); ST.outUrl = URL.createObjectURL(vblob);
+      const out = $('#rsOut'); out.innerHTML = ''; const pvid = document.createElement('video'); pvid.controls = true; pvid.playsInline = true; if (intro) pvid.poster = coverCanvas(640).toDataURL('image/jpeg', 0.85); pvid.src = ST.outUrl; out.appendChild(pvid);
+      const lk = document.createElement('div'); lk.className = 'rs-links'; out.appendChild(lk);
+      dlBtn(lk, 'ဗီဒီယို ဒေါင်းလုဒ် (.mp4)', () => vblob, 'recap.mp4');
+      if (!noV) dlBtn(lk, 'SRT ဒေါင်းလုဒ်', () => new Blob([rebuildSrt(ST.subs, { preserveIndex: true })], { type: 'text/plain;charset=utf-8' }), 'translated.srt');
+      if (ST.cues.length) dlBtn(lk, 'SRT (ဗီဒီယိုအချိန်) ဒေါင်းလုဒ်', () => new Blob([x_toSrt(ST.cues)], { type: 'text/plain;charset=utf-8' }), 'subtitles-video-time.srt');
+      const secs = (performance.now() - t00) / 1000;
+      mark(5); prog('Step 5 · Fast render ✓', 1, (vblob.size / 1048576).toFixed(1) + ' MB · ' + fmtT(secs) + ' ကြာ'); log('✓ Fast render ပြီး — ' + fmtT(outSec) + ' video ကို ' + fmtT(secs) + ' နဲ့ ထုတ်ပြီး');
+    } finally {
+      fin = true; try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) { /* gone */ }
+      try { venc && venc.state !== 'closed' && venc.close(); } catch (e) { /* closed */ } try { aenc && aenc.state !== 'closed' && aenc.close(); } catch (e) { /* closed */ }
+      if (wake) { try { wake.release(); } catch (e) { /* released */ } } btn.disabled = true;
+    }
+  }
 
   // ---- History hooks: save / reopen a project (used by history.js) ----
   window.RecapStudio = {
