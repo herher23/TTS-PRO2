@@ -439,3 +439,12 @@ html[data-theme] main button.rs-ic{min-height:46px;width:46px;font-size:16px}
 .rs section.rs-typing .rs-dock .rs-prev canvas{max-height:22vh}
 @media(min-width:1024px){.rs-dock .rs-prev canvas{max-height:48vh}}
 @media(max-height:520px) and (orientation:landscape){.rs .rs-dock{position:static}}
+
+/* Recap Studio: ယောက်ျား / မိန်းမ role chips under each line (Step 3) */
+.rs-role{display:flex;gap:6px;margin-top:6px}
+.rs-role span{flex:1;text-align:center;padding:7px 4px;border-radius:10px;font-size:12px;font-weight:700;background:var(--card);border:1px solid var(--line);color:var(--mute);cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent}
+.rs-role span.on[data-r="n"]{background:var(--grad);color:#fff;border-color:transparent}
+.rs-role span.on[data-r="m"]{background:#2f7be8;color:#fff;border-color:transparent}
+.rs-role span.on[data-r="f"]{background:#e8478f;color:#fff;border-color:transparent}
+#rsRoleBar,#rsRoles{display:flex;flex-direction:column;gap:10px}
+#rsRoleBar textarea{min-height:64px}

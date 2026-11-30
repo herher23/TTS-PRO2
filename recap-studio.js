@@ -99,6 +99,13 @@
       <div class="rs-tools"><button id="rsTlStop" class="rs-btn">STOP</button><button id="rsTlDl" class="rs-btn">Download</button><button id="rsTlCp" class="rs-btn">Copy</button></div>
       <h4 class="rs-h4">ဘာသာပြန်ပြီးမှ လုပ်မယ့်အချက်</h4>
       <div class="rs-tools"><button id="rsTlStrip" class="rs-btn">။ ၊ ! ? ဖယ်ရန် (STRIP)</button><button id="rsTlSpd" class="rs-btn">READING SPEED FIX</button><button id="rsTlTs" class="rs-btn">TIMESTAMP CHECK</button><button id="rsTlUn" class="rs-btn">ဘာသာမပြန်ရသေးတာ CHECK</button><button id="rsTlRetry" class="rs-btn">ကျန်တာပြန်ဘာသာပြန်ရန် (RETRY)</button></div>
+      <div class="rs-wcard" id="rsRoleBar">
+        <div class="rs-wt"><div><b>ယောက်ျား / မိန်းမ အသံ ခွဲရန်</b><small id="rsRoleCnt">Narrator 0 · ♂ ယောက်ျား 0 · ♀ မိန်းမ 0</small></div></div>
+        <p class="rs-note">အောက်က စာကြောင်းတစ်ကြောင်းစီမှာ Narrator / ♂ ယောက်ျား / ♀ မိန်းမ ကို နှိပ်ရွေးပါ။ ဇာတ်ကောင် စကားပြောတာကို ကျား/မ ခွဲရင် Step 4 မှာ အသံ အသီးသီး ရွေးလို့ရပါတယ်။ တစ်ခါတည်း AI နဲ့လည်း ခွဲခိုင်းလို့ရတယ်။</p>
+        <div class="rs-links"><button id="rsRoleAi" class="rs-btn" type="button">AI နဲ့ ခွဲမယ်</button><button id="rsRoleCp" class="rs-btn" type="button">Prompt copy</button><button id="rsRoleClr" class="rs-btn" type="button">အားလုံး Narrator</button></div>
+        <textarea class="rs-in" data-rolepaste rows="3" placeholder='Manual: ပြင်ပ AI ကပေးတဲ့ ["N","M","F", ...] ကို ဒီမှာ paste လုပ်ပါ'></textarea>
+        <button id="rsRoleImp" class="rs-btn" type="button">Import roles</button>
+      </div>
       <div id="rsTlRep" class="rs-rep"></div><div id="rsSegs3" class="rs-segs"></div></section>
     <section class="rs-card holo-glass" data-p="4">
       <div class="rs-wcard rs-keep" id="rsKeep">
@@ -126,6 +133,14 @@
       ${sel('natural', 'ဆက်ဖတ်ပေး (စာကြောင်းတိုတွေကို ပေါင်းဖတ် → လူပြောသလို)', [['1', 'On (အကြံပြု)'], ['0', 'Off']])}
       ${sel('warm', 'အသံ နွေးအောင် (EQ + compressor)', [['1', 'On'], ['0', 'Off']])}
       ${rng('vpitch', 'Pitch (Thiha / Nilar)', -30, 30, 1, 0, 'Hz')}
+      <div class="rs-wcard" id="rsRoles">
+        <div class="rs-wt"><div><b>ယောက်ျား / မိန်းမ အသံ ခွဲမယ်</b><small id="rsRoleSum">Step 3 မှာ စာကြောင်းတွေကို ကျား/မ ခွဲပါ</small></div><label class="rs-sw"><input type="checkbox" id="rsRolesOn" aria-label="ယောက်ျား မိန်းမ အသံ ခွဲမယ်"><i></i></label></div>
+        <div id="rsRolesBox" hidden>
+          <p class="rs-note" id="rsRolesNote"></p>
+          <label>♂ ယောက်ျား အသံ<select id="rsVoM" class="rs-in"></select></label>
+          <label>♀ မိန်းမ အသံ<select id="rsVoF" class="rs-in"></select></label>
+        </div>
+      </div>
       <div id="rsGen" class="vo-gen" hidden><div class="vo-gh"><b>Progress</b><span id="rsGenSt" class="vo-badge">Generating</span></div><div class="rs-bar"><i id="rsGenBar"></i></div><div class="vo-gl"><span id="rsGenLine"></span><span id="rsGenCnt"></span></div></div>
       <button id="rsVo" class="rs-btn">အသံထုတ်မည်</button><button id="rsStop" class="rs-btn rs-stop" type="button" hidden>■ Stop</button>
       <div id="rsPlayer" class="vo-player" hidden><button id="rsPl" class="vo-pl" type="button" aria-label="Play"><i class="fa-solid fa-play"></i></button><div class="vo-pi"><b id="rsPlName"></b><small id="rsPlSub"></small></div>
@@ -481,7 +496,7 @@
         const d = document.createElement('div'); d.className = 'rs-seg'; const t = srtCueTimes(s);
         d.innerHTML = `<small>#${i + 1} · ${t ? formatSrtTimestamp(t.start) : ''}</small><div></div>`; d.lastChild.textContent = (s.textLines || []).join(' ');
         if (k === 1 && s.translatedText !== undefined) {
-          const ta = document.createElement('textarea'); ta.className = 'rs-in'; ta.value = s.translatedText; ta.addEventListener('input', () => { s.translatedText = ta.value; }); d.appendChild(ta);
+          const ta = document.createElement('textarea'); ta.className = 'rs-in'; ta.value = s.translatedText; ta.addEventListener('input', () => { s.translatedText = ta.value; }); d.appendChild(ta); d.appendChild(roleRow(s, i));
         }
         box.appendChild(d);
       });
@@ -1024,6 +1039,105 @@
   $('#rsTlCp').addEventListener('click', () => { if (!hasTr()) return log('⚠ ဘာသာပြန်အရင်လုပ်ပါ'); x_copyText(syncTr()); });
 
   // ---- 4 Voice Over: Text→Speech tab's voice (Edge Thiha/Nilar or Gemini) and settings ----
+  // ---- ယောက်ျား / မိန်းမ အသံခွဲ (Narrator + Character voices) ----
+  // Every line carries s.role = 'n' (narrator, default) | 'm' (male character) | 'f' (female character).  It is saved with the project (History).
+  const ROLES = [['n', 'Narrator'], ['m', '♂ ယောက်ျား'], ['f', '♀ မိန်းမ']];
+  function roleRow(s, i) {
+    const r = document.createElement('div'); r.className = 'rs-role'; r.dataset.i = i;
+    r.innerHTML = ROLES.map(([v, t]) => `<span data-r="${v}" role="button" tabindex="0" class="${(s.role || 'n') === v ? 'on' : ''}">${t}</span>`).join(''); return r;
+  }
+  const roleCounts = () => { const c = { n: 0, m: 0, f: 0 }; ST.subs.forEach(s => { if ((s.translatedText || '').trim()) c[s.role === 'm' || s.role === 'f' ? s.role : 'n']++; }); return c; };
+  function roleStat() {
+    const c = roleCounts(), t = 'Narrator ' + c.n + ' · ♂ ယောက်ျား ' + c.m + ' · ♀ မိန်းမ ' + c.f;
+    $('#rsRoleCnt').textContent = t; $('#rsRoleSum').textContent = c.m + c.f ? t : 'Step 3 မှာ စာကြောင်းတွေကို ကျား/မ ခွဲပါ';
+  }
+  function roleRefresh() { $$('#rsSegs3 .rs-role').forEach(r => { const s = ST.subs[+r.dataset.i]; r.querySelectorAll('span').forEach(x => x.classList.toggle('on', (s && s.role || 'n') === x.dataset.r)); }); roleStat(); }
+  const roleChanged = () => { roleStat(); if (window.History2) History2.recapDirty(); };
+  const pickRole = sp => { const row = sp.parentElement, s = ST.subs[+row.dataset.i]; if (!s) return; s.role = sp.dataset.r; row.querySelectorAll('span').forEach(x => x.classList.toggle('on', x === sp)); roleChanged(); };
+  $('#rsSegs3').addEventListener('click', e => { const sp = e.target.closest('.rs-role span'); if (sp) pickRole(sp); });
+  $('#rsSegs3').addEventListener('keydown', e => { const sp = e.target.closest && e.target.closest('.rs-role span'); if (sp && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pickRole(sp); } });
+
+  const lineForRole = (s, i) => (i + 1) + '. ' + (s.textLines || []).join(' ').trim() + ((s.translatedText || '').trim() ? '  ||  ' + s.translatedText.trim() : '');
+  function buildRolePrompt(a, b) {
+    const part = ST.subs.slice(a, b), prev = ST.subs.slice(Math.max(0, a - 4), a);
+    return 'You label the lines of a movie / drama recap so that every line can be read by the right voice actor.\n' +
+      'For each numbered line decide WHO SPEAKS it:\n"N" = the narrator (story explanation, description, scene summary - anything that is not spoken by a character)\n"M" = a MALE character speaking (dialogue)\n"F" = a FEMALE character speaking (dialogue)\n' +
+      'Use the story context: pronouns, names, titles (father, boss, wife ...), forms of address and who is being spoken to. Every line shows the original text and, after "||", the Burmese translation. If a line is narration, or you are not sure, answer "N".\n' +
+      (prev.length ? '\nEarlier lines, only for context (already labelled):\n' + prev.map(s => '[' + (s.role === 'm' ? 'M' : s.role === 'f' ? 'F' : 'N') + '] ' + (s.textLines || []).join(' ').trim()).join('\n') + '\n' : '') +
+      '\nReturn ONLY a JSON array with exactly ' + part.length + ' strings, in the same order as the lines below. Every item must be "N", "M" or "F". No explanation.\n\nLines:\n' + part.map((s, i) => lineForRole(s, i)).join('\n');
+  }
+  function parseRoles(raw, n) {
+    let t = String(raw).trim().replace(/^```[a-z]*\s*/i, '').replace(/```\s*$/, '').trim().replace(/[\u201c\u201d]/g, '"'), arr = null;
+    try { const j = JSON.parse(t); arr = Array.isArray(j) ? j : Object.values(j).find(Array.isArray) || null; } catch (e) { /* try the next way */ }
+    if (!arr) { try { arr = extractJsonArray(t); } catch (e) { /* ignore */ } }
+    if (!arr) throw new Error('JSON ဖတ်မရပါ — ["N","M","F", ...] ပုံစံ array ကို paste လုပ်ပါ');
+    const one = x => { const v = String(x && typeof x === 'object' ? (x.role || x.speaker || x.r || '') : x).trim().toUpperCase();
+      if (/^(M|MALE|MAN|BOY)/.test(v) || /ယောက်ျား|ကျား/.test(v)) return 'm'; if (/^(F|FEMALE|WOMAN|GIRL)/.test(v) || /မိန်းမ|မ$/.test(v)) return 'f'; return 'n'; };
+    if (arr.length !== n) throw new Error('စာကြောင်းရေ မကိုက်ပါ — ပါလာတာ ' + arr.length + ' ခု၊ လိုတာ ' + n + ' ခု');
+    return arr.map(one);
+  }
+  async function askRoles(prompt, n) { // same Gemini key / model rotation as the translation
+    let cred = nextTransCredential(), lastErr;
+    for (let a = 0; a < 3; a++) {
+      const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 60000);
+      try {
+        const res = await fetch(`https://vpn2-pro.herher650.workers.dev/?https://generativelanguage.googleapis.com/v1beta/models/${cred.model}:generateContent?key=${cred.key}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctl.signal,
+          body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json', responseSchema: { type: 'ARRAY', items: { type: 'STRING' } }, temperature: 0.2 } }) });
+        clearTimeout(timer);
+        if (!res.ok) { if ([400, 401, 403, 404, 429].includes(res.status)) { cred = advanceTransCredential() || cred; lastErr = new Error('HTTP ' + res.status); await sleep(retryBackoffMs(a)); continue; } throw new Error('HTTP ' + res.status); }
+        const data = await res.json(), raw = data && data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts && data.candidates[0].content.parts[0] && data.candidates[0].content.parts[0].text;
+        if (!raw) throw new Error('Empty response from model');
+        return parseRoles(raw, n);
+      } catch (e) { clearTimeout(timer); lastErr = e && e.name === 'AbortError' ? new Error('Timeout') : e; cred = advanceTransCredential() || cred; }
+      await sleep(retryBackoffMs(a));
+    }
+    throw lastErr || new Error('ကျား/မ ခွဲမရပါ');
+  }
+  function rolesApplied(src) {
+    const c = roleCounts(); roleRefresh();
+    if (c.m + c.f) { $('#rsRolesOn').checked = true; $('#rsRolesOn').dispatchEvent(new Event('change', { bubbles: true })); }
+    if (window.History2) History2.recapDirty();
+    log('✓ ' + src + ' — Narrator ' + c.n + ' · ♂ ' + c.m + ' · ♀ ' + c.f + (c.m + c.f ? ' · Step 4 မှာ ယောက်ျား/မိန်းမ အသံ ရွေးပါ' : ' (ကျား/မ မတွေ့ပါ)'));
+  }
+  const needTr = () => { if (!ST.subs.length || !ST.subs.some(x => (x.translatedText || '').trim())) { log('⚠ ဘာသာပြန်အရင်လုပ်ပါ (Step 3)'); return true; } return false; };
+  run('#rsRoleAi', async () => {
+    if (needTr()) return;
+    const n = ST.subs.length, size = 50; prog('Step 3 · ကျား/မ ခွဲနေသည်', 0, '0 / ' + n + ' စာကြောင်း');
+    for (let a = 0; a < n; a += size) {
+      const b = Math.min(a + size, n), roles = await askRoles(buildRolePrompt(a, b), b - a);
+      roles.forEach((r, i) => { ST.subs[a + i].role = r; }); prog('Step 3 · ကျား/မ ခွဲနေသည်', b / n, b + ' / ' + n + ' စာကြောင်း');
+    }
+    prog('Step 3 · ကျား/မ ခွဲပြီး ✓', 1, n + ' စာကြောင်း'); rolesApplied('AI က ခွဲပြီး');
+  });
+  run('#rsRoleCp', async () => {
+    if (needTr()) return; const p = buildRolePrompt(0, ST.subs.length), ok = await copyText(p);
+    log(ok ? '✓ Prompt copy လုပ်ပြီး (' + p.length + ' စာလုံး) — ChatGPT / Gemini မှာ paste လုပ်ပြီး ထွက်လာတဲ့ JSON ကို အောက်မှာ paste လုပ်ပါ' : '⚠ Auto copy မရပါ — ကိုယ်တိုင် copy လုပ်ပါ');
+  });
+  run('#rsRoleImp', async () => {
+    if (needTr()) return; const box = $('[data-rolepaste]'), roles = parseRoles(box.value, ST.subs.length);
+    roles.forEach((r, i) => { ST.subs[i].role = r; }); box.value = ''; rolesApplied('Import ပြီး');
+  });
+  $('#rsRoleClr').addEventListener('click', () => { ST.subs.forEach(s => { s.role = 'n'; }); roleRefresh(); roleChanged(); log('အားလုံး Narrator ပြန်ထားပြီး'); });
+
+  // Step 4: which voice reads ♂ and ♀ lines. Narrator = the voice chosen above. They always come from the SAME family
+  // (Nara / Edge / Gemini) as the narrator, so speed + pitch behave the same for every voice.
+  const roleFamily = () => $('#rsNara').value ? 'nara' : String(voiceSelect.value).startsWith('edge:') ? 'edge' : 'gemini';
+  function fillRoleVoices() {
+    const fam = roleFamily(), list = fam === 'nara' ? (window.NaraTTS ? NaraTTS.voices : []) : VOICES.filter(v => String(v.id).startsWith('edge:') === (fam === 'edge')).map(v => [v.id, v.name]);
+    const DEF = { edge: ['edge:my-MM-ThihaNeural', 'edge:my-MM-NilarNeural'], gemini: ['Puck', 'Kore'], nara: ['ko-banyar', 'thazin'] }; // by voice name (Thiha ♂ / Nilar ♀, Puck ♂ / Kore ♀, Ko Banyar ♂ / Thazin ♀)
+    [['#rsVoM', 0], ['#rsVoF', 1]].forEach(([id, k]) => {
+      const sel = $(id); if (sel.dataset.fam === fam) return; sel.dataset.fam = fam;
+      sel.innerHTML = list.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
+      const want = DEF[fam][k], def = list.some(x => x[0] === want) ? want : (list[Math.min(k, list.length - 1)] || [''])[0]; if (def) sel.value = def;
+    });
+    $('#rsRolesNote').textContent = 'Narrator = အပေါ်မှာ ရွေးထားတဲ့ အသံ (' + (fam === 'nara' ? 'Nara' : fam === 'edge' ? 'Edge' : 'Gemini') + ')။ ♂ / ♀ အသံကို အဲဒီအမျိုးအစားထဲကပဲ ရွေးလို့ရပါတယ်။';
+  }
+  const rolesUI = () => { $('#rsRolesBox').hidden = !$('#rsRolesOn').checked; fillRoleVoices(); roleStat(); };
+  $('#rsRolesOn').addEventListener('change', rolesUI);
+  voiceSelect.addEventListener('change', () => setTimeout(fillRoleVoices, 0)); $('#rsNara').addEventListener('change', () => setTimeout(fillRoleVoices, 0));
+  document.addEventListener('click', e => { if (e.target.closest && (e.target.closest('#nvSeg') || e.target.closest('.rs-step') || e.target.closest('#nvList'))) setTimeout(rolesUI, 80); });
+  rolesUI();
+
   run('#rsVo', async () => {
     await layoutJob;
     const subs = ST.subs, total = subs.length;
@@ -1031,6 +1145,8 @@
     readTtsSettings(); const nara = $('#rsNara').value, voice = voiceSelect.value, edge = !nara && String(voice).startsWith('edge:');
     if (nara) { if (!window.NaraTTS) return log('⚠ nara.js မတွေ့ပါ'); } // free in-browser voice: no key / worker needed
     else if (edge) { if (!/^https?:\/\//.test(safeLsGet(LS_EDGE_URL) || '')) return log('⚠ Edge Worker URL ထည့်ပါ (အပေါ်ကနေရာမှာ)'); } else if (!getKeys().length) return log('⚠ Gemini key မရှိပါ');
+    fillRoleVoices(); const rolesOn = $('#rsRolesOn').checked && subs.some(x => x.role === 'm' || x.role === 'f'), rv = { n: nara || voice, m: $('#rsVoM').value, f: $('#rsVoF').value };
+    if (rolesOn && (!rv.m || !rv.f)) return log('⚠ ယောက်ျား / မိန်းမ အသံ ရွေးပါ (Step 4)');
     ttsAborted = false; const speed = +speedSlider.value || 1, pause = +$('[data-k="pause"]').value;
     const natural = $('[data-k="natural"]').value === '1', warm = $('[data-k="warm"]').value === '1', pitch = +$('[data-k="vpitch"]').value || 0;
     // Edge voices: speed + pitch go to Microsoft's own prosody (keeps the voice natural, no chipmunk effect).
@@ -1040,12 +1156,12 @@
     log(edge ? `Speed: ${speed.toFixed(1)}x (Edge rate ${edgeRate >= 0 ? '+' : ''}${edgeRate}%) · Pitch ${pitch >= 0 ? '+' : ''}${pitch}Hz` : 'Speed: ' + speed.toFixed(1) + 'x');
     // Natural mode: neighbouring short cues are read as ONE phrase, so the intonation flows like a person talking
     // instead of every 1-2 second cue starting and ending flat. Timing is shared back to the cues by length.
-    const items = []; subs.forEach(s => { const t = (s.translatedText || '').trim(); if (t) items.push({ t, tm: srtCueTimes(s), n: Math.max(1, countReadableChars(t)) }); });
+    const items = []; subs.forEach(s => { const t = (s.translatedText || '').trim(); if (t) items.push({ t, tm: srtCueTimes(s), n: Math.max(1, countReadableChars(t)), role: rolesOn && (s.role === 'm' || s.role === 'f') ? s.role : 'n' }); });
     const groups = [];
     items.forEach(it => {
       const g = groups[groups.length - 1];
-      if (natural && g && it.tm && g.last.tm && it.tm.start - g.last.tm.end < 1.2 && g.chars + it.t.length + 1 <= 160 && g.items.length < 6) { g.items.push(it); g.chars += it.t.length + 1; g.last = it; }
-      else groups.push({ items: [it], chars: it.t.length, last: it });
+      if (natural && g && g.role === it.role && it.tm && g.last.tm && it.tm.start - g.last.tm.end < 1.2 && g.chars + it.t.length + 1 <= 160 && g.items.length < 6) { g.items.push(it); g.chars += it.t.length + 1; g.last = it; }
+      else groups.push({ items: [it], chars: it.t.length, last: it, role: it.role });
     });
     const gText = g => { const t = g.items.map(x => x.t).join(' '); return natural && !/[။၊.!?]$/.test(t) ? t + '။' : t; };
     // trims the silence Edge adds around each clip and fades the edges, so clips join without clicks
@@ -1058,12 +1174,17 @@
       return { f: o, sr };
     };
     const clips = new Array(groups.length).fill(null); let next = 0, done = 0, tNara = Date.now();
+    // Nara keeps ONE voice in memory: read all lines of one voice first, then switch (at most 3 switches)
+    const order = groups.map((_, i) => i); if (nara && rolesOn) order.sort((a, b) => 'nmf'.indexOf(groups[a].role) - 'nmf'.indexOf(groups[b].role) || a - b);
+    let naraCur = null; const ensureNara = async v => { if (naraCur === v) return; await NaraTTS.prepare(v, setNaraBusy); naraCur = v; };
+    const tag = r => r === 'm' ? ' · ♂' : r === 'f' ? ' · ♀' : '';
     async function worker() {
       for (;;) {
-        const i = next++; if (i >= groups.length || ttsAborted) return;
-        genSet('Generating', done, groups.length, 'Speaking line ' + (i + 1));
+        const k = next++; if (k >= order.length || ttsAborted) return; const i = order[k];
+        genSet('Generating', done, groups.length, 'Speaking line ' + (i + 1) + tag(groups[i].role));
         try {
-          const { pcmBuffer, sampleRate } = await (nara ? NaraTTS.synth(gText(groups[i])) : synthesizeChunk(gText(groups[i]), voice));
+          const gv = rv[groups[i].role] || rv.n; if (nara) await ensureNara(gv);
+          const { pcmBuffer, sampleRate } = await (nara ? NaraTTS.synth(gText(groups[i])) : synthesizeChunk(gText(groups[i]), gv));
           const i16 = new Int16Array(pcmBuffer, 0, pcmBuffer.byteLength >> 1), f = new Float32Array(i16.length);
           for (let k = 0; k < i16.length; k++) f[k] = i16[k] / 32768; clips[i] = natural ? prepClip(f, sampleRate) : { f, sr: sampleRate };
         } catch (e) { log(`အပိုင်း ${i + 1} အသံ မထွက်: ${e.message}`); }
@@ -1073,9 +1194,10 @@
       }
     }
     genSet('Preparing', 0, groups.length, nara ? 'Nara voice ပြင်ဆင်နေသည်...' : '');
-    if (nara) { await NaraTTS.prepare(nara, setNaraBusy); setNaraSt(await naraStatus()); tNara = Date.now(); }
+    if (nara && !rolesOn) { await ensureNara(nara); setNaraSt(await naraStatus()); tNara = Date.now(); }
     prog('Step 4 · အသံထုတ်နေသည်', 0, '0 / ' + groups.length + ' အပိုင်း');
     genSet('Generating', 0, groups.length, 'Speaking line 1');
+    if (rolesOn) { const c = { n: 0, m: 0, f: 0 }; groups.forEach(g => { c[g.role]++; }); log('ယောက်ျား/မိန်းမ အသံခွဲ — အပိုင်း: Narrator ' + c.n + ' · ♂ ' + c.m + ' · ♀ ' + c.f); }
     log('အသံထုတ်နေသည်... (' + (nara ? 'Nara · ' + $('#rsNara').selectedOptions[0].text : voiceSelect.selectedOptions[0].text) + ') · ' + groups.length + ' အပိုင်း' + (natural ? ' (ဆက်ဖတ်)' : ''));
     await Promise.all(Array.from({ length: Math.min(nara ? 1 : TTS_WORKERS, groups.length) }, worker));
     if (typeof setEdgeProsody === 'function') setEdgeProsody(0, 0);
@@ -1084,7 +1206,7 @@
     const res = await assembleVoice(build); applyVoice(res, build);
     const made = clips.filter(Boolean).length;
     mark(4); log(`✓ Voice over ပြီး (${made}/${groups.length} အပိုင်း) · ${Math.round(res.length)}s`);
-    voDone(nara ? $('#rsNara').selectedOptions[0].text : (voiceSelect.selectedOptions[0] || {}).text || 'Voice', (nara ? 'Nara' : edge ? 'Edge' : 'Gemini') + ' · ' + speed.toFixed(1) + 'x', res, build);
+    voDone((nara ? $('#rsNara').selectedOptions[0].text : (voiceSelect.selectedOptions[0] || {}).text || 'Voice') + (rolesOn ? ' + ကျား/မ' : ''), (nara ? 'Nara' : edge ? 'Edge' : 'Gemini') + ' · ' + speed.toFixed(1) + 'x', res, build);
     keepUI();
   });
 
