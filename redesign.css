@@ -410,7 +410,8 @@ html[data-theme] main button.ed-ic:disabled{opacity:.35}
 html[data-theme] main button.ed-sb{min-height:40px;padding:0 12px;font-size:13px;background:var(--card)!important;color:var(--ink)!important;border:1px solid var(--line)!important;box-shadow:none!important}
 
 /* ===== Step 5: bigger buttons, Start render (left) + Stop (right) ===== */
-.rs-act2{display:grid;grid-template-columns:1.6fr 1fr;gap:12px}
+.rs-act2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.rs-act2>button{min-width:0;white-space:nowrap}
 html[data-theme] main button.rs-big[class]{min-height:60px;font-size:17px;font-weight:700;border-radius:18px;display:flex;align-items:center;justify-content:center;gap:10px;padding:12px 10px}
 html[data-theme] main button.rs-stop[class]{background:linear-gradient(135deg,#8f1a17,#e5322d)!important}
 html[data-theme] main button.rs-stop[class]:disabled{opacity:.4}
@@ -439,12 +440,3 @@ html[data-theme] main button.rs-ic{min-height:46px;width:46px;font-size:16px}
 .rs section.rs-typing .rs-dock .rs-prev canvas{max-height:22vh}
 @media(min-width:1024px){.rs-dock .rs-prev canvas{max-height:48vh}}
 @media(max-height:520px) and (orientation:landscape){.rs .rs-dock{position:static}}
-
-/* Recap Studio: ယောက်ျား / မိန်းမ role chips under each line (Step 3) */
-.rs-role{display:flex;gap:6px;margin-top:6px}
-.rs-role span{flex:1;text-align:center;padding:7px 4px;border-radius:10px;font-size:12px;font-weight:700;background:var(--card);border:1px solid var(--line);color:var(--mute);cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent}
-.rs-role span.on[data-r="n"]{background:var(--grad);color:#fff;border-color:transparent}
-.rs-role span.on[data-r="m"]{background:#2f7be8;color:#fff;border-color:transparent}
-.rs-role span.on[data-r="f"]{background:#e8478f;color:#fff;border-color:transparent}
-#rsRoleBar,#rsRoles{display:flex;flex-direction:column;gap:10px}
-#rsRoleBar textarea{min-height:64px}
