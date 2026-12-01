@@ -210,7 +210,7 @@
           <label>Photo ပုံစံ<select id="rsShape" class="rs-in">${opt('circle', 'လုံး (Circle)')}${opt('rounded', 'ထောင့်ဝိုင်း (Rounded)')}${opt('rect', 'မူရင်းအတိုင်း')}</select></label>
           <div class="rs-row"><label>Photo<input id="rsImg" class="rs-in" type="file" accept="image/*"></label><button id="rsAddBlur" class="rs-btn">+ Blur box</button></div>
           <div id="rsSelBox" hidden><b id="rsSelName"></b><div class="rs-row"><label>Size <input id="rsItSize" type="range" min="0.2" max="3" step="0.05" value="1"></label><label>Opacity <input id="rsItOp" type="range" min="0.1" max="1" step="0.05" value="1"></label></div><button id="rsItDel" class="rs-btn">Delete</button></div>
-          <div class="rs-note">Preview ပေါ်မှာ စာ / ပုံ / Blur box ကို လက်နဲ့ ဆွဲရွှေ့ပါ။ Blur box က မူရင်းစာတန်းကို ဖုံးဖို့ပါ။</div></div>
+          <div class="rs-note">Preview ပေါ်မှာ စာ / ပုံ / Blur box ကို လက်နဲ့ ဆွဲရွှေ့ပါ။ Blur box ကို ရွေးထားရင် ထောင့် ၄ ထောင့်က အဖြူစက်လေးတွေကို ဆွဲပြီး အကြီး အသေး လိုသလို ပြောင်းလို့ရပါတယ်။ Blur box က မူရင်းစာတန်းကို ဖုံးဖို့ပါ။</div></div>
         <div class="rs-panel" data-t="music" hidden><h4 class="rs-h4">MUSIC</h4><input id="rsMusic" class="rs-in" type="file" accept="audio/*">${rng('musicVol', 'Music volume', 0, 0.6, 0.05, 0.15, 'x')}</div>
         <div class="rs-panel" data-t="sub" hidden><h4 class="rs-h4">SUBTITLE</h4>${sel('sub', 'Subtitles (မီးရှို့)', [['1', 'On'], ['0', 'Off']])}
           <label>Font<select id="rsFont" class="rs-in"></select></label>
@@ -1414,9 +1414,12 @@
     let w, h;
     if (it.type === 'text') { const fs = H * 0.045 * it.size; g.font = itemFont(it, fs); w = g.measureText(it.text).width; h = fs * 1.3; }
     else if (it.type === 'img') { w = W * 0.25 * it.size; h = it.shape === 'circle' ? w : w * it.img.naturalHeight / (it.img.naturalWidth || 1); }
-    else { w = W * 0.6 * it.size; h = H * 0.12 * it.size; }
+    else { w = W * (it.bw || 0.6) * it.size; h = H * (it.bh || 0.12) * it.size; } // blur box: bw / bh = free width / height (fractions of the frame); Size slider still scales both
     return { x0: it.x * W - w / 2, y0: it.y * H - h / 2, x1: it.x * W + w / 2, y1: it.y * H + h / 2, w, h };
   }
+  // Blur box resize handles (4 corners): positions + on-canvas radius
+  const blurCorners = b => [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]];
+  const blurHandleR = (W, H) => Math.max(8, Math.min(W, H) * 0.025);
   // Text watermark: glides between random spots (a new target every ~5s, faster with Speed); same path in preview and render
   const wmHash = (k, n) => { const x = Math.sin(k * 127.1 + n * 311.7) * 43758.5453; return x - Math.floor(x); };
   const wmPt = k => [0.14 + 0.72 * wmHash(k, 1), 0.12 + 0.76 * wmHash(k, 2)];
@@ -1469,7 +1472,7 @@
     g.save(); if (flip) { g.translate(W, 0); g.scale(-1, 1); } putRot(W / 2 + S.mx / 100 * W + fm.px * W, H / 2 + S.my / 100 * H + fm.py * H, s2); g.restore(); g.filter = 'none';
     if (S.grain > 0) drawGrain(g, W, H);
     if (S.fb === '1') drawFrameBorder(g, W, H);
-    S.items.forEach(it => { if (it.type !== 'blur') return; const b = bounds(it, W, H, g); g.save(); g.beginPath(); g.rect(b.x0, b.y0, b.w, b.h); g.clip(); g.filter = `blur(${Math.round(W / 40)}px)`; g.drawImage(g.canvas, 0, 0); g.restore(); });
+    S.items.forEach(it => { if (it.type !== 'blur') return; const b = bounds(it, W, H, g); g.save(); g.beginPath(); g.rect(b.x0, b.y0, b.w, b.h); g.clip(); g.globalAlpha = it.op == null ? 1 : it.op; g.filter = `blur(${Math.round(W / 40)}px)`; g.drawImage(g.canvas, 0, 0); g.restore(); });
     g.textAlign = 'center'; g.lineJoin = 'round';
     S.items.forEach(it => {
       if (it.type === 'blur') return; g.globalAlpha = it.op; const b = bounds(it, W, H, g);
@@ -1494,7 +1497,9 @@
       const im = S.wmLogoImg, lw = W * 0.16 * S.wmSize / 100, lh = lw * im.naturalHeight / (im.naturalWidth || 1), [qx, qy] = wmPos(o.t, 7);
       g.save(); g.globalAlpha = S.wmOp / 100; g.drawImage(im, clamp(qx * W - lw / 2, 4, W - lw - 4), clamp(qy * H - lh / 2, 4, H - lh - 4), lw, lh); g.restore();
     }
-    if (o.sel && S.sel >= 0 && S.items[S.sel]) { const b = bounds(S.items[S.sel], W, H, g); g.save(); g.setLineDash([8, 6]); g.lineWidth = 2; g.strokeStyle = '#ff7a2f'; g.strokeRect(b.x0, b.y0, b.w, b.h); g.restore(); }
+    if (o.sel && S.sel >= 0 && S.items[S.sel]) { const b = bounds(S.items[S.sel], W, H, g); g.save(); g.setLineDash([8, 6]); g.lineWidth = 2; g.strokeStyle = '#ff7a2f'; g.strokeRect(b.x0, b.y0, b.w, b.h);
+      if (S.items[S.sel].type === 'blur') { g.setLineDash([]); g.lineWidth = 2; g.strokeStyle = '#ff7a2f'; g.fillStyle = '#fff'; const hr = blurHandleR(W, H); blurCorners(b).forEach(c => { g.beginPath(); g.arc(c[0], c[1], hr, 0, Math.PI * 2); g.fill(); g.stroke(); }); } // 4 corner handles: drag to resize freely
+      g.restore(); }
     if (o.text) drawSubtitle(g, W, H, o.text);
   }
   function drawSubtitle(g, W, H, text) {
@@ -1703,7 +1708,7 @@
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && isOpen) closeFs(); });
   }
   // </rsfs>
-  const select = i => { S.sel = i; const it = S.items[i]; $('#rsSelBox').hidden = !it; if (it) { $('#rsSelName').textContent = it.type === 'text' ? '“' + it.text + '”' : it.type === 'img' ? 'Photo' : 'Blur box'; $('#rsItSize').value = it.size; $('#rsItOp').value = it.op; $('#rsItOp').disabled = it.type === 'blur'; if (it.type === 'text') txtFontSel.value = it.font || 'def'; if (it.type === 'img') $('#rsShape').value = it.shape || 'rect'; } drawPrev(); };
+  const select = i => { S.sel = i; const it = S.items[i]; $('#rsSelBox').hidden = !it; if (it) { $('#rsSelName').textContent = it.type === 'text' ? '“' + it.text + '”' : it.type === 'img' ? 'Photo' : 'Blur box'; $('#rsItSize').value = it.size; $('#rsItOp').value = it.op; $('#rsItOp').disabled = false; if (it.type === 'text') txtFontSel.value = it.font || 'def'; if (it.type === 'img') $('#rsShape').value = it.shape || 'rect'; } drawPrev(); };
   const pos = e => { const r = pc.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * pc.width, (e.clientY - r.top) / r.height * pc.height]; };
   pc.addEventListener('pointerdown', e => {
     if (coverOnScreen()) { // drag the thumbnail texts
@@ -1715,13 +1720,21 @@
       return cvSelect(-1);
     }
     const [px, py] = pos(e), overlayFirst = !$('.rs-panel[data-t="overlay"]').hidden;
+    { // selected Blur box: grab one of its 4 corner handles to resize it freely (opposite corner stays fixed)
+      const sIt = S.sel >= 0 ? S.items[S.sel] : null;
+      if (sIt && sIt.type === 'blur') {
+        const cs = blurCorners(bounds(sIt, pc.width, pc.height, pg)), rr = Math.max(blurHandleR(pc.width, pc.height) * 2.2, 22 * pc.width / (pc.getBoundingClientRect().width || pc.width));
+        let hit = -1, best = 1e9; cs.forEach((c, k) => { const d = Math.hypot(px - c[0], py - c[1]); if (d <= rr && d < best) { best = d; hit = k; } });
+        if (hit >= 0) { const oc = cs[3 - hit]; drag = { rs: true, ax: oc[0], ay: oc[1] }; pc.setPointerCapture(e.pointerId); return; }
+      }
+    }
     if (!overlayFirst && grabSubtitle(e, px, py)) return;
     for (let i = S.items.length - 1; i >= 0; i--) { const b = bounds(S.items[i], pc.width, pc.height, pg);
       if (px >= b.x0 && px <= b.x1 && py >= b.y0 && py <= b.y1) { select(i); drag = { dx: px - S.items[i].x * pc.width, dy: py - S.items[i].y * pc.height }; pc.setPointerCapture(e.pointerId); return; } }
     if (overlayFirst && grabSubtitle(e, px, py)) return;
     select(-1);
   });
-  pc.addEventListener('pointermove', e => { if (drag && drag.sub) { const [mx, my] = pos(e), x = (mx - drag.dx) / pc.width * 100; setSubPos('subY', (my - drag.dy) / pc.height * 100); setSubPos('subX', Math.abs(x - 50) < 3 ? 50 : x); return; } if (drag && drag.cover) { const [mx, my] = pos(e); drag.cover.x = clamp((mx - drag.dx) / pc.width, 0, 1); drag.cover.y = clamp((my - drag.dy) / pc.height, 0, 1); return drawPrev(); } if (!drag || S.sel < 0) return; const [px, py] = pos(e), it = S.items[S.sel]; it.x = clamp((px - drag.dx) / pc.width, 0, 1); it.y = clamp((py - drag.dy) / pc.height, 0, 1); drawPrev(); });
+  pc.addEventListener('pointermove', e => { if (drag && drag.sub) { const [mx, my] = pos(e), x = (mx - drag.dx) / pc.width * 100; setSubPos('subY', (my - drag.dy) / pc.height * 100); setSubPos('subX', Math.abs(x - 50) < 3 ? 50 : x); return; } if (drag && drag.cover) { const [mx, my] = pos(e); drag.cover.x = clamp((mx - drag.dx) / pc.width, 0, 1); drag.cover.y = clamp((my - drag.dy) / pc.height, 0, 1); return drawPrev(); } if (drag && drag.rs) { const it = S.items[S.sel]; if (!it) return; const [mx, my] = pos(e), W = pc.width, H = pc.height, nx = clamp(mx, 0, W), ny = clamp(my, 0, H), minW = W * 0.05, minH = H * 0.03; let x0, x1, y0, y1; if (nx >= drag.ax) { x0 = drag.ax; x1 = Math.max(nx, drag.ax + minW); } else { x1 = drag.ax; x0 = Math.min(nx, drag.ax - minW); } if (ny >= drag.ay) { y0 = drag.ay; y1 = Math.max(ny, drag.ay + minH); } else { y1 = drag.ay; y0 = Math.min(ny, drag.ay - minH); } it.x = (x0 + x1) / 2 / W; it.y = (y0 + y1) / 2 / H; it.bw = (x1 - x0) / (W * it.size); it.bh = (y1 - y0) / (H * it.size); return drawPrev(); } if (!drag || S.sel < 0) return; const [px, py] = pos(e), it = S.items[S.sel]; it.x = clamp((px - drag.dx) / pc.width, 0, 1); it.y = clamp((py - drag.dy) / pc.height, 0, 1); drawPrev(); });
   ['pointerup', 'pointercancel'].forEach(n => pc.addEventListener(n, () => { if (drag && drag.cover) dirty(); const wasSub = drag && drag.sub; drag = null; if (wasSub) drawPrev(); }));
 
   // ---- settings tabs / tiles / sliders ----
