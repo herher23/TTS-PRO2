@@ -829,9 +829,18 @@
   // Accepts a JSON array of strings (what the prompt asks for), an object holding such an array, an array of
   // {id,text}-style objects, or a plain numbered list — whatever the other AI happened to return.
   function parseImported(raw) {
-    let t = String(raw).trim().replace(/^```[a-z]*\s*/i, '').replace(/```\s*$/, '').trim(); t = t.replace(/[\u201c\u201d]/g, '"');
-    let arr = null;
-    try { const j = JSON.parse(t); arr = Array.isArray(j) ? j : Object.values(j).find(Array.isArray) || null; } catch (e) { /* try the next way */ }
+    let t = String(raw).replace(/^\uFEFF/, '').trim().replace(/^```[a-z]*\s*/i, '').replace(/```\s*$/, '').trim();
+    t = t.replace(/^\\\[/, '[').replace(/\\\]$/, ']'); // some chat apps copy the outer brackets as \[ ... \]
+    // Enter / Tab inside a "string" (copy-paste line wrapping) is not valid JSON -> turn it into a space
+    const joinWrapped = s => s.replace(/"(?:\\[\s\S]|[^"\\])*"/g, q => q.replace(/[ \t]*[\r\n]+[ \t]*/g, ' ').replace(/\t/g, ' '));
+    const read = s => {
+      const from = s.search(/\[\s*["{]/), list = [s]; if (from >= 0) list.push(s.slice(from, s.lastIndexOf(']') + 1)); // also skips text around the array
+      for (const c of list) { try { const j = JSON.parse(joinWrapped(c)), a = Array.isArray(j) ? j : j && Object.values(j).find(Array.isArray); if (a) return a; } catch (e) { /* try the next way */ } }
+      return null;
+    };
+    // curly quotes “ ” are changed only if the text cannot be read as it is: inside a subtitle they are normal characters
+    let arr = read(t);
+    if (!arr) { t = t.replace(/[\u201c\u201d]/g, '"'); arr = read(t); }
     if (!arr) { try { arr = extractJsonArray(t); } catch (e) { /* try numbered lines */ } }
     if (!arr) { const nl = t.split(/\r?\n/).map(x => x.match(/^\s*(\d+)\s*[.)\]:-]\s*(.+)$/)).filter(Boolean); if (nl.length) arr = nl.map(m => m[2].trim().replace(/^"|",?$/g, '')); }
     if (!arr) throw new Error('JSON ဖတ်မရပါ — [ ] ထဲက စာတန်းတွေပါတဲ့ JSON array ကို paste လုပ်ပါ');
@@ -840,7 +849,7 @@
       const idk = ['id', 'n', 'no', 'num', 'index'].find(k => arr.every(x => Number.isFinite(+x[k])));
       if (idk) arr = arr.slice().sort((x, y) => x[idk] - y[idk]);
     }
-    return arr.map(pick);
+    return arr.map(x => pick(x).replace(/\\+n/g, '\n')); // a "\n" that arrived double-escaped (\\n) is a line break, not text
   }
   run('#rsImport', async () => {
     if (!ST.subs.length) throw new Error('Transcription အရင်လုပ်ပါ (Step 2)');
