@@ -2435,6 +2435,215 @@ function handleStopTranslate() {
 }
 
 // =============================================================
+// Translator: Manual mode — copy the prompt, translate in ChatGPT / Gemini / Claude, paste the JSON back
+// (same idea as AI Recap › Step 3 › Manual; results go into the same cue list the Auto mode fills,
+//  so Download / Copy / TIMESTAMP CHECK / CHECK / RETRY / STRIP all keep working on them)
+// =============================================================
+const LS_TRANS_MODE = 'neoyangon_trans_mode';
+const transModeAutoBtn = document.getElementById('transModeAutoBtn');
+const transModeManualBtn = document.getElementById('transModeManualBtn');
+const transManualBox = document.getElementById('transManualBox');
+const transPartBox = document.getElementById('transPartBox');
+const transPartSelect = document.getElementById('transPartSelect');
+const transCopyTranslateBtn = document.getElementById('transCopyTranslateBtn');
+const transCopyRetellBtn = document.getElementById('transCopyRetellBtn');
+const transManualPrompt = document.getElementById('transManualPrompt');
+const transManualPaste = document.getElementById('transManualPaste');
+const transImportBtn = document.getElementById('transImportBtn');
+const TRANS_MODE_BASE = 'flex-1 px-4 py-2.5 rounded-lg font-mono text-xs font-bold tracking-widest border transition-all ';
+const TRANS_MODE_ON = 'bg-gradient-to-r from-pink-600 via-purple-600 to-cyan-600 text-white border-transparent shadow-[0_0_20px_rgba(255,0,85,0.4)]';
+const TRANS_MODE_OFF = 'bg-black/40 text-cyan-300 border-cyan-500/30 hover:border-cyan-300';
+
+function transManualLog(msg, type) {
+    transProgressPanel.classList.remove('hidden');
+    logTrans(msg, type);
+}
+
+function setTransMode(mode) {
+    const manual = mode === 'manual';
+    safeLsSet(LS_TRANS_MODE, manual ? 'manual' : 'auto');
+    transModeAutoBtn.className = TRANS_MODE_BASE + (manual ? TRANS_MODE_OFF : TRANS_MODE_ON);
+    transModeManualBtn.className = TRANS_MODE_BASE + (manual ? TRANS_MODE_ON : TRANS_MODE_OFF);
+    transManualBox.style.display = manual ? '' : 'none';
+    // Max Retries / Timeout / Workers / TRANSLATE / STOP only belong to Auto
+    document.querySelectorAll('#translatorView [data-auto-only]').forEach(el => { el.style.display = manual ? 'none' : ''; });
+    if (manual) refreshTransParts();
+}
+
+function transPartSize() { return Math.max(parseInt(chunkSizeInput.value, 10) || 30, 1); }
+
+function transPartRange(n) {
+    const sz = transPartSize(), k = parseInt(transPartSelect.value, 10) || 0;
+    return [Math.min(k * sz, n), Math.min((k + 1) * sz, n)];
+}
+
+function refreshTransParts() {
+    const n = parseSrt(srtInput.value.trim()).length, sz = transPartSize();
+    const parts = Math.max(Math.ceil(n / sz), 1), keep = parseInt(transPartSelect.value, 10) || 0;
+    transPartSelect.innerHTML = '';
+    for (let k = 0; k < parts; k++) {
+        const o = document.createElement('option');
+        o.value = String(k);
+        o.textContent = `Part ${k + 1}/${parts} · #${k * sz + 1}–${Math.min((k + 1) * sz, n)}`;
+        transPartSelect.appendChild(o);
+    }
+    transPartSelect.value = String(Math.min(keep, parts - 1));
+    transPartBox.style.display = parts < 2 ? 'none' : '';
+    transImportBtn.disabled = !n || !transManualPaste.value.trim();
+    return n;
+}
+
+function buildTransManualPrompt(retell) {
+    const subs = parseSrt(srtInput.value.trim());
+    if (subs.length === 0) throw new Error('SRT စာသား မထည့်ရသေးပါ (သို့) SRT format မှန်ကန်စွာ parse လုပ်၍မရပါ');
+    const [a, b] = transPartRange(subs.length), part = subs.slice(a, b);
+    const lang = targetLangSelect.value, lines = part.map(s => s.textLines.join('\n'));
+    const ctx = {
+        before: subs.slice(Math.max(0, a - TRANSLATE_CONTEXT_LINES), a).map(s => s.textLines.join('\n')),
+        after: subs.slice(b, b + TRANSLATE_CONTEXT_LINES).map(s => s.textLines.join('\n'))
+    };
+    const cps = (lang === 'Myanmar (Burmese)') ? getReadingBudgetCps() : 0;
+    if (cps) ctx.budgets = computeReadingBudgets(part, cps);
+    let prompt = buildTranslationPrompt(lines, lang, ctx);
+    if (retell) prompt = `MODE: RETELL — this is a movie-recap narration, not a literal subtitle translation. Retell each numbered line in ${lang} as an engaging third-person recap narrator would say it: say who does what, keep the story flowing naturally from one line to the next, and use storyteller wording instead of word-for-word subtitles. Keep exactly one output string per input line, in the same order and count (never merge, split or skip lines), keep each line about as long to speak as its source line so it fits the timing, and do not invent plot facts. Never lose the meaning of the source line. Write natural, smooth spoken ${lang} that is easy for a text-to-speech voice to read aloud (no brackets, symbols, emoji or hard-to-pronounce abbreviations). Everything else below (names, JSON-only output, formatting) still applies, and where it says "subtitle style" this retell style takes priority.\n\n` + prompt;
+    return prompt;
+}
+
+async function copyTransManualText(text) {
+    try { await navigator.clipboard.writeText(text); return true; } catch (e) { /* fall back below */ }
+    try {
+        const ta = document.createElement('textarea');
+        ta.value = text; ta.style.cssText = 'position:fixed;top:0;opacity:0';
+        document.body.appendChild(ta); ta.focus(); ta.select();
+        const ok = document.execCommand('copy');
+        ta.remove();
+        return ok;
+    } catch (e) { return false; }
+}
+
+[[transCopyTranslateBtn, false, 'Translate prompt'], [transCopyRetellBtn, true, 'Retell prompt']].forEach(([btn, retell, label]) => {
+    btn.addEventListener('click', async () => {
+        try {
+            refreshTransParts();
+            const prompt = buildTransManualPrompt(retell);
+            const ok = await copyTransManualText(prompt);
+            if (ok) {
+                transManualPrompt.style.display = 'none';
+                btn.textContent = '✓ Copied';
+                setTimeout(() => { btn.textContent = label; }, 1600);
+                transManualLog(`✓ Prompt copy လုပ်ပြီး (${retell ? 'Retell' : 'Translate'}, ${prompt.length} စာလုံး) — ChatGPT / Gemini / Claude မှာ paste လုပ်ပါ`, 'ok');
+            } else {
+                transManualPrompt.value = prompt;
+                transManualPrompt.style.display = '';
+                transManualPrompt.focus();
+                transManualPrompt.select();
+                transManualLog('Auto copy မရပါ — အောက်က box ထဲက စာကို ရွေးပြီး ကိုယ်တိုင် copy လုပ်ပါ', 'warn');
+            }
+        } catch (err) {
+            transManualLog(`ERROR: ${err.message}`, 'err');
+        }
+    });
+});
+
+// Accepts a JSON array of strings (what the prompt asks for), an object holding such an array, an array of
+// {id,text}-style objects, or a plain numbered list — whatever the other AI happened to return.
+function transParseImported(raw) {
+  let t = String(raw).replace(/^\uFEFF/, '').trim().replace(/^```[a-z]*\s*/i, '').replace(/```\s*$/, '').trim();
+  t = t.replace(/^\\\[/, '[').replace(/\\\]$/, ']'); // some chat apps copy the outer brackets as \[ ... \]
+  // Enter / Tab inside a "string" (copy-paste line wrapping) is not valid JSON -> turn it into a space
+  const joinWrapped = s => s.replace(/"(?:\\[\s\S]|[^"\\])*"/g, q => q.replace(/[ \t]*[\r\n]+[ \t]*/g, ' ').replace(/\t/g, ' '));
+  const read = s => {
+    const from = s.search(/\[\s*["{]/), list = [s]; if (from >= 0) list.push(s.slice(from, s.lastIndexOf(']') + 1)); // also skips text around the array
+    for (const c of list) { try { const j = JSON.parse(joinWrapped(c)), a = Array.isArray(j) ? j : j && Object.values(j).find(Array.isArray); if (a) return a; } catch (e) { /* try the next way */ } }
+    return null;
+  };
+  // curly quotes “ ” are changed only if the text cannot be read as it is: inside a subtitle they are normal characters
+  let arr = read(t);
+  if (!arr) { t = t.replace(/[\u201c\u201d]/g, '"'); arr = read(t); }
+  if (!arr) { try { arr = extractJsonArray(t); } catch (e) { /* try numbered lines */ } }
+  if (!arr) { const nl = t.split(/\r?\n/).map(x => x.match(/^\s*(\d+)\s*[.)\]:-]\s*(.+)$/)).filter(Boolean); if (nl.length) arr = nl.map(m => m[2].trim().replace(/^"|",?$/g, '')); }
+  if (!arr) throw new Error('JSON ဖတ်မရပါ — [ ] ထဲက စာတန်းတွေပါတဲ့ JSON array ကို paste လုပ်ပါ');
+  const pick = x => typeof x === 'string' ? x : x && typeof x === 'object' ? String(x.text ?? x.translation ?? x.translatedText ?? x.t ?? x.output ?? '') : String(x ?? '');
+  if (arr.length && arr.every(x => x && typeof x === 'object')) { // objects carrying their own number -> order by it
+    const idk = ['id', 'n', 'no', 'num', 'index'].find(k => arr.every(x => Number.isFinite(+x[k])));
+    if (idk) arr = arr.slice().sort((x, y) => x[idk] - y[idk]);
+  }
+  return arr.map(x => pick(x).replace(/\\+n/g, '\n')); // a "\n" that arrived double-escaped (\\n) is a line break, not text
+}
+
+function importTransManual() {
+    const fresh = parseSrt(srtInput.value.trim());
+    if (fresh.length === 0) throw new Error('SRT စာသား မထည့်ရသေးပါ (သို့) SRT format မှန်ကန်စွာ parse လုပ်၍မရပါ');
+    refreshTransParts();
+    const items = transParseImported(transManualPaste.value);
+    const [a, b] = transPartRange(fresh.length), need = b - a;
+    let from = a, count = need;
+    if (items.length === fresh.length && fresh.length !== need) { from = 0; count = fresh.length; } // whole file pasted while a Part is selected
+    else if (items.length !== need) throw new Error(`စာကြောင်းရေ မကိုက်ပါ — ပါလာတာ ${items.length} ကြောင်း၊ လိုတာ ${need} ကြောင်း (Part ရွေးထားတာ မှန်လား စစ်ပါ)`);
+
+    // Work on the same cue list Auto mode uses. If it is not this SRT's list yet, start a fresh one in which
+    // every cue still shows its original text and counts as "untranslated" until its Part is imported.
+    const live = lastTranslatedSubs && lastTranslatedSubs.length === fresh.length &&
+        fresh.every((s, i) => lastTranslatedSubs[i].timeLine === s.timeLine && lastTranslatedSubs[i].textLines.join('\n') === s.textLines.join('\n'));
+    if (!live) {
+        fresh.forEach(s => { s.translatedText = s.textLines.join('\n'); s.translationFailed = true; });
+        lastTranslatedSubs = fresh;
+    }
+
+    const targetLang = targetLangSelect.value;
+    let empty = 0;
+    items.slice(0, count).forEach((txt, i) => {
+        const clean = String(txt).trim();
+        if (!clean) { empty++; return; } // an empty answer keeps the cue as it was (still untranslated)
+        const sub = lastTranslatedSubs[from + i];
+        sub.translatedText = applyGlossary(clean);
+        sub.translationFailed = false;
+    });
+
+    const outputSrt = rebuildSrt(lastTranslatedSubs, { preserveIndex: true });
+    srtOutput.value = outputSrt;
+    srtOutputMeta.textContent = `Subtitles: ${lastTranslatedSubs.length} | Characters: ${outputSrt.length}`;
+    if (!srtOutputFilenameInput.value.trim()) {
+        srtOutputFilenameInput.value = lastSrtSourceFileName ? `${lastSrtSourceFileName}_${targetLang}` : `translated_${targetLang}_${Date.now()}`;
+    }
+    srtCheckResultsBox.classList.add('hidden');
+    srtCheckResultsBox.innerHTML = '';
+
+    const left = lastTranslatedSubs.filter(s => s.translationFailed).length;
+    updateTransProgress(lastTranslatedSubs.length - left, lastTranslatedSubs.length);
+    transManualPaste.value = '';
+    transImportBtn.disabled = true;
+    transManualLog(`✓ Import ပြီး — ${count} ကြောင်း${empty ? ` (ဗလာ ${empty} ကြောင်း ပါတယ် — မူရင်းအတိုင်း ထားခဲ့သည်)` : ''}`, 'ok');
+
+    if (left === 0) {
+        outputDoneBadge.classList.remove('hidden');
+        transManualLog('ဘာသာပြန်ခြင်း အားလုံးပြီးဆုံးပါပြီ ✓', 'ok');
+        try { if (window.History2) History2.fromTranslate(); } catch (e) { console.error('History save failed:', e); }
+    } else {
+        outputDoneBadge.classList.add('hidden');
+        transManualLog(`မပြန်ရသေးတဲ့ cue ${left} ခု ကျန်သည် — ကျန်တဲ့ Part တွေကိုလည်း ဆက်လုပ်ပါ`, 'warn');
+        const parts = Math.max(Math.ceil(fresh.length / transPartSize()), 1), k = parseInt(transPartSelect.value, 10) || 0;
+        if (count === need && k + 1 < parts) transPartSelect.value = String(k + 1); // jump to the next Part
+    }
+}
+
+transImportBtn.addEventListener('click', () => {
+    try { importTransManual(); } catch (err) { transManualLog(`ERROR: ${err.message}`, 'err'); }
+});
+transManualPaste.addEventListener('input', () => { transImportBtn.disabled = !transManualPaste.value.trim() || !srtInput.value.trim(); });
+['pointerdown', 'focus'].forEach(ev => transPartSelect.addEventListener(ev, refreshTransParts));
+srtInput.addEventListener('input', () => { if (transManualBox.style.display !== 'none') refreshTransParts(); });
+chunkSizeInput.addEventListener('input', () => { if (transManualBox.style.display !== 'none') refreshTransParts(); });
+clearSrtBtn.addEventListener('click', () => {
+    transManualPaste.value = '';
+    transManualPrompt.style.display = 'none';
+    if (transManualBox.style.display !== 'none') refreshTransParts();
+});
+transModeAutoBtn.addEventListener('click', () => setTransMode('auto'));
+transModeManualBtn.addEventListener('click', () => setTransMode('manual'));
+setTransMode(safeLsGet(LS_TRANS_MODE) === 'manual' ? 'manual' : 'auto');
+
+// =============================================================
 // Copy / Download / Send-to-TTS
 // =============================================================
 copySrtBtn.addEventListener('click', async () => {
