@@ -1079,8 +1079,10 @@
   }
   function parseRoles(raw, n) {
     let t = String(raw).trim().replace(/^```[a-z]*\s*/i, '').replace(/```\s*$/, '').trim().replace(/[\u201c\u201d]/g, '"'), arr = null;
+    t = t.replace(/^﻿/, '').replace(/\\([\[\]])/g, '$1'); // some chat apps (ChatGPT) copy the brackets as \[ ... \] -> plain [ ... ]
     try { const j = JSON.parse(t); arr = Array.isArray(j) ? j : Object.values(j).find(Array.isArray) || null; } catch (e) { /* try the next way */ }
     if (!arr) { try { arr = extractJsonArray(t); } catch (e) { /* ignore */ } }
+    if (!arr) { const tk = t.match(/["']\s*[NMFnmf]\s*["']/g); if (tk && tk.length) arr = tk.map(x => x.replace(/[^NMFnmf]/g, '')); } // last way: pick every "N" / "M" / "F" in the text
     if (!arr) throw new Error('JSON ဖတ်မရပါ — ["N","M","F", ...] ပုံစံ array ကို paste လုပ်ပါ');
     const one = x => { const v = String(x && typeof x === 'object' ? (x.role || x.speaker || x.r || '') : x).trim().toUpperCase();
       if (/^(M|MALE|MAN|BOY)/.test(v) || /ယောက်ျား|ကျား/.test(v)) return 'm'; if (/^(F|FEMALE|WOMAN|GIRL)/.test(v) || /မိန်းမ|မ$/.test(v)) return 'f'; return 'n'; };
