@@ -1,7 +1,7 @@
 /* Better-Ai style redesign (light + dark). Phone = bottom bar + compact cards, desktop = sidebar. Loads after style.css */
 :root{--b1:#e5322d;--b2:#ff7a2f;--grad:linear-gradient(135deg,var(--b1),var(--b2));
- --bg:#fbf6f3;--card:#fff;--ink:#1d1a1a;--mute:#6b625f;--line:#efe3de;--tint:#fff6f2;--tint2:#fff1ea;--tline:#f6d9cc;--shadow:0 6px 24px rgba(120,60,40,.07);--navbg:rgba(255,255,255,.95)}
-html[data-theme=dark]{--bg:#120e0d;--card:#1d1715;--ink:#f6eeea;--mute:#bdaea7;--line:#33282a;--tint:#261d1b;--tint2:#2c211e;--tline:#4a342d;--shadow:0 6px 24px rgba(0,0,0,.45);--navbg:rgba(29,23,21,.97)}
+ --bg:#fbf6f3;--card:#fff;--ink:#1d1a1a;--mute:#6b625f;--line:#efe3de;--tint:#fff6f2;--tint2:#fff1ea;--tline:#f6d9cc;--shadow:0 6px 24px rgba(120,60,40,.07);--navbg:#fff}
+html[data-theme=dark]{--bg:#120e0d;--card:#1d1715;--ink:#f6eeea;--mute:#bdaea7;--line:#33282a;--tint:#261d1b;--tint2:#2c211e;--tline:#4a342d;--shadow:0 6px 24px rgba(0,0,0,.45);--navbg:#1d1715}
 html,body{max-width:100%;overflow-x:hidden}
 body,button,input,textarea,select,.font-orbitron,.font-rajdhani,.font-mono{font-family:'Inter','Padauk','Myanmar Text',system-ui,sans-serif!important}
 .font-orbitron,.font-mono{letter-spacing:0!important;text-transform:none!important}
@@ -40,7 +40,7 @@ html[data-theme] button[class*="bg-gradient"] i,html[data-theme] button[class*="
 html[data-theme] main button:disabled{opacity:.5}
 
 /* navigation: bottom bar on phone */
-html[data-theme] body nav{position:fixed!important;left:0;right:0;bottom:0;z-index:50;max-width:none!important;margin:0!important;padding:0 8px calc(8px + env(safe-area-inset-bottom))}
+html[data-theme] body nav{position:fixed!important;left:0;right:0;bottom:0;z-index:50;background:var(--bg);max-width:none!important;margin:0!important;padding:0 8px calc(8px + env(safe-area-inset-bottom))}
 nav>div{background:var(--navbg)!important;border-radius:22px!important;padding:6px!important;gap:4px!important;flex-wrap:nowrap!important;box-shadow:0 -4px 24px rgba(0,0,0,.14)!important}
 html[data-theme] body nav .tab-btn{flex:1 1 0!important;min-width:0!important;flex-direction:column;gap:2px!important;padding:8px 2px!important;font-size:11.5px!important;line-height:1.2;text-align:center;border-radius:16px;letter-spacing:0!important;background:transparent;color:var(--mute);border:0}
 .tab-btn i{font-size:18px}
