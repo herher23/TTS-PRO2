@@ -12,7 +12,7 @@
   const fmtT = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
   const STEPS = ['Video Import', 'Transcription', 'Translation', 'Voice Over', 'Render'];
   const ST = { file: null, url: '', dur: 0, w: 0, h: 0, subs: [], mixed: null, cues: [], plan: [], done: {}, srcDur: 0, clips: [], subSig: null, keep: false, keepInfo: null };
-  const S = { ratio: '16:9', rot: '0', rotf: 0, size: '720', quality: (['small', 'balanced', 'high'].includes(safeLsGet('neoyangon_recap_quality')) ? safeLsGet('neoyangon_recap_quality') : 'balanced'), mx: 0, my: 0, zoom: 100, fill: 'blur', mirror: 'off', fb: '0', fbColor: '#ffd34d', fbW: 0.7, fbGap: 1.6, fu: '0', fuMir: '1', fuZoom: '1', fuSmart: '0', fuN: 3, fuInt: 4, fuDur: 2, fuPow: 1.15, grain: 0, hue: 0, look: 'none', sub: '1', subSize: 100, subY: 92, subX: 50, subFont: 'def', subColor: '#ffffff', subStroke: '#000000', subStrokeW: 4, subBg: 'none', subBgColor: '#000000', subBgOp: 70,
+  const S = { ratio: '16:9', rot: '0', rotf: 0, size: '720', quality: (['small', 'balanced', 'high'].includes(safeLsGet('neoyangon_recap_quality')) ? safeLsGet('neoyangon_recap_quality') : 'balanced'), mx: 0, my: 0, zoom: 100, fill: 'blur', mirror: 'off', fb: '0', fbColor: '#ffd34d', fbW: 0.7, fbGap: 1.6, fu: '0', fuMir: '1', fuZoom: '1', fuSmart: '0', fuN: 3, fuInt: 4, fuDur: 2, fuPow: 1.15, grain: 0, hue: 0, look: 'none', sub: '1', subSize: 100, subY: 92, subX: 50, subFont: 'def', subColor: '#ffffff', subStroke: '#000000', subStrokeW: 4, subBg: 'none', subBgColor: '#000000', subBgOp: 70, subKaraoke: '0', subHi: '#ffd34d',
               keepLen: '0', kMode: 'mute', kBg: 100, kPad: 0.15, kMax: '1.5', orig: 0, musicVol: 0.15, autoSrt: '1', items: [], sel: -1, color: '#ffffff', txtFont: 'def', imgShape: 'circle', wm: '0', wmText: '', wmOp: 55, wmSpeed: 100, wmSize: 100, wmLogo: '0', wmLogoImg: null, cover: null, coverDur: '0.5', coverFit: 'crop', coverTexts: [], cvSel: -1,
               cvStyle: { font: 'def', color: '#ffd34d', stroke: '#000000', strokeW: 5, size: 100, bg: 'none' } };
   // ---- shared by the Step 5 SRT editor (5b) and drawPrev ----
@@ -215,6 +215,9 @@
         <div class="rs-panel" data-t="sub" hidden><h4 class="rs-h4">SUBTITLE</h4>${sel('sub', 'Subtitles (မီးရှို့)', [['1', 'On'], ['0', 'Off']])}
           <label>Font<select id="rsFont" class="rs-in"></select></label>
           <div class="rs-row"><label>Font ဖိုင်ထည့်ရန် (.ttf / .otf)<input id="rsFontFile" class="rs-in" type="file" accept=".ttf,.otf,.woff,.woff2"></label><button id="rsFontDel" class="rs-btn" hidden>ဒီ Font ဖျက်မည်</button></div>
+          <h4 class="rs-h4">KARAOKE WORD HIGHLIGHT</h4>${tiles('subKaraoke', [['0', 'Off'], ['1', 'Karaoke On']])}
+          <div id="rsKaraokeOpt" hidden><h4 class="rs-h4">HIGHLIGHT COLOR (အသံထွက်နေတဲ့ စကားလုံး)</h4>${cdots('subHi')}
+            <p class="rs-note">စာကြောင်းတစ်ကြောင်းလုံးကို TEXT COLOR (အဖြူ) နဲ့ ပြပြီး အသံထွက်နေတဲ့ စကားလုံးတစ်လုံးကိုပဲ အဝါရောင် ပြောင်းပေးပါတယ်။ စကားလုံးတစ်လုံးချင်းစီရဲ့ အချိန်ကို အသံထွက်ရှည်တာ (syllable) အလိုက် ခန့်မှန်းတွက်ထားတာမို့ အနည်းငယ် ကွာနိုင်ပါတယ်။</p></div>
           <h4 class="rs-h4">TEXT COLOR</h4>${cdots('subColor')}
           <h4 class="rs-h4">OUTLINE COLOR</h4>${cdots('subStroke')}
           <h4 class="rs-h4">စာနောက်ခံ</h4>${tiles('subBg', [['none', 'မထည့်'], ['line', 'တစ်ကြောင်းချင်း'], ['box', 'ဘောင်တစ်ခု'], ['bar', 'အပြည့်တန်း']])}
@@ -1502,9 +1505,32 @@
     if (o.sel && S.sel >= 0 && S.items[S.sel]) { const b = bounds(S.items[S.sel], W, H, g); g.save(); g.setLineDash([8, 6]); g.lineWidth = 2; g.strokeStyle = '#ff7a2f'; g.strokeRect(b.x0, b.y0, b.w, b.h);
       if (S.items[S.sel].type === 'blur') { g.setLineDash([]); g.lineWidth = 2; g.strokeStyle = '#ff7a2f'; g.fillStyle = '#fff'; const hr = blurHandleR(W, H); blurCorners(b).forEach(c => { g.beginPath(); g.arc(c[0], c[1], hr, 0, Math.PI * 2); g.fill(); g.stroke(); }); } // 4 corner handles: drag to resize freely
       g.restore(); }
-    if (o.text) drawSubtitle(g, W, H, o.text);
+    if (o.text) drawSubtitle(g, W, H, o.text, o.p);
   }
-  function drawSubtitle(g, W, H, text) {
+  // ---- Karaoke Word Highlight: the whole subtitle keeps the text colour, only the word being spoken turns the highlight colour ----
+  // Words come from the browser's own Myanmar word splitter (Intl.Segmenter). Each word's share of the spoken time is estimated from its syllable count.
+  const KW_SEG = (() => { try { return new Intl.Segmenter('my', { granularity: 'word' }); } catch (e) { return null; } })(), KW_CACHE = new Map(), KW_SYL = /(?<= )|(?=(?<!္)[က-အဣ-ဪဿ၌-၏](?!့?[်္]))/;
+  function kwSplit(line) { // the pieces joined back together are exactly `line`, so every x position measured from the pieces is right
+    if (KW_CACHE.has(line)) return KW_CACHE.get(line);
+    const out = [], add = (t, isNew) => { if (isNew || !out.length) out.push(t); else out[out.length - 1] += t; };
+    if (KW_SEG) { for (const q of KW_SEG.segment(line)) add(q.segment, q.isWordLike); } else (line.match(/\S+\s*/g) || [line]).forEach(w => add(w, true));
+    let words = [];
+    out.forEach(w => { // a long run with no break inside (this phone has no word dictionary) → groups of about 2 syllables
+      if ((w.match(/[က-အ]/g) || []).length <= 6) return words.push(w);
+      const syl = w.split(KW_SYL).filter(Boolean); for (let i = 0; i < syl.length; i += 2) words.push(syl.slice(i, i + 2).join(''));
+    });
+    if (words.join('') !== line) words = [line];
+    if (KW_CACHE.size > 400) KW_CACHE.clear();
+    KW_CACHE.set(line, words); return words;
+  }
+  const kwWeight = w => Math.max(1, (w.match(/(?<!\u1039)[\u1000-\u1021\u1023-\u102A](?![\u103A\u1039])/g) || []).length + Math.ceil((w.match(/[A-Za-z0-9]/g) || []).length / 3));
+  function kwPick(toks, prog) { // toks = the words of every line → { li, wi } of the word being spoken when `prog` (0..1) of the subtitle has been said
+    const flat = []; let tot = 0;
+    toks.forEach((ws, li) => ws.forEach((w, wi) => { tot += kwWeight(w); flat.push({ li, wi, end: tot }); }));
+    const at = clamp(prog, 0, 1) * tot;
+    return flat.find(x => at < x.end) || flat[flat.length - 1] || null;
+  }
+  function drawSubtitle(g, W, H, text, prog) {
     const bg = S.subBg, fs = Math.round(H * (H > W ? 0.03 : 0.042) * S.subSize / 100), lh = fs * (bg === 'none' ? 1.35 : 1.6);
     g.save(); g.textAlign = 'center'; g.font = subFont(fs); g.lineJoin = 'round'; g.lineWidth = fs * S.subStrokeW / 20; g.strokeStyle = S.subStroke;
     const lines = wrap(g, text, W * (bg === 'none' ? 0.9 : 0.86)); let y = H * S.subY / 100 - (lines.length - 1) * lh;
@@ -1526,7 +1552,15 @@
       g.globalAlpha = S.subBgOp / 100; g.fillStyle = S.subBgColor; g.fill(); g.globalAlpha = 1;
     }
     g.fillStyle = S.subColor;
-    lines.forEach(l => { if (S.subStrokeW > 0) g.strokeText(l, cx, y); g.fillText(l, cx, y); y += lh; });
+    const kar = S.subKaraoke === '1' && Number.isFinite(prog) ? (() => { const toks = lines.map(kwSplit), hit = kwPick(toks, prog); return hit ? { toks, li: hit.li, wi: hit.wi } : null; })() : null;
+    lines.forEach((l, li) => {
+      if (S.subStrokeW > 0) g.strokeText(l, cx, y);
+      if (kar && kar.li === li) { // text colour for the line, highlight colour for the spoken word; pieces are placed by measured width so the line looks the same as without Karaoke
+        const ws = kar.toks[li], pre = ws.slice(0, kar.wi).join(''), cur = ws[kar.wi], post = ws.slice(kar.wi + 1).join(''), x0 = cx - g.measureText(l).width / 2, xw = x0 + g.measureText(pre).width, xp = x0 + g.measureText(pre + cur).width;
+        g.textAlign = 'left'; g.fillText(pre, x0, y); g.fillText(post, xp, y); g.fillStyle = S.subHi; g.fillText(cur, xw, y); g.fillStyle = S.subColor; g.textAlign = 'center';
+      } else g.fillText(l, cx, y);
+      y += lh;
+    });
     g.restore();
   }
   const rnd = k => ((k * 2654435761) >>> 0) % 100 < 45;
@@ -1646,7 +1680,9 @@
     const t = s2e(pv.currentTime), k = S.sub === '1' ? ST.plan.findIndex(x => t >= x.va && t < x.vb) : -1;
     const smp = S.sub === '1' && pv.paused && !$('.rs-panel[data-t="sub"]').hidden ? 'စာတန်းထိုး နမူနာ စာသား' : '';
     const byTime = noVo() || ST.keep, cuV = S.sub === '1' && byTime ? ST.cues.find(q => t >= q.a && t < q.b) : null;
-    if (coverOnScreen()) drawCover(pg, W, H, true); else paint(pg, W, H, pv, { mirror: mirrorAt(Math.max(X.on ? X.pi : k, 0)), text: X.on ? xText() : byTime ? (cuV ? cuV.text : smp) : k >= 0 && ST.cues[k] ? ST.cues[k].text : smp, sel: !X.on, t });
+    // Karaoke: how far (0..1) the subtitle on screen has been spoken (editor playhead / output time / video clip position)
+    const kc = X.on ? ST.cues.find(q => X.t >= q.a && X.t < q.b) : null, pl = ST.plan[k], kp = X.on ? (kc ? (X.t - kc.a) / Math.max(kc.b - kc.a, 1e-6) : 0.5) : byTime ? (cuV ? (t - cuV.a) / Math.max(cuV.b - cuV.a, 1e-6) : 0.5) : pl ? (t - pl.va) / Math.max(pl.vb - pl.va, 1e-6) : 0.5;
+    if (coverOnScreen()) drawCover(pg, W, H, true); else paint(pg, W, H, pv, { mirror: mirrorAt(Math.max(X.on ? X.pi : k, 0)), text: X.on ? xText() : byTime ? (cuV ? cuV.text : smp) : k >= 0 && ST.cues[k] ? ST.cues[k].text : smp, sel: !X.on, t, p: kp });
     if (!coverOnScreen()) drawSubGuides();
     const d = edDur() || pv.duration || 1; if (!seeking) $('#rsSeek').value = Math.round(t / d * 1000); $('#rsT').textContent = fmtT(t) + ' / ' + fmtT(d);
   }
@@ -1743,7 +1779,7 @@
   $$('.rs-tab').forEach(t => click(t, () => { $$('.rs-tab').forEach(x => x.classList.toggle('on', x === t)); $$('.rs-panel').forEach(p => { p.hidden = p.dataset.t !== t.dataset.t; }); drawPrev(); }));
   $('.rs-tab').classList.add('on');
   $$('.rs-tiles').forEach(box => { const k = box.dataset.k, paintOn = () => box.querySelectorAll('.rs-tile').forEach(x => x.classList.toggle('on', x.dataset.v === S[k]));
-    box._paint = paintOn; box.querySelectorAll('.rs-tile').forEach(x => click(x, () => { S[k] = x.dataset.v; paintOn(); if (k === 'subBg') { $('#rsSubBgOpt').hidden = S.subBg === 'none'; saveStyle(); } drawPrev(); if (k === 'quality') safeLsSet('neoyangon_recap_quality', S.quality); if (k === 'quality' || k === 'size' || k === 'ratio') showQEst(); })); paintOn(); });
+    box._paint = paintOn; box.querySelectorAll('.rs-tile').forEach(x => click(x, () => { S[k] = x.dataset.v; paintOn(); if (k === 'subBg') { $('#rsSubBgOpt').hidden = S.subBg === 'none'; saveStyle(); } if (k === 'subKaraoke') { $('#rsKaraokeOpt').hidden = S.subKaraoke !== '1'; saveStyle(); } drawPrev(); if (k === 'quality') safeLsSet('neoyangon_recap_quality', S.quality); if (k === 'quality' || k === 'size' || k === 'ratio') showQEst(); })); paintOn(); });
   showQEst();
   // ---- Frame border + Fair Use: show/hide sub options, remember on this phone ----
   const FX_KEYS = ['fb', 'fbColor', 'fbW', 'fbGap', 'fu', 'fuMir', 'fuZoom', 'fuSmart', 'fuN', 'fuInt', 'fuDur', 'fuPow'], FX_KEY = 'neoyangon_recap_fx';
@@ -1826,7 +1862,7 @@
   $('#rsSubPosReset').addEventListener('click', () => { setSubPos('subY', 92); setSubPos('subX', 50); });
   $$('.rs-dot').forEach(d => d.addEventListener('click', () => { S.color = d.dataset.c; const it = S.items[S.sel]; if (it && it.type === 'text') { it.color = S.color; drawPrev(); } }));
   // ---- subtitle style: font + colours (saved on this phone) ----
-  const STYLE_KEY = 'neoyangon_recap_substyle', STYLE_KEYS = ['subFont', 'subColor', 'subStroke', 'subStrokeW', 'subSize', 'subY', 'subBg', 'subBgColor', 'subBgOp', 'subX'];
+  const STYLE_KEY = 'neoyangon_recap_substyle', STYLE_KEYS = ['subFont', 'subColor', 'subStroke', 'subStrokeW', 'subSize', 'subY', 'subBg', 'subBgColor', 'subBgOp', 'subX', 'subKaraoke', 'subHi'];
   let booting = true; // do not overwrite the saved style while it is still being restored
   const saveStyle = () => { if (!booting) safeLsSet(STYLE_KEY, JSON.stringify(Object.fromEntries(STYLE_KEYS.map(k => [k, S[k]])))); };
   const fontSel = $('#rsFont'), txtFontSel = $('#rsTxtFont');
@@ -1873,8 +1909,9 @@
   (() => { // restore the saved style
     let saved = {}; try { saved = JSON.parse(safeLsGet(STYLE_KEY) || '{}') || {}; } catch (err) { /* ignore */ }
     if (['line', 'box', 'bar'].includes(saved.subBg)) S.subBg = saved.subBg;
+    if (saved.subKaraoke === '0' || saved.subKaraoke === '1') S.subKaraoke = saved.subKaraoke; $('.rs-tiles[data-k="subKaraoke"]')._paint(); $('#rsKaraokeOpt').hidden = S.subKaraoke !== '1';
     $('.rs-tiles[data-k="subBg"]')._paint(); $('#rsSubBgOpt').hidden = S.subBg === 'none';
-    ['subColor', 'subStroke', 'subBgColor'].forEach(k => { if (typeof saved[k] === 'string') S[k] = saved[k]; });
+    ['subColor', 'subStroke', 'subBgColor', 'subHi'].forEach(k => { if (typeof saved[k] === 'string') S[k] = saved[k]; });
     const wantFont = typeof saved.subFont === 'string' ? saved.subFont : 'def';
     ['subStrokeW', 'subSize', 'subY', 'subBgOp', 'subX'].forEach(k => { const i = $('input[data-k="' + k + '"]'); if (saved[k] !== undefined && Number.isFinite(+saved[k])) { i.value = saved[k]; i.dispatchEvent(new Event('input')); } });
     $$('.rs-cd:not(.cv-cd)').forEach(b => b._paint());
@@ -2195,7 +2232,7 @@
       if (og) { const gv = oVol * volAt(v.currentTime); if (Math.abs(og.gain.value - gv) > 0.001) og.gain.setTargetAtTime(gv, ac.currentTime, 0.02); }
       if (ot > total + (keep ? 0.02 : 0.3)) return finish();
       const cu = S.sub === '1' ? cues.find(x => ot >= x.a && ot < x.b) : null;
-      paint(g, W, H, v, { mirror: mirrorAt(Math.max(pi, 0)), text: cu ? cu.text : '', sel: false, t: Math.max(ot, 0) }); prog('Step 5 · Render', clamp(ot / total, 0, 1), fmtT(Math.max(ot, 0)) + ' / ' + fmtT(total) + ' · ကျန် ' + fmtT(Math.max(total - ot, 0))); requestAnimationFrame(frame);
+      paint(g, W, H, v, { mirror: mirrorAt(Math.max(pi, 0)), text: cu ? cu.text : '', sel: false, t: Math.max(ot, 0), p: cu ? (ot - cu.a) / Math.max(cu.b - cu.a, 1e-6) : 0 }); prog('Step 5 · Render', clamp(ot / total, 0, 1), fmtT(Math.max(ot, 0)) + ' / ' + fmtT(total) + ' · ကျန် ' + fmtT(Math.max(total - ot, 0))); requestAnimationFrame(frame);
     }
     log('Render စတင်ပြီ — စာမျက်နှာကို မပိတ်ပါနဲ့'); rec.start(1000);
     t0 = ac.currentTime + 0.15 + intro; if (ST.mixed) vs.start(t0); ms && ms.start(t0 - intro); // narration waits for the thumbnail; music starts with it
@@ -2308,7 +2345,7 @@
       const cueAt = o => S.sub === '1' ? cues.find(x => o >= x.a && o < x.b) : null;
       const shoot = async o => {
         const cap = Math.min(o, total); if ((fi - nIntro) / FPS > cap + 1e-9) return;
-        const cu = cueAt(o); paint(g, W, H, v, { mirror: mirrorAt(Math.max(pi, 0)), text: cu ? cu.text : '', sel: false, t: Math.max(o, 0) });
+        const cu = cueAt(o); paint(g, W, H, v, { mirror: mirrorAt(Math.max(pi, 0)), text: cu ? cu.text : '', sel: false, t: Math.max(o, 0), p: cu ? (o - cu.a) / Math.max(cu.b - cu.a, 1e-6) : 0 });
         while ((fi - nIntro) / FPS <= cap + 1e-9) { await drain(); if (encErr) throw encErr; pushFrame(); }
       };
       const step = async m => {
