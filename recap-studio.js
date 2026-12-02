@@ -960,6 +960,13 @@
   $('#rsStop').addEventListener('click', () => { ttsAborted = true; log('ရပ်နေသည်...'); });
   new MutationObserver(() => { const dis = $('#rsVo').disabled; $('#rsStop').hidden = !dis; $('#rsGen').hidden = !dis; $('#rsVo').hidden = dis; }).observe($('#rsVo'), { attributes: true, attributeFilter: ['disabled'] });
   applyNara();
+  // bridge for the voice picker sheet at the end of this file: lets that sheet read / set the Nara choice (nothing above was changed)
+  window.__recapNara = {
+    get on() { return naraOn; }, get pick() { return naraPick; },
+    set(id) { if (!NARA_IDS.includes(id)) return false; naraPick = id; naraOn = true; applyNara(); naraSel.dispatchEvent(new Event('change', { bubbles: true })); return true; },
+    off() { naraOn = false; applyNara(); naraSel.dispatchEvent(new Event('change', { bubbles: true })); },
+    repaint() { return paintNara(); }
+  };
 
   // ---- Voice Over page extras (like the reference app): progress card, player card, Regenerate, Choose Final Voice ----
   const mm = n => String(n).replace(/\d/g, d => '၀၁၂၃၄၅၆၇၈၉'[d]);
@@ -2571,6 +2578,9 @@
   const EDGE_MM = { thiha: ['သီဟ (Thiha)', 'm'], nilar: ['နီလာ (Nilar)', 'f'] };
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const fire = el => { el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };
+  // Nara voices inside this sheet: ♂ / ♀ as the app itself notes them (Ko Banyar ♂, Thazin ♀). Shoon / Htet Myat: not stated anywhere -> left empty (shown under "အားလုံး" only).
+  const NARA_G = { 'ko-banyar': 'm', 'thazin': 'f' };
+  const NB = () => window.__recapNara || null, NTT = () => window.NaraTTS || null;
   let inited = false;
 
   function init() {
@@ -2610,8 +2620,8 @@
       const keepEl = () => document.getElementById('rsKeepOn');
       const spd = () => (typeof speedSlider !== 'undefined' && speedSlider) ? speedSlider : null;
       const edgeRate = s => clamp(Math.round((s - 1) * 100), -50, 100);
-      function voices() { // everything in the Voice dropdown: Thiha / Nilar (Edge) + Gemini
-        return [...voiceSelect.options].map(o => {
+      function voices() { // everything in the Voice dropdown: Thiha / Nilar (Edge) + Gemini, then the Nara voices (free, in the phone)
+        const base = [...voiceSelect.options].map(o => {
           const id = o.value, txt = o.textContent.trim(); let g = '', name = txt, style = '', tag = 'Gemini', native = false;
           if (/^edge:/.test(id)) {
             const k = /thiha/i.test(id) ? 'thiha' : /nilar/i.test(id) ? 'nilar' : ''; tag = 'Edge'; native = true;
@@ -2622,8 +2632,12 @@
           }
           return { id, name, style, g, tag, native };
         });
+        const T = NTT(); if (!T || !NB()) return base;
+        return base.concat(T.voices.map(([nid, nname]) => ({ id: 'nara:' + nid, name: nname, style: 'ဖုန်းထဲမှာ run (အခမဲ့)', g: NARA_G[nid] || '', tag: 'Nara', native: false })));
       }
       const gName = g => g === 'm' ? 'ယောက်ျား' : g === 'f' ? 'မိန်းမ' : '';
+      const curId = () => (NB() && NB().on && NB().pick) ? 'nara:' + NB().pick : voiceSelect.value; // the voice that is really in use now (Nara or not)
+      const rolesEl = () => document.getElementById('rsRolesOn');
 
       // ---- the card in Step 4 ----
       const card = document.createElement('button'); card.type = 'button'; card.id = 'vpCard'; card.className = 'vp-card';
@@ -2632,12 +2646,13 @@
       const oldLab = [...set.children].find(l => l.tagName === 'LABEL' && /^Voice \(/.test(l.textContent.trim()));
       if (oldLab) oldLab.style.display = 'none'; // the card replaces the plain dropdown (hidden only)
       function paintCard() {
-        const cur = voices().find(v => v.id === voiceSelect.value), s = spd(), p = pitchEl();
+        const cur = voices().find(v => v.id === curId()), s = spd(), p = pitchEl();
         document.getElementById('vpName').textContent = cur ? cur.name : 'အသံ ရွေးပါ';
         document.getElementById('vpSub').textContent = [cur && gName(cur.g), cur && cur.tag, 'Speed ' + ((s && +s.value) || 1).toFixed(1) + 'x', cur && cur.id.startsWith('edge:') && p ? 'Pitch ' + (+p.value >= 0 ? '+' : '') + p.value + 'Hz' : ''].filter(Boolean).join(' · ');
       }
       ['input', 'change'].forEach(ev => { voiceSelect.addEventListener(ev, paintCard); const s = spd(), p = pitchEl(); if (s) s.addEventListener(ev, paintCard); if (p) p.addEventListener(ev, paintCard); });
       paintCard();
+      { const nm = document.getElementById('nvName'); if (nm) new MutationObserver(paintCard).observe(nm, { childList: true, characterData: true, subtree: true }); } // Nara tab changed the voice name -> repaint this card too
 
       // ---- the sheet ----
       const sheet = document.createElement('div'); sheet.id = 'vpSheet'; sheet.hidden = true;
@@ -2648,15 +2663,17 @@
         <div class="vp-list" id="vpList"></div>
         <div class="vp-ctl"><span>Speed</span><button type="button" class="vp-st" data-d="-1" data-k="sp" aria-label="Speed လျှော့">−</button><input id="vpSp" type="range"><button type="button" class="vp-st" data-d="1" data-k="sp" aria-label="Speed တိုး">+</button><b id="vpSpV"></b></div>
         <div class="vp-ctl"><span>Pitch</span><button type="button" class="vp-st" data-d="-1" data-k="pi" aria-label="Pitch လျှော့">−</button><input id="vpPi" type="range"><button type="button" class="vp-st" data-d="1" data-k="pi" aria-label="Pitch တိုး">+</button><b id="vpPiV"></b></div>
-        <p class="vp-hint">Pitch က Thiha / Nilar (Edge) အသံမှာပဲ သက်ရောက်ပါတယ်။ Gemini အသံတွေမှာ Speed ပဲ ညှိလို့ရပါတယ်။</p>
+        <p class="vp-hint">Pitch က Thiha / Nilar (Edge) အသံမှာပဲ သက်ရောက်ပါတယ်။ Gemini နဲ့ Nara အသံတွေမှာ Speed ပဲ ညှိလို့ရပါတယ်။</p>
         <div class="vp-tg"><span>စာကြောင်းကြား နားမယ်</span><label class="rs-sw"><input type="checkbox" id="vpPause" aria-label="စာကြောင်းကြား နားမယ်"><i></i></label></div>
         <div class="vp-tg"><span>မူရင်း video အရှည်အတိုင်း ထုတ်မယ်</span><label class="rs-sw"><input type="checkbox" id="vpKeep" aria-label="မူရင်း video အရှည်အတိုင်း ထုတ်မယ်"><i></i></label></div>
         <p class="vp-hint">စကားမပြောတဲ့ အပိုင်းတွေကို မူရင်း video အတိုင်း ထားမယ်။</p>
+        <div class="vp-tg"><span>ယောက်ျား / မိန်းမ အသံ ခွဲမယ်</span><label class="rs-sw"><input type="checkbox" id="vpRoles" aria-label="ယောက်ျား မိန်းမ အသံ ခွဲမယ်"><i></i></label></div>
+        <p class="vp-hint">Step 3 မှာ စာကြောင်းတွေကို ကျား/မ ခွဲထားမှ အလုပ်လုပ်မယ်။ ♂ / ♀ အသံကို Step 4 ထဲက box နှစ်ခုမှာ ရွေးပါ။</p>
         <p class="vp-msg" id="vpMsg"></p>
         <div class="vp-btns"><button type="button" id="vpClose">ပိတ်မယ်</button><button type="button" id="vpSelect" class="pri">ရွေးမယ်</button></div></div>`;
       document.body.appendChild(sheet);
       const q = s => sheet.querySelector(s), msg = t => { q('#vpMsg').textContent = t || ''; };
-      let sel = '', filter = 'all', pvBusy = false, pvPlay = null; const st = { speed: 1, pitch: 0, pause: true, keep: false };
+      let sel = '', filter = 'all', pvBusy = false, pvPlay = null; const st = { speed: 1, pitch: 0, pause: true, keep: false, roles: false }, naraCached = {}, naraDl = {};
 
       function paintCtl() {
         const sp = q('#vpSp'), pi = q('#vpPi'); q('#vpSpV').textContent = st.speed.toFixed(1) + 'x'; q('#vpPiV').textContent = (st.pitch >= 0 ? '+' : '') + st.pitch + 'Hz';
@@ -2665,6 +2682,7 @@
       function paintList() {
         const text = q('#vpQ').value.trim().toLowerCase(), all = voices(), list = all.filter(v => (filter === 'all' || v.g === filter) && (!text || (v.name + ' ' + v.style).toLowerCase().includes(text)));
         q('#vpCnt').textContent = list.length + ' အသံ';
+        const keepTop = q('#vpList').scrollTop;
         q('#vpList').innerHTML = '';
         list.forEach(v => {
           const row = document.createElement('div'); row.className = 'vp-row' + (v.id === sel ? ' on' : ''); row.dataset.v = v.id; row.tabIndex = 0;
@@ -2673,23 +2691,67 @@
           const sm = row.querySelector('small'); if (gName(v.g)) { const t = document.createElement('span'); t.className = 'vp-t'; t.textContent = gName(v.g); sm.appendChild(t); }
           if (v.native) { const t = document.createElement('span'); t.className = 'vp-t n'; t.textContent = 'Native · ' + v.tag; sm.appendChild(t); } else { const t = document.createElement('span'); t.className = 'vp-t'; t.textContent = v.tag; sm.appendChild(t); }
           if (v.style) sm.appendChild(document.createTextNode(v.style));
+          if (/^nara:/.test(v.id)) { // Nara: Download / Play + Delete, like the old "Select Nara voice" sheet
+            const nid = v.id.slice(5), pl = row.querySelector('.vp-pl'), dl = naraDl[nid], T = NTT();
+            const t2 = document.createElement('span'); t2.className = 'vp-t' + (naraCached[nid] ? ' n' : ''); t2.textContent = naraCached[nid] ? 'Offline' : (T ? T.sizeMB : 181) + ' MB'; sm.insertBefore(t2, sm.firstChild);
+            if (dl !== undefined) { const pc = document.createElement('span'); pc.className = 'vp-t dlp'; pc.textContent = dl + '%'; pl.replaceWith(pc); }
+            else if (naraCached[nid] === false) { pl.dataset.a = 'dl'; pl.setAttribute('aria-label', 'ဒေါင်းမယ်'); pl.innerHTML = '<i class="fa-solid fa-download"></i>'; }
+            else if (naraCached[nid] === true) { const rm = document.createElement('button'); rm.type = 'button'; rm.className = 'vp-pl'; rm.dataset.a = 'rm'; rm.setAttribute('aria-label', 'ဖျက်မယ်'); rm.innerHTML = '<i class="fa-solid fa-trash"></i>'; row.appendChild(rm); }
+          }
           q('#vpList').appendChild(row);
         });
         if (!list.length) q('#vpList').innerHTML = '<p class="vp-hint">ရှာလို့မတွေ့ပါ</p>';
+        q('#vpList').scrollTop = keepTop;
       }
       function openSheet() {
         const s = spd(), p = pitchEl(), pa = pauseEl(), k = keepEl();
-        sel = voiceSelect.value; filter = 'all'; q('#vpQ').value = ''; q('#vpQ').hidden = true; msg('');
+        sel = curId(); filter = 'all'; q('#vpQ').value = ''; q('#vpQ').hidden = true; msg('');
         sheet.querySelectorAll('.vp-chip').forEach(c => c.classList.toggle('on', c.dataset.f === 'all'));
         const sp = q('#vpSp'); if (s) { sp.min = s.min || 0.5; sp.max = s.max || 2; sp.step = s.step || 0.05; } else { sp.min = 0.5; sp.max = 2; sp.step = 0.05; }
         const pi = q('#vpPi'); if (p) { pi.min = p.min; pi.max = p.max; pi.step = p.step || 1; } else { pi.min = -30; pi.max = 30; pi.step = 1; }
-        st.speed = s ? (+s.value || 1) : 1; st.pitch = p ? (+p.value || 0) : 0; st.pause = pa ? +pa.value > 0.05 : true; st.keep = k ? !!k.checked : false;
-        q('#vpPause').checked = st.pause; q('#vpKeep').checked = st.keep; paintCtl(); paintList(); sheet.hidden = false;
+        st.speed = s ? (+s.value || 1) : 1; st.pitch = p ? (+p.value || 0) : 0; st.pause = pa ? +pa.value > 0.05 : true; st.keep = k ? !!k.checked : false; const ro = rolesEl(); st.roles = ro ? !!ro.checked : false;
+        q('#vpPause').checked = st.pause; q('#vpKeep').checked = st.keep; q('#vpRoles').checked = st.roles; paintCtl(); paintList(); sheet.hidden = false;
         const on = q('.vp-row.on'); if (on) on.scrollIntoView({ block: 'center' });
+        refreshNara();
+      }
+      async function refreshNara() { // which Nara voices are already in the phone (Cache API is async)
+        const T = NTT(); if (!T) return;
+        for (const [nid] of T.voices) { try { naraCached[nid] = await T.isCached(nid); } catch (e) { naraCached[nid] = false; } }
+        if (!sheet.hidden) paintList();
       }
       function stopPv() { if (pvPlay) { try { pvPlay.src.stop(); } catch (e) { /* already stopped */ } try { pvPlay.ctx.close(); } catch (e) { /* closed */ } pvPlay = null; } }
       function closeSheet() { stopPv(); sheet.hidden = true; }
+      async function naraPreview(nid, btn) {
+        const T = NTT(); if (!T) return msg('⚠ nara.js မတွေ့ပါ');
+        if (pvBusy) return;
+        const gen = document.getElementById('rsVo'); if (gen && gen.disabled) return msg('အသံထုတ်နေတုန်း နမူနာ မနားထောင်နိုင်ပါ — ပြီးမှ ပြန်နှိပ်ပါ');
+        pvBusy = true; stopPv(); msg('Nara နမူနာ ပြင်ဆင်နေသည်...'); btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+        try {
+          const r = await T.preview(nid, m => msg(m)), i16 = new Int16Array(r.pcmBuffer), f = new Float32Array(i16.length);
+          for (let k = 0; k < i16.length; k++) f[k] = i16[k] / 32768;
+          const ctx = new (window.AudioContext || window.webkitAudioContext)(), buf = ctx.createBuffer(1, f.length, r.sampleRate); buf.copyToChannel(f, 0);
+          const src = ctx.createBufferSource(); src.buffer = buf; src.playbackRate.value = st.speed; src.connect(ctx.destination); src.onended = () => msg(''); src.start(); pvPlay = { src, ctx }; msg('▶ ' + T.nameOf(nid) + ' နမူနာ');
+          naraCached[nid] = true;
+        } catch (e) { msg('✗ ' + ((e && e.message) || e)); }
+        finally { pvBusy = false; btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-play"></i>'; }
+      }
+      async function naraDownload(nid) {
+        const T = NTT(); if (!T || naraDl[nid] !== undefined) return;
+        naraDl[nid] = 0; paintList();
+        try {
+          await T.download(nid, (m, p) => { naraDl[nid] = p; msg(m); const el = q('.vp-row[data-v="nara:' + nid + '"] .dlp'); if (el) el.textContent = p + '%'; });
+          naraCached[nid] = true; msg('✓ ' + T.nameOf(nid) + ' ဒေါင်းပြီး — ▶ နဲ့ နမူနာ နားထောင်နိုင်ပါပြီ');
+        } catch (e) { msg('✗ ' + ((e && e.message) || e)); }
+        finally { delete naraDl[nid]; if (!sheet.hidden) paintList(); if (NB()) NB().repaint(); }
+      }
+      async function naraRemove(nid) {
+        const T = NTT(); if (!T) return;
+        if (!confirm(T.nameOf(nid) + ' ကို ဖုန်းထဲက ဖျက်မလား?')) return;
+        try { stopPv(); await T.remove(nid); naraCached[nid] = false; msg(''); } catch (e) { msg('✗ ' + ((e && e.message) || e)); }
+        if (!sheet.hidden) paintList(); if (NB()) NB().repaint();
+      }
       async function preview(id, btn) {
+        if (/^nara:/.test(id)) return naraPreview(id.slice(5), btn);
         if (pvBusy) return;
         const gen = document.getElementById('rsVo'); if (gen && gen.disabled) return msg('အသံထုတ်နေတုန်း နမူနာ မနားထောင်နိုင်ပါ — ပြီးမှ ပြန်နှိပ်ပါ');
         if (typeof synthesizeChunk !== 'function') return msg('✗ synthesizeChunk မတွေ့ပါ');
@@ -2707,22 +2769,32 @@
         finally { pvBusy = false; btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-play"></i>'; }
       }
       function apply() {
-        if (sel && sel !== voiceSelect.value) { voiceSelect.value = sel; fire(voiceSelect); }
-        const nara = document.getElementById('rsNara'); if (nara && nara.value) { const off = document.querySelector('#nvSeg span[data-m="off"]'); if (off) off.click(); } // Nara off → this voice is used
+        const B = NB(), toNara = /^nara:/.test(sel) && !!B;
+        if (toNara) B.set(sel.slice(5)); // a Nara voice was picked -> Nara on with that voice
+        else {
+          if (sel && !/^nara:/.test(sel) && sel !== voiceSelect.value) { voiceSelect.value = sel; fire(voiceSelect); }
+          if (B && B.on) B.off();
+          const nara = document.getElementById('rsNara'); if (nara && nara.value) { const off = document.querySelector('#nvSeg span[data-m="off"]'); if (off) off.click(); } // Nara off → this voice is used
+        }
         const s = spd(); if (s) { s.value = String(st.speed); fire(s); }
         const p = pitchEl(); if (p) { p.value = String(st.pitch); p.dispatchEvent(new Event('input', { bubbles: true })); }
         const pa = pauseEl(); if (pa) { const want = st.pause ? (+pa.value > 0.05 ? pa.value : '0.18') : '0.02'; if (pa.value !== want) { pa.value = want; pa.dispatchEvent(new Event('change', { bubbles: true })); } }
         const k = keepEl(); if (k && k.checked !== st.keep) { k.checked = st.keep; k.dispatchEvent(new Event('change', { bubbles: true })); }
+        const ro = rolesEl(); if (ro && ro.checked !== st.roles) { ro.checked = st.roles; ro.dispatchEvent(new Event('change', { bubbles: true })); }
         paintCard();
       }
 
       card.addEventListener('click', openSheet);
+      { const old = document.getElementById('nvSheet'); // the Nara card / Nara tab used to open the small Nara-only sheet: open this full sheet instead (the old sheet's code is untouched)
+        if (old) new MutationObserver(() => { if (!old.hidden && NTT() && NB()) { old.hidden = true; openSheet(); } }).observe(old, { attributes: true, attributeFilter: ['hidden'] }); }
       sheet.addEventListener('click', e => {
         if (e.target === sheet) return closeSheet();
         const chip = e.target.closest('.vp-chip'); if (chip) { filter = chip.dataset.f; sheet.querySelectorAll('.vp-chip').forEach(c => c.classList.toggle('on', c === chip)); return paintList(); }
         if (e.target.closest('#vpSrch')) { const i = q('#vpQ'); i.hidden = !i.hidden; if (!i.hidden) i.focus(); return; }
         const stp = e.target.closest('.vp-st'); if (stp) { const d = +stp.dataset.d; if (stp.dataset.k === 'sp') { const sp = q('#vpSp'); st.speed = clamp(Math.round((st.speed + d * (+sp.step || 0.05)) * 100) / 100, +sp.min, +sp.max); } else { const pi = q('#vpPi'); st.pitch = clamp(st.pitch + d * (+pi.step || 1), +pi.min, +pi.max); } return paintCtl(); }
         const row = e.target.closest('.vp-row'); if (!row) return;
+        const act = e.target.closest('[data-a]');
+        if (act && /^nara:/.test(row.dataset.v)) { const nid = row.dataset.v.slice(5); sel = row.dataset.v; if (act.dataset.a === 'dl') { paintList(); return naraDownload(nid); } if (act.dataset.a === 'rm') { paintList(); return naraRemove(nid); } }
         const pl = e.target.closest('.vp-pl'); if (pl) { sel = row.dataset.v; paintList(); const nb = q('.vp-row.on .vp-pl'); return preview(row.dataset.v, nb || pl); }
         sel = row.dataset.v; paintList();
       });
@@ -2730,6 +2802,7 @@
       q('#vpPi').addEventListener('input', e => { st.pitch = +e.target.value; paintCtl(); });
       q('#vpPause').addEventListener('change', e => { st.pause = e.target.checked; });
       q('#vpKeep').addEventListener('change', e => { st.keep = e.target.checked; });
+      q('#vpRoles').addEventListener('change', e => { st.roles = e.target.checked; });
       q('#vpQ').addEventListener('input', paintList);
       q('#vpClose').addEventListener('click', closeSheet);
       q('#vpSelect').addEventListener('click', () => { apply(); closeSheet(); });
