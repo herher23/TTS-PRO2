@@ -2880,3 +2880,226 @@
   }
   start(); window.addEventListener('load', refill);
 })();
+
+// ---- ♂ ယောက်ျား / ♀ မိန်းမ အသံ box နှစ်ခု: ဒီဇိုင်းအသစ် (card + "အသံ ရွေးပါ" bottom sheet) (added at the end; nothing above this line was changed) ----
+// The two plain dropdowns (#rsVoM / #rsVoF) are only HIDDEN, not removed: the app keeps reading / filling them exactly as before
+// (fillRoleVoices(), the one-gender-per-box block above, the voice engines, autosave / History). Each box now shows a card; tapping it opens a
+// bottom sheet that lists the SAME options of that select (so a box shows only its own ♂ / ♀ voices) with filter chips, search and a ▶ sample per voice.
+// "ရွေးမယ်" writes the pick back into the hidden select and fires its 'change' event, like a hand pick on the old dropdown did.
+// The card repaints whenever the app changes the select (options rewritten or .value set from code). Own CSS is injected here, redesign.css is not touched.
+// Guarded: if something it needs is missing, it does nothing and cannot break the app.
+(function () {
+  const SAMPLE = 'မင်္ဂလာပါ။ ဒီအသံနဲ့ ဇာတ်လမ်းအကျဉ်းကို ပြောပြပါမယ်။';
+  const ROLE = { rsVoM: { g: 'm', title: '♂ ယောက်ျား အသံ', icon: 'fa-mars' }, rsVoF: { g: 'f', title: '♀ မိန်းမ အသံ', icon: 'fa-venus' } };
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const NTT = () => window.NaraTTS || null, NB = () => window.__recapNara || null;
+  let inited = false;
+
+  // one <option> of the hidden select -> what the card / sheet shows
+  function parse(o) {
+    const id = String(o.value), txt = String(o.textContent || '').trim().replace(/^[♂♀]\s*/, '');
+    const tag = /^nara:/.test(id) ? 'Nara' : /^edge:/.test(id) ? 'Edge' : 'Gemini';
+    const p = txt.split(' · '), style = p.slice(1).filter(x => x !== 'Edge' && x !== 'Nara').join(' · ');
+    return { id, name: p[0] || txt, style, tag, native: tag === 'Edge' };
+  }
+
+  function init() {
+    try {
+      if (inited) return;
+      const M = document.getElementById('rsVoM'), F = document.getElementById('rsVoF'), box = document.getElementById('rsRolesBox');
+      if (!M || !F || !box) return;
+      inited = true;
+
+      const css = document.createElement('style');
+      css.textContent = `
+.vb-wrap{display:flex;flex-direction:column;gap:12px;margin:8px 0 2px}
+.vb-f{display:flex;flex-direction:column;gap:6px}
+.vb-lab{font-size:12.5px;font-weight:700;color:var(--mute,#888)}
+html[data-theme] button.vb-card.vb-card,button.vb-card{display:flex!important;align-items:center;gap:12px;width:100%;min-height:68px;padding:10px 14px;margin:0;text-align:left;font:inherit;cursor:pointer;background:var(--card,#fff)!important;color:var(--ink,#222)!important;border:1.5px solid var(--line,#e8d9cf)!important;border-radius:18px!important;box-shadow:var(--shadow,none)!important;-webkit-tap-highlight-color:transparent}
+html[data-theme] button.vb-card.vb-card:active{transform:scale(.985)}
+html[data-theme] button.vb-card.vb-card *{color:inherit!important}
+.vb-ic{flex:none;width:44px;height:44px;border-radius:14px;display:grid;place-items:center;font-size:18px}
+html[data-theme] button.vb-card.vb-card .vb-ic i{color:#fff!important}
+button.vb-card[data-g="m"] .vb-ic{background:linear-gradient(135deg,#2f7be8,#5aa0ff)}
+button.vb-card[data-g="f"] .vb-ic{background:linear-gradient(135deg,#e8478f,#ff7ab0)}
+.vb-tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.vb-tx b{display:block;font-size:15.5px;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html[data-theme] button.vb-card.vb-card .vb-tx small{display:block;font-size:12.5px;line-height:1.4;color:var(--mute,#888)!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vb-cv{flex:none;font-size:14px;opacity:.7}
+#vbSheet{position:fixed;inset:0;z-index:2147483300;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center}#vbSheet[hidden]{display:none}
+.vb-box{width:100%;max-width:520px;max-height:90vh;display:flex;flex-direction:column;box-sizing:border-box;background:var(--card,#fff);color:var(--ink,#222);border-radius:24px 24px 0 0;padding:10px 14px calc(14px + env(safe-area-inset-bottom));box-shadow:0 -10px 40px rgba(0,0,0,.35)}
+@media(min-width:768px){#vbSheet{align-items:center}.vb-box{border-radius:24px}}
+.vb-grab{flex:none;width:46px;height:5px;border-radius:9px;background:var(--line,#ddd);margin:0 auto 12px}
+.vb-h{flex:none;display:flex;align-items:baseline;justify-content:space-between;margin:0 2px 10px}.vb-h b{font-size:18px}.vb-h small{color:var(--mute,#888);font-size:12.5px}
+.vb-fb{flex:none;display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+.vb-chip{padding:7px 14px;border-radius:999px;border:1px solid var(--line,#ddd);background:var(--tint,#f6f2ee);color:var(--ink,#222);font-size:13px;font-weight:700;cursor:pointer;user-select:none}
+.vb-chip.on{background:var(--grad,linear-gradient(135deg,#e5322d,#ff7a2f));color:#fff;border-color:transparent}
+.vb-srch{margin-left:auto;width:40px;height:34px;display:grid;place-items:center;border-radius:12px;border:1px solid var(--line,#ddd);background:var(--tint,#f6f2ee);color:var(--ink,#222);cursor:pointer}
+#vbQ{flex:none;width:100%;box-sizing:border-box;margin:0 0 8px;padding:10px 12px;border-radius:12px;border:1px solid var(--line,#ddd);background:var(--tint,#f6f2ee);color:var(--ink,#222);font:inherit}
+.vb-list{flex:1 1 auto;min-height:120px;overflow:auto;display:flex;flex-direction:column;gap:8px;margin-bottom:10px;padding:2px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.vb-row{flex:none;display:flex;align-items:center;gap:12px;padding:11px 12px;border-radius:16px;border:1.5px solid var(--line,#e5ddd6);background:var(--tint,#faf6f2);cursor:pointer}
+.vb-row.on{border-color:var(--b2,#ff7a2f);background:var(--tint2,#fff1ea)}
+.vb-rad{flex:none;width:22px;height:22px;border-radius:50%;border:2px solid var(--line,#cfc4bd);box-sizing:border-box;display:grid;place-items:center;color:#fff;font-size:11px}
+.vb-row.on .vb-rad{border-color:var(--b2,#ff7a2f);background:var(--b2,#ff7a2f)}
+.vb-in{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}.vb-in b{font-size:15.5px;line-height:1.4;word-break:break-word}
+.vb-in small{display:flex;flex-wrap:wrap;align-items:center;gap:6px;color:var(--mute,#888);font-size:12.5px;line-height:1.4}
+.vb-t{display:inline-block;padding:1px 8px;border-radius:999px;background:rgba(127,127,127,.18);color:var(--ink,#222);font-size:11px;font-weight:700}
+.vb-t.n{background:rgba(31,157,91,.16);color:#1f9d5b}
+.vb-pl{flex:none;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;border:1px solid var(--line,#ddd);background:var(--card,#fff);color:var(--b1,#e5322d);cursor:pointer;font-size:14px}.vb-pl:disabled{opacity:.5}
+.vb-hint{flex:none;margin:2px 2px 6px;color:var(--mute,#888);font-size:12px;line-height:1.5}
+.vb-msg{flex:none;min-height:16px;margin:0 2px 4px;color:var(--mute,#888);font-size:12px;line-height:1.5;word-break:break-word}
+.vb-btns{flex:none;display:flex;gap:10px}.vb-btns button{flex:1;min-height:48px;padding:12px;border-radius:14px;border:1px solid var(--line,#ddd);background:var(--tint,#f6f2ee);color:var(--ink,#222);font:inherit;font-weight:800;cursor:pointer}
+.vb-btns .pri{background:var(--grad,linear-gradient(135deg,#e5322d,#ff7a2f));color:#fff;border-color:transparent;box-shadow:0 6px 16px rgba(229,50,45,.25)}`;
+      document.head.appendChild(css);
+
+      // ---- the two cards (the old labels + dropdowns stay in the page, only hidden) ----
+      const wrap = document.createElement('div'); wrap.className = 'vb-wrap';
+      const boxes = [M, F].map(sel => {
+        const r = ROLE[sel.id], f = document.createElement('div'); f.className = 'vb-f';
+        const lab = document.createElement('span'); lab.className = 'vb-lab'; lab.textContent = r.title;
+        const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'vb-card'; btn.dataset.g = r.g; btn.id = 'vbCard_' + r.g;
+        btn.innerHTML = '<span class="vb-ic"><i class="fa-solid ' + r.icon + '"></i></span><span class="vb-tx"><b></b><small></small></span><i class="fa-solid fa-chevron-down vb-cv"></i>';
+        f.appendChild(lab); f.appendChild(btn); wrap.appendChild(f);
+        const old = sel.closest('label'); if (old) old.style.display = 'none';
+        return { sel, btn, g: r.g, title: r.title };
+      });
+      const firstLabel = M.closest('label');
+      if (firstLabel && firstLabel.parentNode === box) box.insertBefore(wrap, firstLabel); else box.appendChild(wrap);
+
+      function paint(b) {
+        const o = b.sel.selectedIndex >= 0 ? b.sel.options[b.sel.selectedIndex] : null, p = o ? parse(o) : null;
+        b.btn.querySelector('b').textContent = p ? p.name : 'အသံ ရွေးပါ';
+        b.btn.querySelector('small').textContent = p ? [p.tag + (p.native ? ' · Native' : ''), p.style].filter(Boolean).join(' · ') : 'နှိပ်ပြီး ရွေးပါ';
+      }
+      const paintAll = () => { try { boxes.forEach(paint); } catch (e) { /* cosmetic only */ } };
+      // the app fills the selects from code: rewritten options -> childList; sel.value = ... -> the setter below (no event is fired for that)
+      const vd = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+      boxes.forEach(b => {
+        new MutationObserver(paintAll).observe(b.sel, { childList: true });
+        b.sel.addEventListener('change', paintAll);
+        if (vd && vd.get && vd.set) Object.defineProperty(b.sel, 'value', { configurable: true, get() { return vd.get.call(this); }, set(v) { vd.set.call(this, v); paintAll(); } });
+      });
+      paintAll();
+
+      // ---- the sheet ----
+      const sheet = document.createElement('div'); sheet.id = 'vbSheet'; sheet.hidden = true;
+      sheet.innerHTML = `<div class="vb-box" role="dialog" aria-modal="true">
+        <div class="vb-grab"></div>
+        <div class="vb-h"><b id="vbTitle"></b><small id="vbCnt"></small></div>
+        <div class="vb-fb"><span class="vb-chip on" data-f="all" role="button" tabindex="0">အားလုံး</span><span class="vb-chip" data-f="Gemini" role="button" tabindex="0">Gemini</span><span class="vb-chip" data-f="Edge" role="button" tabindex="0">Edge</span><span class="vb-chip" data-f="Nara" role="button" tabindex="0">Nara</span><span class="vb-srch" id="vbSrch" role="button" tabindex="0" aria-label="ရှာမယ်"><i class="fa-solid fa-magnifying-glass"></i></span></div>
+        <input id="vbQ" type="text" placeholder="အသံနာမည် ရှာပါ..." hidden>
+        <div class="vb-list" id="vbList"></div>
+        <p class="vb-hint">▶ နှိပ်ရင် နမူနာ နားထောင်လို့ရတယ်။ Speed / Pitch ကို အပေါ်က "အသံ ရွေးပါ" card မှာ ညှိပါ။</p>
+        <p class="vb-msg" id="vbMsg"></p>
+        <div class="vb-btns"><button type="button" id="vbClose">ပိတ်မယ်</button><button type="button" id="vbSelect" class="pri">ရွေးမယ်</button></div></div>`;
+      document.body.appendChild(sheet);
+      const q = s => sheet.querySelector(s), msg = t => { q('#vbMsg').textContent = t || ''; };
+      let cur = null, pick = '', filter = 'all', pvBusy = false, pvPlay = null; const naraCached = {}, naraDl = {};
+
+      // current Speed / Pitch of the app (only read here, for the ▶ sample)
+      const speedNow = () => { try { return (typeof speedSlider !== 'undefined' && speedSlider && +speedSlider.value) || 1; } catch (e) { return 1; } };
+      const pitchNow = () => { const p = document.querySelector('#recapView input[data-k="vpitch"]'); return p ? (+p.value || 0) : 0; };
+
+      function paintList() {
+        const text = q('#vbQ').value.trim().toLowerCase(), all = cur ? [...cur.options].map(parse) : [];
+        sheet.querySelectorAll('.vb-chip').forEach(c => { c.style.display = (c.dataset.f === 'all' || all.some(v => v.tag === c.dataset.f)) ? '' : 'none'; c.classList.toggle('on', c.dataset.f === filter); });
+        const list = all.filter(v => (filter === 'all' || v.tag === filter) && (!text || (v.name + ' ' + v.style).toLowerCase().includes(text)));
+        q('#vbCnt').textContent = list.length + ' အသံ';
+        const keepTop = q('#vbList').scrollTop;
+        q('#vbList').innerHTML = '';
+        list.forEach(v => {
+          const row = document.createElement('div'); row.className = 'vb-row' + (v.id === pick ? ' on' : ''); row.dataset.v = v.id; row.tabIndex = 0;
+          row.innerHTML = '<span class="vb-rad">' + (v.id === pick ? '<i class="fa-solid fa-check"></i>' : '') + '</span><div class="vb-in"><b></b><small></small></div><button type="button" class="vb-pl" aria-label="နမူနာ နားထောင်မယ်"><i class="fa-solid fa-play"></i></button>';
+          row.querySelector('b').textContent = v.name;
+          const sm = row.querySelector('small'), t = document.createElement('span'); t.className = 'vb-t' + (v.native ? ' n' : ''); t.textContent = v.native ? 'Native · Edge' : v.tag; sm.appendChild(t);
+          if (v.style) sm.appendChild(document.createTextNode(v.style));
+          if (v.tag === 'Nara') { // Nara: ▶ only when the voice is already in the phone, else a download button (never downloads by itself)
+            const nid = v.id.slice(5), pl = row.querySelector('.vb-pl'), dl = naraDl[nid], T = NTT();
+            const t2 = document.createElement('span'); t2.className = 'vb-t' + (naraCached[nid] ? ' n' : ''); t2.textContent = naraCached[nid] ? 'Offline' : (T ? T.sizeMB : 181) + ' MB'; sm.appendChild(t2);
+            if (dl !== undefined) { const pc = document.createElement('span'); pc.className = 'vb-t dlp'; pc.textContent = dl + '%'; pl.replaceWith(pc); }
+            else if (naraCached[nid] === false) { pl.dataset.a = 'dl'; pl.setAttribute('aria-label', 'ဒေါင်းမယ်'); pl.innerHTML = '<i class="fa-solid fa-download"></i>'; }
+          }
+          q('#vbList').appendChild(row);
+        });
+        if (!list.length) q('#vbList').innerHTML = '<p class="vb-hint">ရှာလို့မတွေ့ပါ</p>';
+        q('#vbList').scrollTop = keepTop;
+      }
+      async function refreshNara() { // which Nara voices are already in the phone (Cache API is async)
+        const T = NTT(); if (!T || !cur) return;
+        for (const [nid] of T.voices) { try { naraCached[nid] = await T.isCached(nid); } catch (e) { naraCached[nid] = false; } }
+        if (!sheet.hidden) paintList();
+      }
+      function open(b) {
+        cur = b.sel; pick = cur.value; filter = 'all'; q('#vbQ').value = ''; q('#vbQ').hidden = true; msg('');
+        q('#vbTitle').textContent = b.title + ' ရွေးပါ';
+        paintList(); sheet.hidden = false;
+        const on = q('.vb-row.on'); if (on) on.scrollIntoView({ block: 'center' });
+        refreshNara();
+      }
+      function stopPv() { if (pvPlay) { try { pvPlay.src.stop(); } catch (e) { /* already stopped */ } try { pvPlay.ctx.close(); } catch (e) { /* closed */ } pvPlay = null; } }
+      function closeSheet() { stopPv(); sheet.hidden = true; cur = null; }
+      function playPcm(r, rate) {
+        const i16 = new Int16Array(r.pcmBuffer, 0, r.pcmBuffer.byteLength >> 1), f = new Float32Array(i16.length);
+        for (let k = 0; k < i16.length; k++) f[k] = i16[k] / 32768;
+        const ctx = new (window.AudioContext || window.webkitAudioContext)(), buf = ctx.createBuffer(1, f.length, r.sampleRate); buf.copyToChannel(f, 0);
+        const src = ctx.createBufferSource(); src.buffer = buf; src.playbackRate.value = rate; src.connect(ctx.destination); src.onended = () => msg(''); src.start(); pvPlay = { src, ctx };
+      }
+      async function naraPreview(nid, btn) {
+        const T = NTT(); if (!T) return msg('⚠ nara.js မတွေ့ပါ');
+        if (pvBusy) return;
+        const gen = document.getElementById('rsVo'); if (gen && gen.disabled) return msg('အသံထုတ်နေတုန်း နမူနာ မနားထောင်နိုင်ပါ — ပြီးမှ ပြန်နှိပ်ပါ');
+        pvBusy = true; stopPv(); msg('Nara နမူနာ ပြင်ဆင်နေသည်...'); btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+        try { const r = await T.preview(nid, m => msg(m)); playPcm(r, speedNow()); msg('▶ ' + T.nameOf(nid) + ' နမူနာ'); naraCached[nid] = true; }
+        catch (e) { msg('✗ ' + ((e && e.message) || e)); }
+        finally { pvBusy = false; btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-play"></i>'; }
+      }
+      async function naraDownload(nid) {
+        const T = NTT(); if (!T || naraDl[nid] !== undefined) return;
+        naraDl[nid] = 0; paintList();
+        try {
+          await T.download(nid, (m, p) => { naraDl[nid] = p; msg(m); const el = q('.vb-row[data-v="nara:' + nid + '"] .dlp'); if (el) el.textContent = p + '%'; });
+          naraCached[nid] = true; msg('✓ ' + T.nameOf(nid) + ' ဒေါင်းပြီး — ▶ နဲ့ နမူနာ နားထောင်နိုင်ပါပြီ');
+        } catch (e) { msg('✗ ' + ((e && e.message) || e)); }
+        finally { delete naraDl[nid]; if (!sheet.hidden) paintList(); if (NB() && NB().repaint) NB().repaint(); }
+      }
+      async function preview(id, btn) {
+        if (/^nara:/.test(id)) return naraPreview(id.slice(5), btn);
+        if (pvBusy) return;
+        const gen = document.getElementById('rsVo'); if (gen && gen.disabled) return msg('အသံထုတ်နေတုန်း နမူနာ မနားထောင်နိုင်ပါ — ပြီးမှ ပြန်နှိပ်ပါ');
+        if (typeof synthesizeChunk !== 'function') return msg('✗ synthesizeChunk မတွေ့ပါ');
+        pvBusy = true; stopPv(); msg('နမူနာ ထုတ်နေသည်...'); btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+        const edge = /^edge:/.test(id), sp = speedNow();
+        try {
+          try { if (typeof readTtsSettings === 'function') readTtsSettings(); } catch (e) { /* settings read is optional */ }
+          if (typeof setEdgeProsody === 'function') setEdgeProsody(edge ? clamp(Math.round((sp - 1) * 100), -50, 100) : 0, edge ? pitchNow() : 0);
+          try { if (typeof ttsAborted !== 'undefined') ttsAborted = false; } catch (e) { /* not available */ } let r; try { r = await synthesizeChunk(SAMPLE, id); } finally { if (typeof setEdgeProsody === 'function') setEdgeProsody(0, 0); }
+          playPcm(r, edge ? 1 : sp); msg('▶ နမူနာ ဖွင့်နေသည်');
+        } catch (e) { msg('✗ ' + ((e && e.message) || e) + (edge ? ' (Edge Worker URL ထည့်ထားလား စစ်ပါ)' : ' (Gemini key ထည့်ထားလား စစ်ပါ)')); }
+        finally { pvBusy = false; btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-play"></i>'; }
+      }
+      function apply() {
+        if (!cur || !pick || ![...cur.options].some(o => o.value === pick)) return;
+        if (cur.value !== pick) cur.value = pick;
+        cur.dispatchEvent(new Event('change', { bubbles: true })); // = a hand pick (the app marks the box as "chosen by hand" on this event)
+        paintAll();
+      }
+
+      boxes.forEach(b => b.btn.addEventListener('click', () => open(b)));
+      sheet.addEventListener('click', e => {
+        if (e.target === sheet) return closeSheet();
+        const chip = e.target.closest('.vb-chip'); if (chip) { filter = chip.dataset.f; return paintList(); }
+        if (e.target.closest('#vbSrch')) { const i = q('#vbQ'); i.hidden = !i.hidden; if (!i.hidden) i.focus(); return; }
+        const row = e.target.closest('.vb-row'); if (!row) return;
+        const act = e.target.closest('[data-a]');
+        if (act && act.dataset.a === 'dl' && /^nara:/.test(row.dataset.v)) { pick = row.dataset.v; paintList(); return naraDownload(row.dataset.v.slice(5)); }
+        const pl = e.target.closest('.vb-pl'); if (pl) { pick = row.dataset.v; paintList(); const nb = q('.vb-row.on .vb-pl'); return preview(row.dataset.v, nb || pl); }
+        pick = row.dataset.v; paintList();
+      });
+      q('#vbQ').addEventListener('input', paintList);
+      q('#vbClose').addEventListener('click', closeSheet);
+      q('#vbSelect').addEventListener('click', () => { apply(); closeSheet(); });
+      document.addEventListener('keydown', e => { if (e.key === 'Escape' && !sheet.hidden) closeSheet(); });
+    } catch (e) { /* leave the app untouched */ }
+  }
+  init(); window.addEventListener('DOMContentLoaded', init); window.addEventListener('load', init);
+})();
