@@ -563,7 +563,7 @@ function setupEventListeners() {
     speedSlider.addEventListener('input', (e) => {
         const val = parseFloat(e.target.value).toFixed(1);
         speedVal.textContent = `${val}x`;
-        audioPlayer.playbackRate = val;
+        audioPlayer.playbackRate = ttsSpeedBaked ? 1 : val;
     });
 
     clarityBoostBtn.addEventListener('click', () => {
@@ -712,6 +712,10 @@ function setEdgeProsody(ratePct, pitchHz) {
     const f = (n, unit) => (n < 0 ? '-' : '+') + Math.min(Math.abs(Math.round(n)), 200) + unit;
     EDGE_PROSODY = { rate: f(+ratePct || 0, '%'), pitch: f(+pitchHz || 0, 'Hz') };
 }
+// Edge voices: speed goes into Microsoft's own prosody rate (keeps the voice natural, no chipmunk effect), same as Step 4.
+// Gemini voices have no such setting, so they keep the playbackRate speed-up. ttsSpeedBaked tells the player which case it is.
+let ttsSpeedBaked = false;
+function edgeRateFromSpeed(s) { return Math.max(-50, Math.min(100, Math.round(((+s || 1) - 1) * 100))); }
 function readTtsSettings() {
     const n = (id, d, min) => Math.max(parseInt((document.getElementById(id) || {}).value, 10) || d, min);
     TTS_CHUNK_CHARS = n('ttsChunkSize', 1200, 200); TTS_WORKERS = n('ttsWorkers', 3, 1);
@@ -849,6 +853,8 @@ async function handleSynthesizeAudio() {
     const text = applyGlossary(rawText);
     const voice = voiceSelect.value;
     readTtsSettings();
+    ttsSpeedBaked = String(voice).startsWith('edge:');
+    if (ttsSpeedBaked) setEdgeProsody(edgeRateFromSpeed(speedSlider.value), parseInt(EDGE_PROSODY.pitch, 10) || 0);
     loadingOverlay.classList.remove('hidden');
     customControls.classList.add('opacity-50', 'pointer-events-none');
     generateBtn.disabled = true;
@@ -910,7 +916,7 @@ async function handleSynthesizeAudio() {
         const audioUrl = URL.createObjectURL(currentAudioBlob);
         currentAudioObjectUrl = audioUrl;
         audioPlayer.src = audioUrl;
-        audioPlayer.playbackRate = parseFloat(speedSlider.value);
+        audioPlayer.playbackRate = ttsSpeedBaked ? 1 : parseFloat(speedSlider.value);
 
         customControls.classList.remove('opacity-50', 'pointer-events-none');
         playPauseBtn.innerHTML = '<i class="fa-solid fa-play ml-0.5 text-base"></i>';
