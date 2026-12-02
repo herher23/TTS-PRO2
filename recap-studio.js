@@ -2295,7 +2295,8 @@
       let low = mix(0.5, 0.5); for (let i = 0; i < 2; i++) { const f = oc.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 120; low.connect(f); low = f; }
       low.connect(cut); cut.connect(dest);
     }
-    return (t, talk) => { full.gain.setTargetAtTime(talk ? 0 : 1, t, 0.025); if (cut) cut.gain.setTargetAtTime(talk ? 1 : 0, t, 0.025); };
+    const set = (t, talk) => { full.gain.setTargetAtTime(talk ? 0 : 1, t, 0.025); if (cut) cut.gain.setTargetAtTime(talk ? 1 : 0, t, 0.025); };
+    set.full = full; set.cut = cut; return set;
   }
 
   run('#rsFast', async () => {
@@ -2320,7 +2321,10 @@
     const plan = ST.plan, cues = ST.cues, last = plan[plan.length - 1], total = last ? last.o + last.len : 1;
     if (!plan.length) throw new Error('plan မရှိပါ');
     const oVol = keep ? S.kBg / 100 : noV ? (S.orig > 0 ? S.orig : 1) : S.orig, srcLen = ST.srcDur || ST.dur || 0;
-    if ((total + (oVol > 0 ? srcLen : 0)) * SR * 8 > 600e6) throw new Error('ဗီဒီယိုက ရှည်လွန်းလို့ (memory မလောက်နိုင်လို့) Fast render မသုံးနိုင်ပါ');
+    // the sound is mixed in 60 s pieces now, so only the decoded ORIGINAL sound (if it is used) is held whole
+    if ((oVol > 0 ? srcLen : 0) * SR * 8 > 600e6) throw new Error('မူရင်းအသံသုံးမယ့် ဗီဒီယိုက ရှည်လွန်းလို့ (memory မလောက်နိုင်လို့) Fast render မသုံးနိုင်ပါ');
+    // the finished MP4 is kept in memory until it is saved (fastStart: 'in-memory') — too big a file would crash the tab instead of falling back
+    const mp4Est = (BR + AB) / 8 * total; if (mp4Est > 1e9) throw new Error('ထွက်မယ့် MP4 ဖိုင်က ~' + Math.round(mp4Est / 1048576) + ' MB ရှိမယ် (memory မလောက်နိုင်လို့) Fast render မသုံးနိုင်ပါ — Quality / Size လျှော့ပါ');
     // sound sources are decoded first, so a failure falls back before any time is spent on the pictures
     let origBuf = null, musBuf = null; const mf = $('#rsMusic').files[0];
     if (oVol > 0) { prog('Fast render · ပြင်ဆင်နေသည်', null, 'မူရင်းအသံ decode လုပ်နေသည်'); origBuf = await new OfflineAudioContext(2, 1, SR).decodeAudioData(await ST.file.arrayBuffer()); }
@@ -2376,24 +2380,38 @@
       v.pause(); await inStep.catch(() => {}); btn.disabled = true; if (fail) throw fail; if (encErr) throw encErr;
       if (fi - nIntro < 1) throw new Error('ဗီဒီယို frame တစ်ခုမှ မထွက်ပါ');
       // ---- the sound: mixed offline on the output timeline (voice-over + original sound following the same video->output map + music) ----
-      const outSec = fi / FPS, n = Math.ceil(outSec * SR); prog('Fast render · အသံ ပေါင်းနေသည်', null, 'ခဏစောင့်ပါ');
-      const oc = new OfflineAudioContext(2, n, SR);
-      if (ST.mixed) { const vs = oc.createBufferSource(); vs.buffer = ST.mixed; vs.connect(oc.destination); vs.start(introT); }
-      if (musBuf) { const ms = oc.createBufferSource(); ms.buffer = musBuf; ms.loop = true; const gn = oc.createGain(); gn.gain.value = S.musicVol; ms.connect(gn); gn.connect(oc.destination); ms.start(0); }
-      if (origBuf && segs.length) {
-        const volG = oc.createGain(); volG.gain.value = oVol * (ev.length ? ev[0].vol : 1);
-        const setDuck = keep ? fastDuck(oc, volG, oc.destination, S.kMode === 'cut') : (volG.connect(oc.destination), null);
-        ev.forEach(x => { const t = introT + x.o; volG.gain.setTargetAtTime(oVol * x.vol, t, 0.02); if (setDuck) setDuck(t, x.talk); });
-        segs.forEach(s => { const dm = s.m1 - s.m0, dO = s.o1 - s.o0; if (dm < 0.03 || dO < 0.03) return; const src = oc.createBufferSource(); src.buffer = origBuf; src.playbackRate.value = clamp(dm / dO, 0.1, 8); src.connect(volG); src.start(introT + s.o0, s.m0); src.stop(introT + s.o1); });
-      }
-      const mixed = await oc.startRendering(); origBuf = musBuf = null;
+      // It is made in 60 s windows and every window is encoded straight away, so the whole mix never sits in memory. Each window is rendered with 0.5 s
+      // of lead-in (thrown away) so the volume / duck fades and the filters are already in the right state when its first real sample comes.
+      const outSec = fi / FPS, n = Math.ceil(outSec * SR), WIN = 60 * SR, PRE = Math.round(0.5 * SR), introS = Math.round(introT * SR);
       aenc = new AudioEncoder({ output: (c, m) => mux.addAudioChunk(c, m), error: e => { encErr = e; } }); aenc.configure(acfg);
-      const c0 = mixed.getChannelData(0), c1 = mixed.numberOfChannels > 1 ? mixed.getChannelData(1) : c0, CH = SR;
-      for (let i = 0; i < n; i += CH) {
-        const len = Math.min(CH, n - i), buf = new Float32Array(len * 2); buf.set(c0.subarray(i, i + len), 0); buf.set(c1.subarray(i, i + len), len);
-        const ad = new AudioData({ format: 'f32-planar', sampleRate: SR, numberOfFrames: len, numberOfChannels: 2, timestamp: Math.round(i / SR * 1e6), data: buf }); aenc.encode(ad); ad.close();
-        if (aenc.encodeQueueSize > 20) await new Promise(r => setTimeout(r, 10)); if (encErr) throw encErr;
+      for (let i0 = 0; i0 < n; i0 += WIN) {
+        const len = Math.min(WIN, n - i0), preS = Math.min(PRE, i0), s0 = i0 - preS, ws = s0 / SR, we = (i0 + len) / SR; // ws..we = this window in output seconds (lead-in included)
+        prog('Fast render · အသံ ပေါင်းနေသည်', clamp(i0 / n, 0, 1), fmtT(i0 / SR) + ' / ' + fmtT(outSec));
+        const oc = new OfflineAudioContext(2, preS + len, SR);
+        if (ST.mixed) { const at = introS - s0, off = Math.max(-at, 0) / SR; if (at < preS + len && off < ST.mixed.duration) { const vs = oc.createBufferSource(); vs.buffer = ST.mixed; vs.connect(oc.destination); vs.start(Math.max(at, 0) / SR, off); } }
+        if (musBuf) { const ms = oc.createBufferSource(); ms.buffer = musBuf; ms.loop = true; const gn = oc.createGain(); gn.gain.value = S.musicVol; ms.connect(gn); gn.connect(oc.destination); ms.start(0, ws % musBuf.duration); }
+        if (origBuf && segs.length) {
+          let pre = null; ev.forEach(x => { if (introT + x.o < ws) pre = x; }); // last volume / duck change before this window: its fade has long finished
+          const volG = oc.createGain(); volG.gain.value = oVol * (pre ? pre.vol : ev.length ? ev[0].vol : 1);
+          const setDuck = keep ? fastDuck(oc, volG, oc.destination, S.kMode === 'cut') : (volG.connect(oc.destination), null);
+          if (setDuck && pre) { setDuck.full.gain.value = pre.talk ? 0 : 1; if (setDuck.cut) setDuck.cut.gain.value = pre.talk ? 1 : 0; }
+          ev.forEach(x => { const t = introT + x.o; if (t < ws || t >= we) return; volG.gain.setTargetAtTime(oVol * x.vol, t - ws, 0.02); if (setDuck) setDuck(t - ws, x.talk); });
+          segs.forEach(s => {
+            const dm = s.m1 - s.m0, dO = s.o1 - s.o0; if (dm < 0.03 || dO < 0.03) return;
+            const gs = introT + s.o0, ge = introT + s.o1; if (ge <= ws || gs >= we) return;
+            const rate = clamp(dm / dO, 0.1, 8), from = Math.max(ws, gs), mOff = s.m0 + (from - gs) * rate; if (mOff >= origBuf.duration) return;
+            const src = oc.createBufferSource(); src.buffer = origBuf; src.playbackRate.value = rate; src.connect(volG); src.start(from - ws, mOff); src.stop(ge - ws);
+          });
+        }
+        const mixed = await oc.startRendering();
+        const c0 = mixed.getChannelData(0), c1 = mixed.numberOfChannels > 1 ? mixed.getChannelData(1) : c0, CH = SR;
+        for (let j = 0; j < len; j += CH) {
+          const l = Math.min(CH, len - j), a = preS + j, buf = new Float32Array(l * 2); buf.set(c0.subarray(a, a + l), 0); buf.set(c1.subarray(a, a + l), l);
+          const ad = new AudioData({ format: 'f32-planar', sampleRate: SR, numberOfFrames: l, numberOfChannels: 2, timestamp: Math.round((i0 + j) / SR * 1e6), data: buf }); aenc.encode(ad); ad.close();
+          if (aenc.encodeQueueSize > 20) await new Promise(r => setTimeout(r, 10)); if (encErr) throw encErr;
+        }
       }
+      origBuf = musBuf = null;
       prog('Fast render · ဖိုင် ပြင်ဆင်နေသည်', null, 'MP4 ပေါင်းစည်းနေသည်');
       await venc.flush(); await aenc.flush(); if (encErr) throw encErr; mux.finalize();
       const vblob = new Blob([mux.target.buffer], { type: 'video/mp4' }); if (!vblob.size) throw new Error('ထွက်လာတဲ့ဖိုင် ဗလာဖြစ်နေသည်');
