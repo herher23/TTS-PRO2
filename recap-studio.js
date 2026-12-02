@@ -1145,16 +1145,21 @@
   // Step 4: which voice reads ♂ and ♀ lines. Narrator = the voice chosen above. They always come from the SAME family
   // (Nara / Edge / Gemini) as the narrator, so speed + pitch behave the same for every voice.
   const roleFamily = () => $('#rsNara').value ? 'nara' : String(voiceSelect.value).startsWith('edge:') ? 'edge' : 'gemini';
+  // The ♂ / ♀ boxes list EVERY kind of voice (Edge, Gemini, Nara): each kind can be mixed freely. Option values: 'edge:…' / the Gemini id / 'nara:<id>'.
+  const roleList = () => VOICES.map(v => [String(v.id), v.name]).concat(window.NaraTTS ? NaraTTS.voices.map(([i, t]) => ['nara:' + i, t + ' · Nara']) : []);
   function fillRoleVoices() {
-    const fam = roleFamily(), list = fam === 'nara' ? (window.NaraTTS ? NaraTTS.voices : []) : VOICES.filter(v => String(v.id).startsWith('edge:') === (fam === 'edge')).map(v => [v.id, v.name]);
-    const DEF = { edge: ['edge:my-MM-ThihaNeural', 'edge:my-MM-NilarNeural'], gemini: ['Puck', 'Kore'], nara: ['ko-banyar', 'thazin'] }; // by voice name (Thiha ♂ / Nilar ♀, Puck ♂ / Kore ♀, Ko Banyar ♂ / Thazin ♀)
+    const fam = roleFamily(), list = roleList();
+    const DEF = { edge: ['edge:my-MM-ThihaNeural', 'edge:my-MM-NilarNeural'], gemini: ['Puck', 'Kore'], nara: ['nara:ko-banyar', 'nara:thazin'] }; // by voice name (Thiha ♂ / Nilar ♀, Puck ♂ / Kore ♀, Ko Banyar ♂ / Thazin ♀)
     [['#rsVoM', 0], ['#rsVoF', 1]].forEach(([id, k]) => {
-      const sel = $(id); if (sel.dataset.fam === fam) return; sel.dataset.fam = fam;
-      sel.innerHTML = list.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
-      const want = DEF[fam][k], def = list.some(x => x[0] === want) ? want : (list[Math.min(k, list.length - 1)] || [''])[0]; if (def) sel.value = def;
+      const sel = $(id);
+      if (sel.dataset.fam !== 'all' || !sel.options.length) { sel.dataset.fam = 'all'; sel.innerHTML = list.map(([v, t]) => `<option value="${v}">${t}</option>`).join(''); }
+      if (sel.dataset.touched === '1' && [...sel.options].some(o => o.value === sel.value)) return; // chosen by hand: keep it
+      const want = DEF[fam][k], def = [...sel.options].some(o => o.value === want) ? want : (sel.options[Math.min(k, sel.options.length - 1)] || {}).value; // not chosen yet: follows the narrator's kind
+      if (def !== undefined) sel.value = def;
     });
-    $('#rsRolesNote').textContent = 'Narrator = အပေါ်မှာ ရွေးထားတဲ့ အသံ (' + (fam === 'nara' ? 'Nara' : fam === 'edge' ? 'Edge' : 'Gemini') + ')။ ♂ / ♀ အသံကို အဲဒီအမျိုးအစားထဲကပဲ ရွေးလို့ရပါတယ်။';
+    $('#rsRolesNote').textContent = 'Narrator = အပေါ်မှာ ရွေးထားတဲ့ အသံ။ ♂ / ♀ အသံကို Edge၊ Gemini၊ Nara ထဲက ကြိုက်တာ ရောရွေးလို့ရပါတယ်။';
   }
+  ['#rsVoM', '#rsVoF'].forEach(id => $(id).addEventListener('change', () => { $(id).dataset.touched = '1'; })); // nothing else fires 'change' on these two boxes: it is always a hand pick
   const rolesUI = () => { $('#rsRolesBox').hidden = !$('#rsRolesOn').checked; fillRoleVoices(); roleStat(); };
   $('#rsRolesOn').addEventListener('change', rolesUI);
   voiceSelect.addEventListener('change', () => setTimeout(fillRoleVoices, 0)); $('#rsNara').addEventListener('change', () => setTimeout(fillRoleVoices, 0));
@@ -1165,11 +1170,16 @@
     await layoutJob;
     const subs = ST.subs, total = subs.length;
     if (!total || subs.every(s => !(s.translatedText || '').trim())) return log('⚠ ဘာသာပြန်အရင်လုပ်ပါ (Step 3)');
-    readTtsSettings(); const nara = $('#rsNara').value, voice = voiceSelect.value, edge = !nara && String(voice).startsWith('edge:');
-    if (nara) { if (!window.NaraTTS) return log('⚠ nara.js မတွေ့ပါ'); } // free in-browser voice: no key / worker needed
-    else if (edge) { if (!/^https?:\/\//.test(safeLsGet(LS_EDGE_URL) || '')) return log('⚠ Edge Worker URL ထည့်ပါ (အပေါ်ကနေရာမှာ)'); } else if (!getKeys().length) return log('⚠ Gemini key မရှိပါ');
-    fillRoleVoices(); const rolesOn = $('#rsRolesOn').checked && subs.some(x => x.role === 'm' || x.role === 'f'), rv = { n: nara || voice, m: $('#rsVoM').value, f: $('#rsVoF').value };
+    readTtsSettings(); const nara = $('#rsNara').value, voice = voiceSelect.value;
+    fillRoleVoices(); const rolesOn = $('#rsRolesOn').checked && subs.some(x => x.role === 'm' || x.role === 'f'), rv = { n: nara ? 'nara:' + nara : voice, m: $('#rsVoM').value, f: $('#rsVoF').value };
     if (rolesOn && (!rv.m || !rv.f)) return log('⚠ ယောက်ျား / မိန်းမ အသံ ရွေးပါ (Step 4)');
+    // every line may use a different KIND of voice (Edge / Gemini / Nara): find out which kinds are really needed and check only those
+    const famOf = v => /^nara:/.test(v) ? 'nara' : String(v).startsWith('edge:') ? 'edge' : 'gemini';
+    const fams = new Set([famOf(rv.n)]); if (rolesOn) { fams.add(famOf(rv.m)); fams.add(famOf(rv.f)); }
+    if (fams.has('nara') && !window.NaraTTS) return log('⚠ nara.js မတွေ့ပါ'); // free in-browser voice: no key / worker needed
+    if (fams.has('edge') && !/^https?:\/\//.test(safeLsGet(LS_EDGE_URL) || '')) return log('⚠ Edge Worker URL ထည့်ပါ (အပေါ်ကနေရာမှာ)');
+    if (fams.has('gemini') && !getKeys().length) return log('⚠ Gemini key မရှိပါ');
+    const edge = fams.size === 1 && fams.has('edge'), allNara = fams.size === 1 && fams.has('nara'), anyNara = fams.has('nara'); // Edge speed / pitch only when EVERY voice is Edge, otherwise one speed for all (like Gemini)
     ttsAborted = false; const speed = +speedSlider.value || 1, pause = +$('[data-k="pause"]').value;
     const natural = $('[data-k="natural"]').value === '1', warm = $('[data-k="warm"]').value === '1', pitch = +$('[data-k="vpitch"]').value || 0;
     // Edge voices: speed + pitch go to Microsoft's own prosody (keeps the voice natural, no chipmunk effect).
@@ -1198,38 +1208,39 @@
     };
     const clips = new Array(groups.length).fill(null); let next = 0, done = 0, tNara = Date.now();
     // Nara keeps ONE voice in memory: read all lines of one voice first, then switch (at most 3 switches)
-    const order = groups.map((_, i) => i); if (nara && rolesOn) order.sort((a, b) => 'nmf'.indexOf(groups[a].role) - 'nmf'.indexOf(groups[b].role) || a - b);
+    const order = groups.map((_, i) => i); if (anyNara && rolesOn) order.sort((a, b) => String(rv[groups[a].role] || rv.n).localeCompare(String(rv[groups[b].role] || rv.n)) || a - b);
     let naraCur = null; const ensureNara = async v => { if (naraCur === v) return; await NaraTTS.prepare(v, setNaraBusy); naraCur = v; };
+    let naraChain = Promise.resolve(); const naraRun = (v, text) => { const job = naraChain.then(async () => { await ensureNara(v); return NaraTTS.synth(text); }); naraChain = job.catch(() => {}); return job; }; // Nara: one voice in memory, one clip at a time (other kinds keep running in parallel)
     const tag = r => r === 'm' ? ' · ♂' : r === 'f' ? ' · ♀' : '';
     async function worker() {
       for (;;) {
         const k = next++; if (k >= order.length || ttsAborted) return; const i = order[k];
         genSet('Generating', done, groups.length, 'Speaking line ' + (i + 1) + tag(groups[i].role));
         try {
-          const gv = rv[groups[i].role] || rv.n; if (nara) await ensureNara(gv);
-          const { pcmBuffer, sampleRate } = await (nara ? NaraTTS.synth(gText(groups[i])) : synthesizeChunk(gText(groups[i]), gv));
+          const gv = rv[groups[i].role] || rv.n, isNara = /^nara:/.test(gv);
+          const { pcmBuffer, sampleRate } = await (isNara ? naraRun(gv.slice(5), gText(groups[i])) : synthesizeChunk(gText(groups[i]), gv));
           const i16 = new Int16Array(pcmBuffer, 0, pcmBuffer.byteLength >> 1), f = new Float32Array(i16.length);
           for (let k = 0; k < i16.length; k++) f[k] = i16[k] / 32768; clips[i] = natural ? prepClip(f, sampleRate) : { f, sr: sampleRate };
         } catch (e) { log(`အပိုင်း ${i + 1} အသံ မထွက်: ${e.message}`); }
         done++; prog('Step 4 · အသံထုတ်နေသည်', done / groups.length, done + ' / ' + groups.length + ' အပိုင်း');
-        genSet('Generating', done, groups.length, done < groups.length ? 'Speaking line ' + (done + 1) + (nara ? ' · ကျန်ခန့် ' + Math.max(1, Math.round((Date.now() - tNara) / done * (groups.length - done) / 60000)) + ' မိနစ်' : '') : 'Mixing...');
-        if (nara && (done === 1 || done % 5 === 0) && done < groups.length) { const left = (Date.now() - tNara) / done * (groups.length - done) / 60000; log('Nara: ' + done + '/' + groups.length + ' · ကျန်ခန့် ' + (left < 1 ? '<1' : Math.round(left)) + ' မိနစ်'); }
+        genSet('Generating', done, groups.length, done < groups.length ? 'Speaking line ' + (done + 1) + (allNara ? ' · ကျန်ခန့် ' + Math.max(1, Math.round((Date.now() - tNara) / done * (groups.length - done) / 60000)) + ' မိနစ်' : '') : 'Mixing...');
+        if (allNara && (done === 1 || done % 5 === 0) && done < groups.length) { const left = (Date.now() - tNara) / done * (groups.length - done) / 60000; log('Nara: ' + done + '/' + groups.length + ' · ကျန်ခန့် ' + (left < 1 ? '<1' : Math.round(left)) + ' မိနစ်'); }
       }
     }
-    genSet('Preparing', 0, groups.length, nara ? 'Nara voice ပြင်ဆင်နေသည်...' : '');
+    genSet('Preparing', 0, groups.length, anyNara ? 'Nara voice ပြင်ဆင်နေသည်...' : '');
     if (nara && !rolesOn) { await ensureNara(nara); setNaraSt(await naraStatus()); tNara = Date.now(); }
     prog('Step 4 · အသံထုတ်နေသည်', 0, '0 / ' + groups.length + ' အပိုင်း');
     genSet('Generating', 0, groups.length, 'Speaking line 1');
     if (rolesOn) { const c = { n: 0, m: 0, f: 0 }; groups.forEach(g => { c[g.role]++; }); log('ယောက်ျား/မိန်းမ အသံခွဲ — အပိုင်း: Narrator ' + c.n + ' · ♂ ' + c.m + ' · ♀ ' + c.f); }
     log('အသံထုတ်နေသည်... (' + (nara ? 'Nara · ' + $('#rsNara').selectedOptions[0].text : voiceSelect.selectedOptions[0].text) + ') · ' + groups.length + ' အပိုင်း' + (natural ? ' (ဆက်ဖတ်)' : ''));
-    await Promise.all(Array.from({ length: Math.min(nara ? 1 : TTS_WORKERS, groups.length) }, worker));
+    await Promise.all(Array.from({ length: Math.min(allNara ? 1 : TTS_WORKERS, groups.length) }, worker));
     if (typeof setEdgeProsody === 'function') setEdgeProsody(0, 0);
     if (ttsAborted) return log('ရပ်လိုက်သည်');
     const build = { groups: groups.map(g => ({ items: g.items.map(x => ({ t: x.t, tm: x.tm, n: x.n })) })), clips, rate, pause, warm, srt: new Blob([rebuildSrt(subs, { preserveIndex: true })], { type: 'text/plain;charset=utf-8'}) };
     const res = await assembleVoice(build); applyVoice(res, build);
     const made = clips.filter(Boolean).length;
     mark(4); log(`✓ Voice over ပြီး (${made}/${groups.length} အပိုင်း) · ${Math.round(res.length)}s`);
-    voDone((nara ? $('#rsNara').selectedOptions[0].text : (voiceSelect.selectedOptions[0] || {}).text || 'Voice') + (rolesOn ? ' + ကျား/မ' : ''), (nara ? 'Nara' : edge ? 'Edge' : 'Gemini') + ' · ' + speed.toFixed(1) + 'x', res, build);
+    voDone((nara ? $('#rsNara').selectedOptions[0].text : (voiceSelect.selectedOptions[0] || {}).text || 'Voice') + (rolesOn ? ' + ကျား/မ' : ''), [...fams].map(f => f === 'nara' ? 'Nara' : f === 'edge' ? 'Edge' : 'Gemini').join(' + ') + ' · ' + speed.toFixed(1) + 'x', res, build);
     keepUI();
   });
 
@@ -2666,11 +2677,12 @@
         <div class="vp-ctl"><span>Speed</span><button type="button" class="vp-st" data-d="-1" data-k="sp" aria-label="Speed လျှော့">−</button><input id="vpSp" type="range"><button type="button" class="vp-st" data-d="1" data-k="sp" aria-label="Speed တိုး">+</button><b id="vpSpV"></b></div>
         <div class="vp-ctl"><span>Pitch</span><button type="button" class="vp-st" data-d="-1" data-k="pi" aria-label="Pitch လျှော့">−</button><input id="vpPi" type="range"><button type="button" class="vp-st" data-d="1" data-k="pi" aria-label="Pitch တိုး">+</button><b id="vpPiV"></b></div>
         <p class="vp-hint">Pitch က Thiha / Nilar (Edge) အသံမှာပဲ သက်ရောက်ပါတယ်။ Gemini နဲ့ Nara အသံတွေမှာ Speed ပဲ ညှိလို့ရပါတယ်။</p>
+        <p class="vp-hint">Nara (အခမဲ့) က ဖုန်းထဲမှာ run တာမို့ ဖုန်းနွေးလာနိုင်ပါတယ်။ Voice တစ်ခု ~181 MB တစ်ခါပဲ ဒေါင်းရပြီး ဖုန်းထဲ သိမ်းထားမယ်။ အင်္ဂလိပ်စာလုံးတွေ အသံမထွက်ပါ။</p>
         <div class="vp-tg"><span>စာကြောင်းကြား နားမယ်</span><label class="rs-sw"><input type="checkbox" id="vpPause" aria-label="စာကြောင်းကြား နားမယ်"><i></i></label></div>
         <div class="vp-tg"><span>မူရင်း video အရှည်အတိုင်း ထုတ်မယ်</span><label class="rs-sw"><input type="checkbox" id="vpKeep" aria-label="မူရင်း video အရှည်အတိုင်း ထုတ်မယ်"><i></i></label></div>
         <p class="vp-hint">စကားမပြောတဲ့ အပိုင်းတွေကို မူရင်း video အတိုင်း ထားမယ်။</p>
         <div class="vp-tg"><span>ယောက်ျား / မိန်းမ အသံ ခွဲမယ်</span><label class="rs-sw"><input type="checkbox" id="vpRoles" aria-label="ယောက်ျား မိန်းမ အသံ ခွဲမယ်"><i></i></label></div>
-        <p class="vp-hint">Step 3 မှာ စာကြောင်းတွေကို ကျား/မ ခွဲထားမှ အလုပ်လုပ်မယ်။ ♂ / ♀ အသံကို Step 4 ထဲက box နှစ်ခုမှာ ရွေးပါ။</p>
+        <p class="vp-hint">Step 3 မှာ စာကြောင်းတွေကို ကျား/မ ခွဲထားမှ အလုပ်လုပ်မယ်။ ♂ / ♀ အသံကို Step 4 ထဲက box နှစ်ခုမှာ ရွေးပါ (Edge၊ Gemini၊ Nara ရောရွေးလို့ရတယ်)။</p>
         <p class="vp-msg" id="vpMsg"></p>
         <div class="vp-btns"><button type="button" id="vpClose">ပိတ်မယ်</button><button type="button" id="vpSelect" class="pri">ရွေးမယ်</button></div></div>`;
       document.body.appendChild(sheet);
@@ -2787,7 +2799,7 @@
       }
 
       card.addEventListener('click', openSheet);
-      if (NB() && NTT()) { const hs = document.createElement('style'); hs.textContent = '#nvCard{display:none!important}'; document.head.appendChild(hs); } // the second (Nara) card is hidden only: this one card now shows Nara too
+      if (NB() && NTT()) { const hs = document.createElement('style'); hs.textContent = '#nvCard,.rs-nara{display:none!important}'; document.head.appendChild(hs); } // the whole Nara free box is hidden only (not removed): Nara voices are picked in this sheet now
       { const old = document.getElementById('nvSheet'); // the Nara card / Nara tab used to open the small Nara-only sheet: open this full sheet instead (the old sheet's code is untouched)
         if (old) new MutationObserver(() => { if (!old.hidden && NTT() && NB()) { old.hidden = true; openSheet(); } }).observe(old, { attributes: true, attributeFilter: ['hidden'] }); }
       sheet.addEventListener('click', e => {
@@ -2833,14 +2845,14 @@
     try {
       const M = document.getElementById('rsVoM'), F = document.getElementById('rsVoF'), nara = document.getElementById('rsNara');
       if (!M || !F || typeof VOICES === 'undefined' || !Array.isArray(VOICES) || typeof voiceSelect === 'undefined' || !voiceSelect) return;
-      if (nara && nara.value) return; // Nara voices: left as they are
-      const edge = String(voiceSelect.value).startsWith('edge:'), pool = VOICES.filter(v => String(v.id).startsWith('edge:') === edge);
+      // every kind of voice (Edge + Gemini + Nara): one gender per box. Nara voices whose gender is not known (Shoon, Htet Myat) are offered in both boxes.
+      const NG = { 'ko-banyar': 'm', 'thazin': 'f' }, T = window.NaraTTS;
+      const pool = VOICES.concat(T ? T.voices.map(([i, t]) => ({ id: 'nara:' + i, name: t + ' · Nara', nara: true, g: NG[i] || '' })) : []);
       busy = true;
-      const fam = edge ? 'edge' : 'gemini';
       [[M, 'm'], [F, 'f']].forEach(([sel, g]) => {
-        const list = pool.filter(v => genderOf(v) === g);
+        const list = pool.filter(v => v.nara ? (v.g === g || v.g === '') : genderOf(v) === g);
         if (!list.length) return; // nothing to split: keep the box as it is
-        sel.dataset.fam = fam; // fillRoleVoices() skips a box whose data-fam is already right: keep it truthful (it was filled before the narrator voice was set)
+        sel.dataset.fam = 'all'; // fillRoleVoices() skips a box whose data-fam is already 'all': keep it truthful
         const same = sel.options.length === list.length && list.every((v, i) => sel.options[i].value === String(v.id) && sel.options[i].textContent === optName(v));
         if (same) return;
         const keep = sel.value;
@@ -2849,7 +2861,7 @@
         sel.value = list.some(v => String(v.id) === keep) ? keep : String(list[0].id); // keep the earlier choice when it is still in this box
       });
       const note = document.getElementById('rsRolesNote');
-      if (note) note.textContent = 'Narrator = အပေါ်မှာ ရွေးထားတဲ့ အသံ (' + (edge ? 'Edge' : 'Gemini') + ')။ ♂ / ♀ အသံကို အဲဒီအမျိုးအစားထဲကပဲ ရွေးလို့ရပါတယ်။';
+      if (note) note.textContent = 'Narrator = အပေါ်မှာ ရွေးထားတဲ့ အသံ။ ♂ / ♀ အသံကို Edge၊ Gemini၊ Nara ထဲက ကြိုက်တာ ရောရွေးလို့ရပါတယ်။';
     } catch (e) { /* leave the app untouched */ }
     finally { busy = false; if (obs) obs.takeRecords(); } // ignore the changes we just made ourselves
   }
