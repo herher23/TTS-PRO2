@@ -2738,3 +2738,57 @@
   }
   init(); window.addEventListener('DOMContentLoaded', init); window.addEventListener('load', init);
 })();
+
+// ---- ♂ ယောက်ျား / ♀ မိန်းမ အသံ box နှစ်ခု: box တစ်ခုချင်းမှာ ကိုယ့်ကျား/မ အသံပဲ ပြမယ် (added at the end; nothing above this line was changed) ----
+// Why: fillRoleVoices() above fills the two boxes when this file starts, BEFORE the Gemini voices are renamed / extended (block further up),
+// so both boxes showed the same 8 English-named voices, male and female mixed. This block re-fills them AFTER that, one gender per box,
+// with the Burmese names, and does it again every time fillRoleVoices() rewrites a box (a MutationObserver watches the two selects).
+// Only the option lists change: ids / values sent to the voice engines are NOT changed. Nara is left exactly as it was.
+// Guarded: if something it needs is missing, it does nothing and cannot break the app.
+(function () {
+  const EDGE_NAME = { thiha: 'သီဟ (Thiha)', nilar: 'နီလာ (Nilar)' };
+  const genderOf = v => {
+    const id = String(v.id), m = String(v.name || '').match(/^([♂♀])/);
+    return /thiha/i.test(id) ? 'm' : /nilar/i.test(id) ? 'f' : m ? (m[1] === '♂' ? 'm' : 'f') : '';
+  };
+  let busy = false, obs = null;
+  function refill() {
+    if (busy) return;
+    try {
+      const M = document.getElementById('rsVoM'), F = document.getElementById('rsVoF'), nara = document.getElementById('rsNara');
+      if (!M || !F || typeof VOICES === 'undefined' || !Array.isArray(VOICES) || typeof voiceSelect === 'undefined' || !voiceSelect) return;
+      if (nara && nara.value) return; // Nara voices: left as they are
+      const edge = String(voiceSelect.value).startsWith('edge:'), pool = VOICES.filter(v => String(v.id).startsWith('edge:') === edge);
+      busy = true;
+      const fam = edge ? 'edge' : 'gemini';
+      [[M, 'm'], [F, 'f']].forEach(([sel, g]) => {
+        const list = pool.filter(v => genderOf(v) === g);
+        if (!list.length) return; // nothing to split: keep the box as it is
+        sel.dataset.fam = fam; // fillRoleVoices() skips a box whose data-fam is already right: keep it truthful (it was filled before the narrator voice was set)
+        const same = sel.options.length === list.length && list.every((v, i) => sel.options[i].value === String(v.id) && sel.options[i].textContent === optName(v));
+        if (same) return;
+        const keep = sel.value;
+        sel.textContent = '';
+        list.forEach(v => { const o = document.createElement('option'); o.value = String(v.id); o.textContent = optName(v); sel.appendChild(o); });
+        sel.value = list.some(v => String(v.id) === keep) ? keep : String(list[0].id); // keep the earlier choice when it is still in this box
+      });
+      const note = document.getElementById('rsRolesNote');
+      if (note) note.textContent = 'Narrator = အပေါ်မှာ ရွေးထားတဲ့ အသံ (' + (edge ? 'Edge' : 'Gemini') + ')။ ♂ / ♀ အသံကို အဲဒီအမျိုးအစားထဲကပဲ ရွေးလို့ရပါတယ်။';
+    } catch (e) { /* leave the app untouched */ }
+    finally { busy = false; if (obs) obs.takeRecords(); } // ignore the changes we just made ourselves
+  }
+  function optName(v) {
+    const k = /thiha/i.test(v.id) ? 'thiha' : /nilar/i.test(v.id) ? 'nilar' : '';
+    return k ? EDGE_NAME[k] + ' · Edge' : String(v.name);
+  }
+  function start() {
+    try {
+      const M = document.getElementById('rsVoM'), F = document.getElementById('rsVoF');
+      if (!M || !F) return;
+      obs = new MutationObserver(refill);
+      [M, F].forEach(s => obs.observe(s, { childList: true }));
+      refill();
+    } catch (e) { /* leave the app untouched */ }
+  }
+  start(); window.addEventListener('load', refill);
+})();
