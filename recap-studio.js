@@ -2521,3 +2521,41 @@
     'html[data-theme] main button#rsStopR:disabled *{color:var(--mute)!important}';
   document.head.appendChild(st);
 })();
+
+// ---- Gemini voices: Burmese names, split into ♂ ယောက်ျား / ♀ မိန်းမ (added at the end; nothing above this line was changed) ----
+// Relabels the Gemini voices that are already in the Voice list, adds the missing ones, and puts them in two groups.
+// Voice ids (the values sent to Gemini) are NOT changed, only the names shown. Guarded: if VOICES / voiceSelect have a different shape,
+// this block does nothing and cannot break the app.
+(function () {
+  // [id, 'm' | 'f', Burmese name, Burmese style]
+  const G = [
+    ['Puck', 'm', 'ပတ်ခ်', 'သွက်လက်ရွှင်လန်း'], ['Charon', 'm', 'ချာရွန်', 'သတင်းဖတ်သံ'], ['Fenrir', 'm', 'ဖန်ရီးရ်', 'စိတ်လှုပ်ရှားသံ'], ['Orus', 'm', 'အိုးရပ်စ်', 'ခိုင်မာပြတ်သား'],
+    ['Enceladus', 'm', 'အင်ဆလေဒတ်စ်', 'လေသံပါ'], ['Iapetus', 'm', 'အိုင်အပီတပ်စ်', 'ကြည်လင်'], ['Umbriel', 'm', 'အမ်ဘရီအယ်လ်', 'ပေါ့ပါးသက်သာ'], ['Algieba', 'm', 'အယ်လ်ဂျီဘာ', 'ချောမွေ့နက်ရှိုင်း'],
+    ['Algenib', 'm', 'အယ်လ်ဂျီနစ်', 'ကြမ်းသံပါ'], ['Rasalgethi', 'm', 'ရာဆယ်လ်ဂျီသီ', 'သတင်းအချက်အလက်ပြ'], ['Alnilam', 'm', 'အယ်လ်နီလမ်', 'ခိုင်မာပြတ်သား'], ['Schedar', 'm', 'ရှီဒါ', 'တည်ငြိမ်'],
+    ['Achird', 'm', 'အေချဒ်', 'ဖော်ရွေ'], ['Zubenelgenubi', 'm', 'ဇူဘီနယ်ဂျီနူဘီ', 'ပေါ့ပေါ့ပါးပါး'], ['Sadachbia', 'm', 'ဆာဒက်ချ်ဘီယာ', 'သက်ဝင်လှုပ်ရှား'], ['Sadaltager', 'm', 'ဆာဒယ်လ်တေဂျာ', 'ဗဟုသုတရှိသံ'],
+    ['Zephyr', 'f', 'ဇက်ဖာ', 'တောက်ပလင်း'], ['Kore', 'f', 'ကိုရီ', 'ခိုင်မာပြတ်သား'], ['Leda', 'f', 'လီဒါ', 'ငယ်ရွယ်သံ'], ['Aoede', 'f', 'အိုအီဒီ', 'လေပြေသလို နွေးထွေး'],
+    ['Callirrhoe', 'f', 'ကယ်လီရိုအီ', 'ပေါ့ပါးသက်သာ'], ['Autonoe', 'f', 'အော်တိုနိုအီ', 'တောက်ပလင်း'], ['Despina', 'f', 'ဒက်စ်ပီးနာ', 'ချောမွေ့'], ['Erinome', 'f', 'အယ်ရီနိုမီ', 'ကြည်လင်'],
+    ['Laomedeia', 'f', 'လာအိုမီဒီယာ', 'သွက်လက်ရွှင်လန်း'], ['Achernar', 'f', 'အေချာနာ', 'နူးညံ့'], ['Gacrux', 'f', 'ဂါခရက်စ်', 'ရင့်ကျက်'], ['Pulcherrima', 'f', 'ပါလ်ချယ်ရီမာ', 'ရှေ့တိုးပြတ်သား'],
+    ['Vindemiatrix', 'f', 'ဗင်ဒီမီယက်ထရစ်', 'ယဉ်ကျေးသိမ်မွေ့'], ['Sulafat', 'f', 'စူလာဖတ်', 'နွေးထွေး']
+  ];
+  const label = g => (g[1] === 'm' ? '♂ ' : '♀ ') + g[2] + ' (' + g[0] + ') · ' + g[3];
+  const addVoices = () => {
+    try {
+      if (typeof VOICES === 'undefined' || !Array.isArray(VOICES) || typeof voiceSelect === 'undefined' || !voiceSelect) return;
+      const keep = voiceSelect.value;
+      // 1) shared voice list (used by the ♂ / ♀ role dropdowns): rename the Gemini voices that exist, add the missing ones
+      G.forEach(g => { const v = VOICES.find(x => String(x.id) === g[0]); if (v) v.name = label(g); else VOICES.push({ id: g[0], name: label(g) }); });
+      // 2) the Voice dropdown: relabel / add, then put the Gemini voices into two groups (Edge voices stay where they are)
+      const grp = voiceSelect._gemGroups || (voiceSelect._gemGroups = { m: Object.assign(document.createElement('optgroup'), { label: '♂ ယောက်ျား အသံများ (Gemini)' }), f: Object.assign(document.createElement('optgroup'), { label: '♀ မိန်းမ အသံများ (Gemini)' }) });
+      G.forEach(g => {
+        let o = [...voiceSelect.querySelectorAll('option')].find(x => x.value === g[0]);
+        if (!o) { o = document.createElement('option'); o.value = g[0]; }
+        o.textContent = label(g); grp[g[1]].appendChild(o);
+      });
+      if (grp.m.parentNode !== voiceSelect) voiceSelect.appendChild(grp.m);
+      if (grp.f.parentNode !== voiceSelect) voiceSelect.appendChild(grp.f);
+      if (keep && [...voiceSelect.options].some(o => o.value === keep)) voiceSelect.value = keep;
+    } catch (e) { /* leave the app untouched */ }
+  };
+  addVoices(); window.addEventListener('load', addVoices);
+})();
