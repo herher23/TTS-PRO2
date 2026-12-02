@@ -267,7 +267,7 @@
     if (label != null) setTxt('#rsPgL', label); setTxt('#rsPgD', detail || '');
     if (p == null) { pgShow().classList.add('busy'); $('#rsBar').style.width = ''; setTxt('#rsPgN', '…'); } else bar(p);
   };
-  const failBar = () => { const pg = pgShow(); pg.classList.remove('busy'); pg.classList.add('err'); setTxt('#rsPgD', 'မအောင်မြင်ပါ — အောက်က log ကို ကြည့်ပါ'); };
+  const failBar = () => { try { showPrev(); } catch (e) { /* preview helper not ready */ } const pg = pgShow(); pg.classList.remove('busy'); pg.classList.add('err'); setTxt('#rsPgD', 'မအောင်မြင်ပါ — အောက်က log ကို ကြည့်ပါ'); };
   const run = (id, fn) => $(id).addEventListener('click', async e => {
     const b = e.currentTarget, use = pgUse; b.disabled = true; pgBusy++;
     try { await fn(); } catch (err) {
@@ -2199,6 +2199,21 @@
   const autoSaveEdit = why => { try { if (window.History2 && History2.recapDirty) { History2.recapDirty(); log('💾 ' + why); } } catch (e) { /* History is optional */ } };
   // Output player နဲ့ အပေါ်က preview player တစ်ပြိုင်နက် မဖွင့်ဘဲ တစ်ခုပဲ ပြေးအောင် (preview ၂ ခု ထပ်မနေအောင်)
   const bindOut = vid => { vid.addEventListener('play', () => { try { if (!pv.paused) pv.pause(); } catch (e) { /* preview not ready */ } }); };
+  // Start render / Fast render နှိပ်တာနဲ့ အပေါ်က edit preview ကို အလိုအလျောက် ဖျောက်မယ် (Output video တစ်ခုပဲ ကျန်အောင်)
+  // Render settings ကို ပြန်ထိရင် / Render · SRT Edit tab နှိပ်ရင် / render မအောင်ရင် preview ပြန်ပေါ်မယ်
+  const dockPrev = () => document.querySelector('section[data-p="5"] .rs-dock .rs-prev');
+  const hidePrev = () => { try { pv.pause(); } catch (e) { /* preview not ready */ } const d = dockPrev(); if (d) d.style.display = 'none'; };
+  const showPrev = () => { const d = dockPrev(); if (d && d.style.display === 'none') { d.style.display = ''; try { drawPrev(); } catch (e) { /* redraws on the next frame */ } } };
+  // Output ပေါ်လာရင် ကြည့်လို့လွယ်အောင် ခေါ်ပြမယ်
+  const showOut = el => { try { requestAnimationFrame(() => el.scrollIntoView({ behavior: 'smooth', block: 'center' })); } catch (e) { /* cosmetic only */ } };
+  (() => {
+    const sec5 = $('section[data-p="5"]'); if (!sec5) return;
+    sec5.addEventListener('click', e => {
+      const t = e.target; if (!e.isTrusted || !t || !t.closest || t.closest('#rsOut, #rsRender, #rsFast, #rsStopR, #rsPg')) return; // only the person's own taps
+      if (t.closest('button, input, select, textarea, label, .rs-tab, .rs-tile, .x-seg > div')) showPrev(); // a tap on a setting (scrolling does not count)
+    }, true);
+    sec5.addEventListener('input', e => { const t = e.target; if (e.isTrusted && t && t.closest && !t.closest('#rsOut')) showPrev(); }, true);
+  })();
 
   // ---- final render: real-time canvas + MediaRecorder; video follows the narration timeline ----
   run('#rsRender', async () => {
@@ -2209,7 +2224,7 @@
     if (noV && !vplan()) return log('⚠ ဗီဒီယို ဖတ်လို့မရသေးပါ — ခဏစောင့်ပြီး ပြန်နှိပ်ပါ');
     if (noV) log('ℹ Voice Over မရှိ → video ရဲ့ မူရင်းအသံ' + (ST.cues.length ? ' + SRT ' + ST.cues.length + ' ခု' : ' (SRT မရှိ — စာတန်းမပါပါ)') + ' နဲ့ render လုပ်မည်');
     if (typeof MediaRecorder === 'undefined') throw new Error('ဒီ browser မှာ MediaRecorder မရှိပါ (Chrome သုံးပါ)');
-    await autoSaveNow('Render မစခင် edit လုပ်ထားတဲ့ project ကို History ထဲ auto သိမ်းပြီး');
+    await autoSaveNow('Render မစခင် edit လုပ်ထားတဲ့ project ကို History ထဲ auto သိမ်းပြီး'); hidePrev();
     prog('Step 5 · ပြင်ဆင်နေသည်', null, 'ဖောင့် / ဗီဒီယို load လုပ်နေသည်'); pv.pause(); await loadFont(S.subFont); for (const id of new Set([...S.items.filter(x => x.type === 'text').map(x => x.font || 'def'), ...S.coverTexts.map(x => x.font)])) await loadFont(id); await document.fonts.ready; const L = { 480: 854, 720: 1280, 1080: 1920 }[S.size], [W, H] = dims(L), BR = vBits(W, H), AB = qOf().ab;
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
     const intro = S.cover ? +S.coverDur : 0; if (intro) drawCover(g, W, H); // the very first recorded frame is the thumbnail
@@ -2261,7 +2276,7 @@
       catch (err) { log('⚠ MP4 ပြင်မရပါ (' + ((err && err.message) || err) + ') — မူရင်းဖိုင်ကို သုံးမည်'); }
     } else log('⚠ ဒီ browser က WebM ပဲ ထုတ်ပေးတယ် — VN / CapCut မှာ duration မှားနိုင်ပါတယ် (Chrome ကို update လုပ်ပါ)');
     if (ST.outUrl) URL.revokeObjectURL(ST.outUrl); ST.outUrl = URL.createObjectURL(vblob);
-    const out = $('#rsOut'); out.innerHTML = ''; const pvid = document.createElement('video'); pvid.controls = true; pvid.playsInline = true; if (intro) pvid.poster = coverCanvas(640).toDataURL('image/jpeg', 0.85); pvid.src = ST.outUrl; out.appendChild(pvid); bindOut(pvid);
+    const out = $('#rsOut'); out.innerHTML = ''; const pvid = document.createElement('video'); pvid.controls = true; pvid.playsInline = true; if (intro) pvid.poster = coverCanvas(640).toDataURL('image/jpeg', 0.85); pvid.src = ST.outUrl; out.appendChild(pvid); bindOut(pvid); showOut(out);
     const lk = document.createElement('div'); lk.className = 'rs-links'; out.appendChild(lk);
     dlBtn(lk, 'ဗီဒီယို ဒေါင်းလုဒ် (.' + ext + ')', () => vblob, 'recap.' + ext);
     if (!noV) dlBtn(lk, 'SRT ဒေါင်းလုဒ်', () => new Blob([rebuildSrt(ST.subs, { preserveIndex: true })], { type: 'text/plain;charset=utf-8' }), 'translated.srt');
@@ -2318,7 +2333,7 @@
     if (keep && !spans.length) throw new Error('မူရင်းစကားပြောချိန် မသိရပါ — Step 2 စာထုတ်ထားတာ ရှိမှ စကားသံကို ဖယ်နိုင်ပါမယ်');
     if (noV && !vplan()) return log('⚠ ဗီဒီယို ဖတ်လို့မရသေးပါ — ခဏစောင့်ပြီး ပြန်နှိပ်ပါ');
     const rbtn = $('#rsRender'), sbtn = $('#rsStopR'); let failed = null;
-    await autoSaveNow('Fast render မစခင် edit လုပ်ထားတဲ့ project ကို History ထဲ auto သိမ်းပြီး');
+    await autoSaveNow('Fast render မစခင် edit လုပ်ထားတဲ့ project ကို History ထဲ auto သိမ်းပြီး'); hidePrev();
     rbtn.disabled = true;
     try { await fastRender(noV, keep, spans); } catch (err) { failed = err; } finally { rbtn.disabled = false; sbtn.disabled = true; }
     if (failed) { log('⚠ Fast render မရပါ (' + ((failed && failed.message) || failed) + ') — အရင်နည်း (Start render) နဲ့ အလိုအလျောက် ပြောင်းထုတ်မည်'); rbtn.click(); }
@@ -2428,7 +2443,7 @@
       await venc.flush(); await aenc.flush(); if (encErr) throw encErr; mux.finalize();
       const vblob = new Blob([mux.target.buffer], { type: 'video/mp4' }); if (!vblob.size) throw new Error('ထွက်လာတဲ့ဖိုင် ဗလာဖြစ်နေသည်');
       if (ST.outUrl) URL.revokeObjectURL(ST.outUrl); ST.outUrl = URL.createObjectURL(vblob);
-      const out = $('#rsOut'); out.innerHTML = ''; const pvid = document.createElement('video'); pvid.controls = true; pvid.playsInline = true; if (intro) pvid.poster = coverCanvas(640).toDataURL('image/jpeg', 0.85); pvid.src = ST.outUrl; out.appendChild(pvid); bindOut(pvid);
+      const out = $('#rsOut'); out.innerHTML = ''; const pvid = document.createElement('video'); pvid.controls = true; pvid.playsInline = true; if (intro) pvid.poster = coverCanvas(640).toDataURL('image/jpeg', 0.85); pvid.src = ST.outUrl; out.appendChild(pvid); bindOut(pvid); showOut(out);
       const lk = document.createElement('div'); lk.className = 'rs-links'; out.appendChild(lk);
       dlBtn(lk, 'ဗီဒီယို ဒေါင်းလုဒ် (.mp4)', () => vblob, 'recap.mp4');
       if (!noV) dlBtn(lk, 'SRT ဒေါင်းလုဒ်', () => new Blob([rebuildSrt(ST.subs, { preserveIndex: true })], { type: 'text/plain;charset=utf-8' }), 'translated.srt');
@@ -2490,7 +2505,7 @@
         for (const t of S.coverTexts) await loadFont(t.font);
         drawPrev();
       }
-      renderSegs(); refreshList(); log('✓ History ကနေ project ပြန်ဖွင့်ပြီး');
+      showPrev(); renderSegs(); refreshList(); log('✓ History ကနေ project ပြန်ဖွင့်ပြီး');
     }
   };
 })();
