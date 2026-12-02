@@ -2544,9 +2544,10 @@
       if (typeof VOICES === 'undefined' || !Array.isArray(VOICES) || typeof voiceSelect === 'undefined' || !voiceSelect) return;
       const keep = voiceSelect.value;
       // 1) shared voice list (used by the ♂ / ♀ role dropdowns): rename the Gemini voices that exist, add the missing ones
-      G.forEach(g => { const v = VOICES.find(x => String(x.id) === g[0]); if (v) v.name = label(g); else VOICES.push({ id: g[0], name: label(g) }); });
+      G.forEach(g => { const v = VOICES.find(x => String(x.id) === g[0]); if (v) v.name = label(g); else VOICES.push({ id: g[0], name: label(g), detail: (g[1] === 'm' ? 'ယောက်ျား' : 'မိန်းမ') + ' အသံ — Gemini · ' + g[3] }); });
       // 2) the Voice dropdown: relabel / add, then put the Gemini voices into two groups (Edge voices stay where they are)
       const grp = voiceSelect._gemGroups || (voiceSelect._gemGroups = { m: Object.assign(document.createElement('optgroup'), { label: '♂ ယောက်ျား အသံများ (Gemini)' }), f: Object.assign(document.createElement('optgroup'), { label: '♀ မိန်းမ အသံများ (Gemini)' }) });
+      grp.m.textContent = ''; grp.f.textContent = ''; // drop options left over from an earlier run (the select may have been rebuilt since)
       G.forEach(g => {
         let o = [...voiceSelect.querySelectorAll('option')].find(x => x.value === g[0]);
         if (!o) { o = document.createElement('option'); o.value = g[0]; }
@@ -2558,4 +2559,182 @@
     } catch (e) { /* leave the app untouched */ }
   };
   addVoices(); window.addEventListener('load', addVoices);
+})();
+
+// ---- Voice picker sheet (like the reference app's "Select voice"): filter chips, search, ▶ sample per voice, Speed / Pitch / Pause / Keep original ----
+// Added at the end; nothing above this line was changed. It adds a card above the Step 4 voice settings that opens a bottom sheet,
+// and hides the old plain "Voice" dropdown there (only hidden, not removed). Everything chosen in the sheet is written back to the SAME
+// controls the app already uses (voiceSelect, speedSlider, Pitch, Pause, Keep original), only when "ရွေးမယ်" is pressed.
+// Guarded: if something it needs is missing, it does nothing and cannot break the app.
+(function () {
+  const SAMPLE = 'မင်္ဂလာပါ။ ဒီအသံနဲ့ ဇာတ်လမ်းအကျဉ်းကို ပြောပြပါမယ်။';
+  const EDGE_MM = { thiha: ['သီဟ (Thiha)', 'm'], nilar: ['နီလာ (Nilar)', 'f'] };
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const fire = el => { el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };
+  let inited = false;
+
+  function init() {
+    try {
+      if (inited) return;
+      const set = document.getElementById('rsVoSet');
+      if (!set || !set.children.length || typeof voiceSelect === 'undefined' || !voiceSelect) return;
+      inited = true;
+
+      const css = document.createElement('style');
+      css.textContent = `
+.vp-card{display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;margin:0 0 10px;border-radius:16px;background:var(--tint,#fff4ee);border:1px solid var(--line,#e8d9cf);color:var(--ink,#222);text-align:left;cursor:pointer;font:inherit}
+.vp-ic{flex:none;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--grad,linear-gradient(135deg,#e5322d,#ff7a2f));color:#fff}
+.vp-tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.vp-tx b{font-size:15px;line-height:1.35}.vp-tx small{color:var(--mute,#888);font-size:12px}
+#vpSheet{position:fixed;inset:0;z-index:2147483200;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center}#vpSheet[hidden]{display:none}
+.vp-box{width:100%;max-width:520px;max-height:92vh;overflow:auto;background:var(--card,#fff);color:var(--ink,#222);border-radius:22px 22px 0 0;padding:16px 14px 14px;box-sizing:border-box;box-shadow:0 -10px 40px rgba(0,0,0,.35)}
+.vp-h{display:flex;align-items:baseline;justify-content:space-between;margin:0 2px 10px}.vp-h b{font-size:17px}.vp-h small{color:var(--mute,#888);font-size:12px}
+.vp-fb{display:flex;align-items:center;gap:8px;margin-bottom:8px}.vp-chip{padding:7px 14px;border-radius:999px;border:1px solid var(--line,#ddd);background:var(--tint,#f6f2ee);color:var(--ink,#222);font-size:13px;font-weight:700;cursor:pointer}
+.vp-chip.on{background:var(--grad,linear-gradient(135deg,#e5322d,#ff7a2f));color:#fff;border-color:transparent}.vp-srch{margin-left:auto;width:38px;height:34px;display:grid;place-items:center;border-radius:12px;border:1px solid var(--line,#ddd);background:var(--tint,#f6f2ee);color:var(--ink,#222);cursor:pointer}
+#vpQ{width:100%;box-sizing:border-box;margin:0 0 8px;padding:10px 12px;border-radius:12px;border:1px solid var(--line,#ddd);background:var(--tint,#f6f2ee);color:var(--ink,#222);font:inherit}
+.vp-list{max-height:34vh;overflow:auto;display:flex;flex-direction:column;gap:6px;margin-bottom:12px;-webkit-overflow-scrolling:touch}
+.vp-row{display:flex;align-items:center;gap:10px;padding:10px;border-radius:14px;border:1px solid var(--line,#e5ddd6);background:var(--tint,#faf6f2);cursor:pointer}.vp-row.on{border-color:#e5322d;background:rgba(229,50,45,.12)}
+.vp-rad{flex:none;width:20px;height:20px;border-radius:50%;border:2px solid var(--mute,#999);display:grid;place-items:center;box-sizing:border-box}.vp-row.on .vp-rad{border-color:#e5322d;background:#e5322d;color:#fff;font-size:10px}
+.vp-in{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.vp-in b{font-size:15px;line-height:1.35}.vp-in small{color:var(--mute,#888);font-size:12px;line-height:1.35}.vp-in .vp-t{display:inline-block;margin-right:6px;padding:1px 7px;border-radius:999px;background:rgba(127,127,127,.18);font-size:11px;font-weight:700}
+.vp-in .vp-t.n{background:rgba(89,212,106,.2);color:#2a9d4b}
+.vp-pl{flex:none;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;border:1px solid var(--line,#ddd);background:var(--card,#fff);color:var(--ink,#222);cursor:pointer}.vp-pl:disabled{opacity:.5}
+.vp-ctl{display:flex;align-items:center;gap:8px;margin:8px 0}.vp-ctl>span{flex:none;width:50px;font-size:13px;color:var(--mute,#888)}.vp-ctl input[type=range]{flex:1;min-width:0}.vp-ctl b{flex:none;min-width:58px;text-align:right;font-size:13px;color:#e5322d}
+.vp-st{flex:none;width:30px;height:30px;border-radius:50%;border:1px solid var(--line,#ddd);background:var(--tint,#f6f2ee);color:var(--ink,#222);font-size:16px;line-height:1;cursor:pointer}
+.vp-tg{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:10px 2px 2px;font-size:14px;font-weight:700}.vp-hint{margin:2px 2px 8px;color:var(--mute,#888);font-size:12px;line-height:1.5}
+.vp-msg{min-height:16px;margin:4px 2px;color:var(--mute,#888);font-size:12px;line-height:1.5}
+.vp-btns{display:flex;gap:10px;margin-top:8px}.vp-btns button{flex:1;padding:13px;border-radius:14px;border:1px solid var(--line,#ddd);background:var(--tint,#f6f2ee);color:var(--ink,#222);font:inherit;font-weight:800;cursor:pointer}.vp-btns .pri{background:var(--grad,linear-gradient(135deg,#e5322d,#ff7a2f));color:#fff;border-color:transparent}`;
+      document.head.appendChild(css);
+
+      // ---- helpers that read / write the app's own controls ----
+      const pitchEl = () => document.querySelector('#recapView input[data-k="vpitch"]');
+      const pauseEl = () => document.querySelector('#recapView select[data-k="pause"]');
+      const keepEl = () => document.getElementById('rsKeepOn');
+      const spd = () => (typeof speedSlider !== 'undefined' && speedSlider) ? speedSlider : null;
+      const edgeRate = s => clamp(Math.round((s - 1) * 100), -50, 100);
+      function voices() { // everything in the Voice dropdown: Thiha / Nilar (Edge) + Gemini
+        return [...voiceSelect.options].map(o => {
+          const id = o.value, txt = o.textContent.trim(); let g = '', name = txt, style = '', tag = 'Gemini', native = false;
+          if (/^edge:/.test(id)) {
+            const k = /thiha/i.test(id) ? 'thiha' : /nilar/i.test(id) ? 'nilar' : ''; tag = 'Edge'; native = true;
+            if (k) { name = EDGE_MM[k][0]; g = EDGE_MM[k][1]; } else name = txt.replace(/\s*·\s*Edge TTS\s*$/i, '');
+          } else {
+            const m = txt.match(/^([♂♀])\s*/);
+            if (m) { g = m[1] === '♂' ? 'm' : 'f'; const p = txt.slice(m[0].length).split(' · '); name = p[0]; style = p.slice(1).join(' · '); }
+          }
+          return { id, name, style, g, tag, native };
+        });
+      }
+      const gName = g => g === 'm' ? 'ယောက်ျား' : g === 'f' ? 'မိန်းမ' : '';
+
+      // ---- the card in Step 4 ----
+      const card = document.createElement('button'); card.type = 'button'; card.id = 'vpCard'; card.className = 'vp-card';
+      card.innerHTML = '<span class="vp-ic"><i class="fa-solid fa-microphone"></i></span><span class="vp-tx"><b id="vpName"></b><small id="vpSub"></small></span><i class="fa-solid fa-chevron-down"></i>';
+      set.parentNode.insertBefore(card, set);
+      const oldLab = [...set.children].find(l => l.tagName === 'LABEL' && /^Voice \(/.test(l.textContent.trim()));
+      if (oldLab) oldLab.style.display = 'none'; // the card replaces the plain dropdown (hidden only)
+      function paintCard() {
+        const cur = voices().find(v => v.id === voiceSelect.value), s = spd(), p = pitchEl();
+        document.getElementById('vpName').textContent = cur ? cur.name : 'အသံ ရွေးပါ';
+        document.getElementById('vpSub').textContent = [cur && gName(cur.g), cur && cur.tag, 'Speed ' + ((s && +s.value) || 1).toFixed(1) + 'x', cur && cur.id.startsWith('edge:') && p ? 'Pitch ' + (+p.value >= 0 ? '+' : '') + p.value + 'Hz' : ''].filter(Boolean).join(' · ');
+      }
+      ['input', 'change'].forEach(ev => { voiceSelect.addEventListener(ev, paintCard); const s = spd(), p = pitchEl(); if (s) s.addEventListener(ev, paintCard); if (p) p.addEventListener(ev, paintCard); });
+      paintCard();
+
+      // ---- the sheet ----
+      const sheet = document.createElement('div'); sheet.id = 'vpSheet'; sheet.hidden = true;
+      sheet.innerHTML = `<div class="vp-box">
+        <div class="vp-h"><b>အသံ ရွေးပါ</b><small id="vpCnt"></small></div>
+        <div class="vp-fb"><span class="vp-chip on" data-f="all" role="button" tabindex="0">အားလုံး</span><span class="vp-chip" data-f="m" role="button" tabindex="0">ယောက်ျား</span><span class="vp-chip" data-f="f" role="button" tabindex="0">မိန်းမ</span><span class="vp-srch" id="vpSrch" role="button" tabindex="0" aria-label="ရှာမယ်"><i class="fa-solid fa-magnifying-glass"></i></span></div>
+        <input id="vpQ" type="text" placeholder="အသံနာမည် ရှာပါ..." hidden>
+        <div class="vp-list" id="vpList"></div>
+        <div class="vp-ctl"><span>Speed</span><button type="button" class="vp-st" data-d="-1" data-k="sp" aria-label="Speed လျှော့">−</button><input id="vpSp" type="range"><button type="button" class="vp-st" data-d="1" data-k="sp" aria-label="Speed တိုး">+</button><b id="vpSpV"></b></div>
+        <div class="vp-ctl"><span>Pitch</span><button type="button" class="vp-st" data-d="-1" data-k="pi" aria-label="Pitch လျှော့">−</button><input id="vpPi" type="range"><button type="button" class="vp-st" data-d="1" data-k="pi" aria-label="Pitch တိုး">+</button><b id="vpPiV"></b></div>
+        <p class="vp-hint">Pitch က Thiha / Nilar (Edge) အသံမှာပဲ သက်ရောက်ပါတယ်။ Gemini အသံတွေမှာ Speed ပဲ ညှိလို့ရပါတယ်။</p>
+        <div class="vp-tg"><span>စာကြောင်းကြား နားမယ်</span><label class="rs-sw"><input type="checkbox" id="vpPause" aria-label="စာကြောင်းကြား နားမယ်"><i></i></label></div>
+        <div class="vp-tg"><span>မူရင်း video အရှည်အတိုင်း ထုတ်မယ်</span><label class="rs-sw"><input type="checkbox" id="vpKeep" aria-label="မူရင်း video အရှည်အတိုင်း ထုတ်မယ်"><i></i></label></div>
+        <p class="vp-hint">စကားမပြောတဲ့ အပိုင်းတွေကို မူရင်း video အတိုင်း ထားမယ်။</p>
+        <p class="vp-msg" id="vpMsg"></p>
+        <div class="vp-btns"><button type="button" id="vpClose">ပိတ်မယ်</button><button type="button" id="vpSelect" class="pri">ရွေးမယ်</button></div></div>`;
+      document.body.appendChild(sheet);
+      const q = s => sheet.querySelector(s), msg = t => { q('#vpMsg').textContent = t || ''; };
+      let sel = '', filter = 'all', pvBusy = false, pvPlay = null; const st = { speed: 1, pitch: 0, pause: true, keep: false };
+
+      function paintCtl() {
+        const sp = q('#vpSp'), pi = q('#vpPi'); q('#vpSpV').textContent = st.speed.toFixed(1) + 'x'; q('#vpPiV').textContent = (st.pitch >= 0 ? '+' : '') + st.pitch + 'Hz';
+        sp.value = st.speed; pi.value = st.pitch;
+      }
+      function paintList() {
+        const text = q('#vpQ').value.trim().toLowerCase(), all = voices(), list = all.filter(v => (filter === 'all' || v.g === filter) && (!text || (v.name + ' ' + v.style).toLowerCase().includes(text)));
+        q('#vpCnt').textContent = list.length + ' အသံ';
+        q('#vpList').innerHTML = '';
+        list.forEach(v => {
+          const row = document.createElement('div'); row.className = 'vp-row' + (v.id === sel ? ' on' : ''); row.dataset.v = v.id; row.tabIndex = 0;
+          row.innerHTML = '<span class="vp-rad">' + (v.id === sel ? '<i class="fa-solid fa-check"></i>' : '') + '</span><div class="vp-in"><b></b><small></small></div><button type="button" class="vp-pl" aria-label="နမူနာ နားထောင်မယ်"><i class="fa-solid fa-play"></i></button>';
+          row.querySelector('b').textContent = v.name;
+          const sm = row.querySelector('small'); if (gName(v.g)) { const t = document.createElement('span'); t.className = 'vp-t'; t.textContent = gName(v.g); sm.appendChild(t); }
+          if (v.native) { const t = document.createElement('span'); t.className = 'vp-t n'; t.textContent = 'Native · ' + v.tag; sm.appendChild(t); } else { const t = document.createElement('span'); t.className = 'vp-t'; t.textContent = v.tag; sm.appendChild(t); }
+          if (v.style) sm.appendChild(document.createTextNode(v.style));
+          q('#vpList').appendChild(row);
+        });
+        if (!list.length) q('#vpList').innerHTML = '<p class="vp-hint">ရှာလို့မတွေ့ပါ</p>';
+      }
+      function openSheet() {
+        const s = spd(), p = pitchEl(), pa = pauseEl(), k = keepEl();
+        sel = voiceSelect.value; filter = 'all'; q('#vpQ').value = ''; q('#vpQ').hidden = true; msg('');
+        sheet.querySelectorAll('.vp-chip').forEach(c => c.classList.toggle('on', c.dataset.f === 'all'));
+        const sp = q('#vpSp'); if (s) { sp.min = s.min || 0.5; sp.max = s.max || 2; sp.step = s.step || 0.05; } else { sp.min = 0.5; sp.max = 2; sp.step = 0.05; }
+        const pi = q('#vpPi'); if (p) { pi.min = p.min; pi.max = p.max; pi.step = p.step || 1; } else { pi.min = -30; pi.max = 30; pi.step = 1; }
+        st.speed = s ? (+s.value || 1) : 1; st.pitch = p ? (+p.value || 0) : 0; st.pause = pa ? +pa.value > 0.05 : true; st.keep = k ? !!k.checked : false;
+        q('#vpPause').checked = st.pause; q('#vpKeep').checked = st.keep; paintCtl(); paintList(); sheet.hidden = false;
+        const on = q('.vp-row.on'); if (on) on.scrollIntoView({ block: 'center' });
+      }
+      function stopPv() { if (pvPlay) { try { pvPlay.src.stop(); } catch (e) { /* already stopped */ } try { pvPlay.ctx.close(); } catch (e) { /* closed */ } pvPlay = null; } }
+      function closeSheet() { stopPv(); sheet.hidden = true; }
+      async function preview(id, btn) {
+        if (pvBusy) return;
+        const gen = document.getElementById('rsVo'); if (gen && gen.disabled) return msg('အသံထုတ်နေတုန်း နမူနာ မနားထောင်နိုင်ပါ — ပြီးမှ ပြန်နှိပ်ပါ');
+        if (typeof synthesizeChunk !== 'function') return msg('✗ synthesizeChunk မတွေ့ပါ');
+        pvBusy = true; stopPv(); msg('နမူနာ ထုတ်နေသည်...'); btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+        const edge = /^edge:/.test(id);
+        try {
+          try { if (typeof readTtsSettings === 'function') readTtsSettings(); } catch (e) { /* settings read is optional */ }
+          if (typeof setEdgeProsody === 'function') setEdgeProsody(edge ? edgeRate(st.speed) : 0, edge ? st.pitch : 0);
+          try { if (typeof ttsAborted !== 'undefined') ttsAborted = false; } catch (e) { /* not available */ } let r; try { r = await synthesizeChunk(SAMPLE, id); } finally { if (typeof setEdgeProsody === 'function') setEdgeProsody(0, 0); }
+          const i16 = new Int16Array(r.pcmBuffer, 0, r.pcmBuffer.byteLength >> 1), f = new Float32Array(i16.length);
+          for (let k = 0; k < i16.length; k++) f[k] = i16[k] / 32768;
+          const ctx = new (window.AudioContext || window.webkitAudioContext)(), buf = ctx.createBuffer(1, f.length, r.sampleRate); buf.copyToChannel(f, 0);
+          const src = ctx.createBufferSource(); src.buffer = buf; src.playbackRate.value = edge ? 1 : st.speed; src.connect(ctx.destination); src.onended = () => msg(''); src.start(); pvPlay = { src, ctx }; msg('▶ နမူနာ ဖွင့်နေသည်');
+        } catch (e) { msg('✗ ' + ((e && e.message) || e) + (edge ? ' (Edge Worker URL ထည့်ထားလား စစ်ပါ)' : ' (Gemini key ထည့်ထားလား စစ်ပါ)')); }
+        finally { pvBusy = false; btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-play"></i>'; }
+      }
+      function apply() {
+        if (sel && sel !== voiceSelect.value) { voiceSelect.value = sel; fire(voiceSelect); }
+        const nara = document.getElementById('rsNara'); if (nara && nara.value) { const off = document.querySelector('#nvSeg span[data-m="off"]'); if (off) off.click(); } // Nara off → this voice is used
+        const s = spd(); if (s) { s.value = String(st.speed); fire(s); }
+        const p = pitchEl(); if (p) { p.value = String(st.pitch); p.dispatchEvent(new Event('input', { bubbles: true })); }
+        const pa = pauseEl(); if (pa) { const want = st.pause ? (+pa.value > 0.05 ? pa.value : '0.18') : '0.02'; if (pa.value !== want) { pa.value = want; pa.dispatchEvent(new Event('change', { bubbles: true })); } }
+        const k = keepEl(); if (k && k.checked !== st.keep) { k.checked = st.keep; k.dispatchEvent(new Event('change', { bubbles: true })); }
+        paintCard();
+      }
+
+      card.addEventListener('click', openSheet);
+      sheet.addEventListener('click', e => {
+        if (e.target === sheet) return closeSheet();
+        const chip = e.target.closest('.vp-chip'); if (chip) { filter = chip.dataset.f; sheet.querySelectorAll('.vp-chip').forEach(c => c.classList.toggle('on', c === chip)); return paintList(); }
+        if (e.target.closest('#vpSrch')) { const i = q('#vpQ'); i.hidden = !i.hidden; if (!i.hidden) i.focus(); return; }
+        const stp = e.target.closest('.vp-st'); if (stp) { const d = +stp.dataset.d; if (stp.dataset.k === 'sp') { const sp = q('#vpSp'); st.speed = clamp(Math.round((st.speed + d * (+sp.step || 0.05)) * 100) / 100, +sp.min, +sp.max); } else { const pi = q('#vpPi'); st.pitch = clamp(st.pitch + d * (+pi.step || 1), +pi.min, +pi.max); } return paintCtl(); }
+        const row = e.target.closest('.vp-row'); if (!row) return;
+        const pl = e.target.closest('.vp-pl'); if (pl) { sel = row.dataset.v; paintList(); const nb = q('.vp-row.on .vp-pl'); return preview(row.dataset.v, nb || pl); }
+        sel = row.dataset.v; paintList();
+      });
+      q('#vpSp').addEventListener('input', e => { st.speed = +e.target.value; paintCtl(); });
+      q('#vpPi').addEventListener('input', e => { st.pitch = +e.target.value; paintCtl(); });
+      q('#vpPause').addEventListener('change', e => { st.pause = e.target.checked; });
+      q('#vpKeep').addEventListener('change', e => { st.keep = e.target.checked; });
+      q('#vpQ').addEventListener('input', paintList);
+      q('#vpClose').addEventListener('click', closeSheet);
+      q('#vpSelect').addEventListener('click', () => { apply(); closeSheet(); });
+      document.addEventListener('keydown', e => { if (e.key === 'Escape' && !sheet.hidden) closeSheet(); });
+    } catch (e) { /* leave the app untouched */ }
+  }
+  init(); window.addEventListener('DOMContentLoaded', init); window.addEventListener('load', init);
 })();
