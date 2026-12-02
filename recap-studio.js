@@ -2648,7 +2648,9 @@
       function paintCard() {
         const cur = voices().find(v => v.id === curId()), s = spd(), p = pitchEl();
         document.getElementById('vpName').textContent = cur ? cur.name : 'အသံ ရွေးပါ';
-        document.getElementById('vpSub').textContent = [cur && gName(cur.g), cur && cur.tag, 'Speed ' + ((s && +s.value) || 1).toFixed(1) + 'x', cur && cur.id.startsWith('edge:') && p ? 'Pitch ' + (+p.value >= 0 ? '+' : '') + p.value + 'Hz' : ''].filter(Boolean).join(' · ');
+        const subEl = document.getElementById('vpSub'), subTxt = [cur && gName(cur.g), cur && cur.tag, 'Speed ' + ((s && +s.value) || 1).toFixed(1) + 'x', cur && cur.id.startsWith('edge:') && p ? 'Pitch ' + (+p.value >= 0 ? '+' : '') + p.value + 'Hz' : ''].filter(Boolean).join(' · ');
+        subEl.textContent = subTxt;
+        if (cur && /^nara:/.test(cur.id) && NTT()) { const cid = cur.id; NTT().isCached(cid.slice(5)).then(ok => { if (curId() === cid) subEl.textContent = subTxt + ' · ' + (ok ? 'Offline' : 'မဒေါင်းရသေးပါ'); }).catch(() => { /* status is optional */ }); }
       }
       ['input', 'change'].forEach(ev => { voiceSelect.addEventListener(ev, paintCard); const s = spd(), p = pitchEl(); if (s) s.addEventListener(ev, paintCard); if (p) p.addEventListener(ev, paintCard); });
       paintCard();
@@ -2785,6 +2787,7 @@
       }
 
       card.addEventListener('click', openSheet);
+      if (NB() && NTT()) { const hs = document.createElement('style'); hs.textContent = '#nvCard{display:none!important}'; document.head.appendChild(hs); } // the second (Nara) card is hidden only: this one card now shows Nara too
       { const old = document.getElementById('nvSheet'); // the Nara card / Nara tab used to open the small Nara-only sheet: open this full sheet instead (the old sheet's code is untouched)
         if (old) new MutationObserver(() => { if (!old.hidden && NTT() && NB()) { old.hidden = true; openSheet(); } }).observe(old, { attributes: true, attributeFilter: ['hidden'] }); }
       sheet.addEventListener('click', e => {
