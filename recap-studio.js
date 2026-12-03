@@ -12,7 +12,7 @@
   const fmtT = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
   const STEPS = ['Video Import', 'Transcription', 'Translation', 'Voice Over', 'Render'];
   const ST = { file: null, url: '', dur: 0, w: 0, h: 0, subs: [], mixed: null, cues: [], plan: [], done: {}, srcDur: 0, clips: [], subSig: null, keep: false, keepInfo: null };
-  const S = { ratio: '16:9', rot: '0', rotf: 0, size: '720', quality: (['small', 'balanced', 'high'].includes(safeLsGet('neoyangon_recap_quality')) ? safeLsGet('neoyangon_recap_quality') : 'balanced'), mx: 0, my: 0, zoom: 100, fill: 'blur', mirror: 'off', fb: '0', fbColor: '#ffd34d', fbW: 0.7, fbGap: 1.6, fu: '0', fuMir: '1', fuZoom: '1', fuSmart: '0', fuN: 3, fuInt: 4, fuDur: 2, fuPow: 1.15, grain: 0, hue: 0, look: 'none', sub: '1', subSize: 100, subY: 92, subX: 50, subFont: 'def', subColor: '#ffffff', subStroke: '#000000', subStrokeW: 4, subBg: 'none', subBgColor: '#000000', subBgOp: 70, subKaraoke: '0', subHi: '#ffd34d',
+  const S = { ratio: '16:9', rot: '0', rotf: 0, size: '720', quality: (['small', 'balanced', 'high'].includes(safeLsGet('neoyangon_recap_quality')) ? safeLsGet('neoyangon_recap_quality') : 'balanced'), mx: 0, my: 0, zoom: 100, fill: 'blur', fillOp: 100, fillImg: null, mirror: 'off', fb: '0', fbColor: '#ffd34d', fbW: 0.7, fbGap: 1.6, fu: '0', fuMir: '1', fuZoom: '1', fuSmart: '0', fuN: 3, fuInt: 4, fuDur: 2, fuPow: 1.15, grain: 0, hue: 0, look: 'none', sub: '1', subSize: 100, subY: 92, subX: 50, subFont: 'def', subColor: '#ffffff', subStroke: '#000000', subStrokeW: 4, subBg: 'none', subBgColor: '#000000', subBgOp: 70, subKaraoke: '0', subHi: '#ffd34d',
               keepLen: '0', kMode: 'mute', kBg: 100, kPad: 0.15, kMax: '1.5', orig: 0, musicVol: 0.15, autoSrt: '1', items: [], sel: -1, color: '#ffffff', txtFont: 'def', imgShape: 'circle', wm: '0', wmText: '', wmOp: 55, wmSpeed: 100, wmSize: 100, wmLogo: '0', wmLogoImg: null, cover: null, coverDur: '0.5', coverFit: 'crop', coverTexts: [], cvSel: -1,
               cvStyle: { font: 'def', color: '#ffd34d', stroke: '#000000', strokeW: 5, size: 100, bg: 'none' } };
   // ---- shared by the Step 5 SRT editor (5b) and drawPrev ----
@@ -178,7 +178,9 @@
         <div class="rs-panel" data-t="rotate" hidden><h4 class="rs-h4">ROTATE</h4>${tiles('rot', [['0', '0°'], ['90', '90°'], ['180', '180°'], ['270', '270°']])}${rng('rotf', 'Fine rotate', -45, 45, 1, 0, '°')}<button class="rs-btn" type="button" id="rsRotReset">Reset</button><p class="rs-note">90° / 180° / 270° = ဗီဒီယိုကို လှည့်ပေးမယ် (ဖုန်းနဲ့ ဘေးတိုက်ရိုက်ထားတာ ပြင်ဖို့)။ Fine rotate = ထောင့်အနည်းငယ် ပြင်ဖို့ (ဘေးထောင့်တွေ ဖြတ်ကျန်ရင် ZOOM နဲ့ ချဲ့ပါ)။ Preview မှာ ချက်ချင်းမြင်ရပြီး Render မှာလည်း တူတူပါပါမယ်။</p></div>
         <div class="rs-panel" data-t="move" hidden><h4 class="rs-h4">MOVE</h4>${rng('mx', 'Left / right', -50, 50, 1, 0, '%')}${rng('my', 'Up / down', -50, 50, 1, 0, '%')}<button class="rs-btn" data-reset="mx,my">Reset</button></div>
         <div class="rs-panel" data-t="zoom" hidden><h4 class="rs-h4">ZOOM</h4>${rng('zoom', 'Zoom', 100, 200, 1, 100, '%')}<button class="rs-btn" data-reset="zoom">Reset</button></div>
-        <div class="rs-panel" data-t="fill" hidden><h4 class="rs-h4">FILL</h4>${tiles('fill', [['blur', 'Blur'], ['black', 'Black'], ['crop', 'Crop']])}</div>
+        <div class="rs-panel" data-t="fill" hidden><h4 class="rs-h4">FILL</h4>${tiles('fill', [['blur', 'Blur'], ['black', 'Black'], ['crop', 'Crop'], ['image', 'My Photo']])}
+          <div id="rsFillBlur">${rng('fillOp', 'Blur Opacity', 0, 100, 1, 100, '%')}<p class="rs-note">100% = Blur အပြည့် · ကျလာတာနဲ့အမျှ Blur နောက်ခံ ပိုမှိန်ပြီး အနက်ရောင်နဲ့ ရောလာမယ်။ 0% = အနက်ရောင်။ Preview မှာ ချက်ချင်းမြင်ရပြီး Render မှာလည်း တူတူပါပါမယ်။</p></div>
+          <div id="rsFillImg" hidden><label>နောက်ခံပုံ (ဖုန်းထဲက)<input id="rsFillFile" class="rs-in" type="file" accept="image/*"></label><p class="rs-note" id="rsFillHint">ဖုန်းထဲက ပုံတစ်ပုံ ရွေးပါ။ ရွေးထားတဲ့ပုံက ဗီဒီယိုနောက်ခံ အပြည့် ဖြစ်သွားမယ်။ ပုံ မရွေးရသေးရင် နောက်ခံ အနက်ရောင် ဖြစ်နေမယ်။</p></div></div>
         <div class="rs-panel" data-t="mirror" hidden><h4 class="rs-h4">MIRROR</h4>${tiles('mirror', [['off', 'Off'], ['full', 'Full'], ['random', 'Random']])}</div>
         <div class="rs-panel" data-t="frame" hidden><h4 class="rs-h4">FRAME BORDER OVERLAY</h4>${tiles('fb', [['0', 'Off'], ['1', 'On']])}
           <h4 class="rs-h4">COLOR</h4>${cdots('fbColor')}
@@ -1502,7 +1504,8 @@
     const q = ((Math.round((+S.rot || 0) / 90) % 4) + 4) % 4, sw = q % 2 ? vh : vw, sh = q % 2 ? vw : vh, ang = ((+S.rot || 0) + (+S.rotf || 0)) * Math.PI / 180;
     const putRot = (cx, cy, k) => { g.save(); g.translate(cx, cy); if (ang) g.rotate(ang); g.drawImage(v, -vw * k / 2, -vh * k / 2, vw * k, vh * k); g.restore(); };
     g.canvas._subBox = null; g.fillStyle = '#000'; g.fillRect(0, 0, W, H); const f = filterStr();
-    if (S.fill === 'blur') { const s = Math.max(W / sw, H / sh) * (1 + Math.abs(+S.rotf || 0) / 60); g.filter = (f ? f + ' ' : '') + `blur(${Math.round(W / 53)}px)`; putRot(W / 2, H / 2, s); }
+    if (S.fill === 'blur') { const s = Math.max(W / sw, H / sh) * (1 + Math.abs(+S.rotf || 0) / 60); g.filter = (f ? f + ' ' : '') + `blur(${Math.round(W / 53)}px)`; g.globalAlpha = Number.isFinite(+S.fillOp) ? clamp(+S.fillOp, 0, 100) / 100 : 1; putRot(W / 2, H / 2, s); g.globalAlpha = 1; }
+    else if (S.fill === 'image' && S.fillImg && S.fillImg.naturalWidth) { const im = S.fillImg, iw = im.naturalWidth, ih = im.naturalHeight, ik = Math.max(W / iw, H / ih); g.filter = f || 'none'; g.drawImage(im, (W - iw * ik) / 2, (H - ih * ik) / 2, iw * ik, ih * ik); }
     g.filter = f || 'none';
     const fm = fuMotion(o.t), s2 = (S.fill === 'crop' ? Math.max(W / sw, H / sh) : Math.min(W / sw, H / sh)) * S.zoom / 100 * fm.z;
     const flip = o.mirror || (S.fu === '1' && S.fuMir === '1');
@@ -1815,7 +1818,7 @@
     box._paint = paintOn; box.querySelectorAll('.rs-tile').forEach(x => click(x, () => { S[k] = x.dataset.v; paintOn(); if (k === 'subBg') { $('#rsSubBgOpt').hidden = S.subBg === 'none'; saveStyle(); } if (k === 'subKaraoke') { $('#rsKaraokeOpt').hidden = S.subKaraoke !== '1'; saveStyle(); } drawPrev(); if (k === 'quality') safeLsSet('neoyangon_recap_quality', S.quality); if (k === 'quality' || k === 'size' || k === 'ratio') showQEst(); })); paintOn(); });
   showQEst();
   // ---- Frame border + Fair Use: show/hide sub options, remember on this phone ----
-  const FX_KEYS = ['fb', 'fbColor', 'fbW', 'fbGap', 'fu', 'fuMir', 'fuZoom', 'fuSmart', 'fuN', 'fuInt', 'fuDur', 'fuPow'], FX_KEY = 'neoyangon_recap_fx';
+  const FX_KEYS = ['fb', 'fbColor', 'fbW', 'fbGap', 'fu', 'fuMir', 'fuZoom', 'fuSmart', 'fuN', 'fuInt', 'fuDur', 'fuPow', 'fillOp'], FX_KEY = 'neoyangon_recap_fx';
   let fxBoot = true;
   const fuUI = () => {
     const on = S.fu === '1', z = on && S.fuZoom === '1', sm = z && S.fuSmart === '1';
@@ -1824,7 +1827,7 @@
     drawPrev();
   };
   const saveFx = () => { if (!fxBoot) safeLsSet(FX_KEY, JSON.stringify(Object.fromEntries(FX_KEYS.map(k => [k, S[k]])))); };
-  $$('.rs-panel[data-t="frame"], .rs-panel[data-t="fairuse"]').forEach(p => ['click', 'input', 'keydown'].forEach(ev => p.addEventListener(ev, () => setTimeout(() => { fuUI(); saveFx(); }, 0))));
+  $$('.rs-panel[data-t="frame"], .rs-panel[data-t="fairuse"], .rs-panel[data-t="fill"]').forEach(p => ['click', 'input', 'keydown'].forEach(ev => p.addEventListener(ev, () => setTimeout(() => { fuUI(); saveFx(); }, 0))));
   $$('input[data-k]').forEach(i => { const k = i.dataset.k, lab = $('[data-o="' + k + '"]'), show = () => { if (lab) lab.textContent = i.value + i.dataset.u; };
     i.addEventListener('input', () => { S[k] = +i.value; show(); drawPrev(); }); show(); });
   $$('select[data-k]').forEach(s => s.addEventListener('change', () => { S[s.dataset.k] = s.value; drawPrev(); }));
@@ -1863,9 +1866,19 @@
     let saved = {}; try { saved = JSON.parse(safeLsGet(FX_KEY) || '{}') || {}; } catch (err) { /* ignore */ }
     ['fb', 'fu', 'fuMir', 'fuZoom', 'fuSmart'].forEach(k => { if (saved[k] === '0' || saved[k] === '1') S[k] = saved[k]; $('.rs-tiles[data-k="' + k + '"]')._paint(); });
     if (typeof saved.fbColor === 'string' && /^#[0-9a-f]{6}$/i.test(saved.fbColor)) S.fbColor = saved.fbColor; // the colour dots are painted by the .rs-cd block further down
-    ['fbW', 'fbGap', 'fuN', 'fuInt', 'fuDur', 'fuPow'].forEach(k => { const i = $('input[data-k="' + k + '"]'); if (saved[k] !== undefined && Number.isFinite(+saved[k])) { i.value = saved[k]; i.dispatchEvent(new Event('input')); } });
+    ['fbW', 'fbGap', 'fuN', 'fuInt', 'fuDur', 'fuPow', 'fillOp'].forEach(k => { const i = $('input[data-k="' + k + '"]'); if (saved[k] !== undefined && Number.isFinite(+saved[k])) { i.value = saved[k]; i.dispatchEvent(new Event('input')); } });
     fxBoot = false; fuUI();
   })();
+  // ---- FILL: Blur Opacity (Blur only) + My Photo (own picture from the phone as the background) ----
+  const fillUI = () => { $('#rsFillBlur').hidden = S.fill !== 'blur'; $('#rsFillImg').hidden = S.fill !== 'image'; };
+  ['click', 'keydown'].forEach(ev => $('.rs-panel[data-t="fill"]').addEventListener(ev, () => setTimeout(fillUI, 0)));
+  $('#rsFillFile').addEventListener('change', e => {
+    const f = e.target.files[0]; if (!f) return; const img = new Image(), url = URL.createObjectURL(f);
+    img.onload = () => { if (S.fillUrl) URL.revokeObjectURL(S.fillUrl); S.fillUrl = url; S.fillImg = img; S.fill = 'image'; $('.rs-tiles[data-k="fill"]')._paint(); $('#rsFillHint').textContent = f.name; fillUI(); drawPrev(); };
+    img.onerror = () => { URL.revokeObjectURL(url); $('#rsFillHint').textContent = 'ဒီပုံကို ဖတ်လို့မရပါ။ တခြားပုံ ရွေးကြည့်ပါ။'; };
+    img.src = url;
+  });
+  fillUI();
   // ---- LOOK: Grain / Hue / Filter ----
   let lkTab = 'grain';
   const lkText = k => k === 'grain' ? String(S.grain) : (S.hue > 0 ? '+' : S.hue < 0 ? '−' : '') + Math.abs(S.hue) + '°';
