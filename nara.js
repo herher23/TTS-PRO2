@@ -32,6 +32,23 @@
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const openCache = () => (typeof caches !== 'undefined' ? caches.open(CACHE_NAME) : Promise.resolve(null));
   const noop = () => {};
+  // Optional on-screen timing log: it only appears when the page address contains #naradebug (e.g. https://your-site/#naradebug).
+  // Without that, nothing is shown and nothing changes.
+  const DBG = (() => { try { return /naradebug/.test(location.hash); } catch (e) { return false; } })();
+  let dbgBox = null;
+  const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+  const dbg = t => {
+    if (!DBG) return;
+    try {
+      if (!dbgBox) {
+        dbgBox = document.createElement('div');
+        dbgBox.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:2147483647;background:rgba(0,0,0,.85);color:#7cfc00;font:11px/1.4 monospace;padding:6px 8px;white-space:pre-wrap;max-height:40vh;overflow:auto;pointer-events:none';
+        dbgBox.textContent = 'naradebug on\n';
+        document.body.appendChild(dbgBox);
+      }
+      dbgBox.textContent += t + '\n'; dbgBox.scrollTop = dbgBox.scrollHeight;
+    } catch (e) { /* the log is optional */ }
+  };
 
   // ======================= 1. download (does NOT need the engine) =======================
   // Downloads one file into the Cache API (so it is only ever downloaded once).
@@ -126,6 +143,7 @@
       const errs = [];
       for (const s of sources()) {
         try {
+          const tEng = now();
           (say || noop)('Nara engine ရှာနေသည်... (' + s.name + ')');
           const [ort, saga] = await Promise.all([imp(s.ort), imp(s.saga)]);
           if (!ort || !ort.env || !saga || !saga.SagaSynthesizer) throw new Error('engine ဖိုင်ပုံစံ မမှန်ပါ');
@@ -133,8 +151,9 @@
           ort.env.wasm.numThreads = self.crossOriginIsolated ? 4 : 1; // multi-thread only when the page is cross-origin isolated
           ort.env.wasm.proxy = true;                                  // run in a worker so the page does not freeze
           eng = { ort, saga, src: s.name };
+          dbg('engine: ' + s.name + ' · import ' + Math.round(now() - tEng) + ' ms · threads ' + ort.env.wasm.numThreads + ' · isolated ' + !!self.crossOriginIsolated + ' · proxy ' + ort.env.wasm.proxy);
           return eng;
-        } catch (e) { errs.push(s.name + ' → ' + msg(e)); }
+        } catch (e) { errs.push(s.name + ' → ' + msg(e)); dbg('engine source failed: ' + s.name + ' → ' + msg(e)); }
       }
       throw new Error('Nara engine ဖိုင် မရပါ။ (၁) အင်တာနက် စစ်ပါ၊ သို့မဟုတ် (၂) nara/sagapyaw.mjs နဲ့ nara/vendor/ ကို website ထဲ ထည့်ပါ။\n' + errs.join('\n'));
     })().finally(() => { engJob = null; });
@@ -144,7 +163,8 @@
   let cur = null, chain = Promise.resolve();
   async function useVoice(id, say) {
     say = say || noop;
-    if (cur && cur.id === id) return cur.synth;
+    if (cur && cur.id === id) { dbg('voice ' + id + ' already loaded (no reload)'); return cur.synth; }
+    const tV = now();
     // 1) the voice files first (downloads them when they are not on the phone yet)
     let encoder, decoder, metadata;
     try {
@@ -153,12 +173,16 @@
       encoder = await load(urlOf(id, FILES[0]), noop, true);
       decoder = await load(urlOf(id, FILES[1]), noop, true);
       metadata = JSON.parse(new TextDecoder().decode(await load(urlOf(id, FILES[2]), noop, true)));
+      dbg('voice files read from cache: ' + Math.round(now() - tV) + ' ms');
     } catch (e) { throw new Error(msg(e)); }
     // 2) then the engine
+    const tE2 = now();
     const { ort, saga } = await engine(say);
+    dbg('engine ready: ' + Math.round(now() - tE2) + ' ms');
     if (cur) { try { cur.synth.dispose(); } catch (e) { /* already released */ } cur = null; } // never two voices in memory
     say('Nara ' + nameOf(id) + ' ပြင်ဆင်နေသည်... (ခဏစောင့်ပါ)');
     let synth;
+    const tS = now();
     try { synth = await saga.SagaSynthesizer.create(ort, { encoder, decoder, metadata }); }
     catch (e) {
       if (!ort.env.wasm.proxy) throw new Error('Model load မရပါ: ' + msg(e));
@@ -166,6 +190,7 @@
       try { synth = await saga.SagaSynthesizer.create(ort, { encoder, decoder, metadata }); }
       catch (e2) { throw new Error('Model load မရပါ: ' + msg(e2)); }
     }
+    dbg('model session created: ' + Math.round(now() - tS) + ' ms · total voice load ' + Math.round(now() - tV) + ' ms');
     cur = { id, synth };
     return synth;
   }
@@ -193,8 +218,10 @@
   function synth(text) {
     const job = chain.then(async () => {
       if (!cur) throw new Error('Nara voice မပြင်ဆင်ရသေးပါ');
+      const tY = now();
       const f = await cur.synth.synthesize(String(text));
       if (!f || !f.length) throw new Error('အသံ မထွက်ပါ');
+      dbg('synthesize: ' + Math.round(now() - tY) + ' ms · audio ' + (f.length / SR).toFixed(1) + ' s');
       return toPcm(f);
     });
     chain = job.catch(() => {});
