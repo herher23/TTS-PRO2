@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thread check</title>
+<style>
+  body{font-family:system-ui,sans-serif;background:#111;color:#eee;margin:0;padding:20px;line-height:1.6}
+  h1{font-size:20px;margin:0 0 16px}
+  .row{background:#1c1c1c;border-radius:10px;padding:12px 14px;margin:10px 0;word-break:break-all}
+  .k{color:#9aa;font-size:13px}
+  .v{font-size:18px;font-weight:700}
+  .ok{color:#4ade80}.bad{color:#f87171}
+  .big{font-size:22px;font-weight:800;padding:16px;border-radius:12px;margin:16px 0}
+  .big.ok{background:#12301f}.big.bad{background:#3a1414}
+</style>
+</head>
+<body>
+<h1>Nara thread check</h1>
+<div id="verdict" class="big">...</div>
+<div class="row"><div class="k">self.crossOriginIsolated</div><div class="v" id="iso">...</div></div>
+<div class="row"><div class="k">SharedArrayBuffer</div><div class="v" id="sab">...</div></div>
+<div class="row"><div class="k">Cross-Origin-Opener-Policy (header)</div><div class="v" id="coop">...</div></div>
+<div class="row"><div class="k">Cross-Origin-Embedder-Policy (header)</div><div class="v" id="coep">...</div></div>
+<div class="row"><div class="k">CPU cores (navigator.hardwareConcurrency)</div><div class="v" id="cores">...</div></div>
+<div class="row"><div class="k">URL</div><div class="v" id="url" style="font-size:14px">...</div></div>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var iso = !!self.crossOriginIsolated;
+  $('iso').textContent = String(iso);
+  $('iso').className = 'v ' + (iso ? 'ok' : 'bad');
+  $('sab').textContent = typeof SharedArrayBuffer !== 'undefined' ? 'available' : 'NOT available';
+  $('cores').textContent = String(navigator.hardwareConcurrency || 'unknown');
+  $('url').textContent = location.href;
+  var v = $('verdict');
+  if (iso) { v.className = 'big ok'; v.textContent = 'OK: Nara will use 4 threads'; }
+  else { v.className = 'big bad'; v.textContent = 'NOT isolated: Nara uses 1 thread'; }
+  fetch(location.href, { cache: 'no-store' }).then(function (r) {
+    $('coop').textContent = r.headers.get('cross-origin-opener-policy') || '(missing)';
+    $('coep').textContent = r.headers.get('cross-origin-embedder-policy') || '(missing)';
+  }).catch(function (e) {
+    $('coop').textContent = 'fetch failed: ' + e;
+    $('coep').textContent = 'fetch failed: ' + e;
+  });
+})();
+</script>
+</body>
+</html>
