@@ -2664,7 +2664,7 @@
           const id = o.value, txt = o.textContent.trim(); let g = '', name = txt, style = '', tag = 'Gemini', native = false;
           if (/^edge:/.test(id)) {
             const k = /thiha/i.test(id) ? 'thiha' : /nilar/i.test(id) ? 'nilar' : ''; tag = 'Edge'; native = true;
-            if (k) { name = EDGE_MM[k][0]; g = EDGE_MM[k][1]; } else name = txt.replace(/\s*·\s*Edge TTS\s*$/i, '');
+            if (k) { name = id.indexOf('@') < 0 ? EDGE_MM[k][0] : txt.replace(/\s*·\s*Edge TTS\s*$/i, ''); g = EDGE_MM[k][1]; } else name = txt.replace(/\s*·\s*Edge TTS\s*$/i, '');
           } else {
             const m = txt.match(/^([♂♀])\s*/);
             if (m) { g = m[1] === '♂' ? 'm' : 'f'; const p = txt.slice(m[0].length).split(' · '); name = p[0]; style = p.slice(1).join(' · '); }
@@ -2895,7 +2895,7 @@
   }
   function optName(v) {
     const k = /thiha/i.test(v.id) ? 'thiha' : /nilar/i.test(v.id) ? 'nilar' : '';
-    return k ? EDGE_NAME[k] + ' · Edge' : String(v.name);
+    return k ? (String(v.id).indexOf('@') < 0 ? EDGE_NAME[k] + ' · Edge' : String(v.name).replace(/\s*·\s*Edge TTS\s*$/i, '') + ' · Edge') : String(v.name);
   }
   function start() {
     try {

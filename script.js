@@ -88,6 +88,13 @@ let cyberReverbActive = false;
 const VOICES = [
     { id: "edge:my-MM-ThihaNeural", name: "Thiha (ကျား) · Edge TTS", detail: "မြန်မာ အမျိုးသားအသံ — Microsoft Edge (အခမဲ့၊ Gemini key မလို)" },
     { id: "edge:my-MM-NilarNeural", name: "Nilar (မ) · Edge TTS", detail: "မြန်မာ အမျိုးသမီးအသံ — Microsoft Edge (အခမဲ့၊ Gemini key မလို)" },
+    // Edge preset voices: the SAME Microsoft voice (Thiha / Nilar) with its pitch (Hz) and speed (%) shifted. id = edge:<voice>@<pitchHz>,<rate%>
+    { id: "edge:my-MM-ThihaNeural@-20,-5", name: "သီဟ · အသံနက် · Edge TTS", detail: "Thiha အသံကို နိမ့်ပြီး နည်းနည်း နှေးအောင် ချိန်ထားသည် — Microsoft Edge (အခမဲ့၊ Gemini key မလို)" },
+    { id: "edge:my-MM-ThihaNeural@15,5", name: "သီဟ · အသံပါး · Edge TTS", detail: "Thiha အသံကို မြင့်ပြီး နည်းနည်း မြန်အောင် ချိန်ထားသည် — Microsoft Edge (အခမဲ့၊ Gemini key မလို)" },
+    { id: "edge:my-MM-ThihaNeural@-8,-12", name: "သီဟ · တည်ငြိမ် · Edge TTS", detail: "Thiha အသံကို တည်ငြိမ်နှေးကွေးအောင် ချိန်ထားသည် — Microsoft Edge (အခမဲ့၊ Gemini key မလို)" },
+    { id: "edge:my-MM-NilarNeural@-10,-5", name: "နီလာ · အသံနူး · Edge TTS", detail: "Nilar အသံကို နူးညံ့အောင် ချိန်ထားသည် — Microsoft Edge (အခမဲ့၊ Gemini key မလို)" },
+    { id: "edge:my-MM-NilarNeural@15,5", name: "နီလာ · အသံကြည် · Edge TTS", detail: "Nilar အသံကို မြင့်ပြီး နည်းနည်း မြန်အောင် ချိန်ထားသည် — Microsoft Edge (အခမဲ့၊ Gemini key မလို)" },
+    { id: "edge:my-MM-NilarNeural@0,-12", name: "နီလာ · တည်ငြိမ် · Edge TTS", detail: "Nilar အသံကို တည်ငြိမ်နှေးကွေးအောင် ချိန်ထားသည် — Microsoft Edge (အခမဲ့၊ Gemini key မလို)" },
     { id: "Puck", name: "Puck (Upbeat & Energetic)", detail: "တက်ကြွပြီး ကြည်လင်သော အသံ (Energetic, high clarity)" },
     { id: "Charon", name: "Charon (Informative News)", detail: "သတင်းထုတ်ပြန်ချက်နှင့် တည်ငြိမ်သောအသံ (Clear news tone)" },
     { id: "Kore", name: "Kore (Firm & Direct)", detail: "ပြတ်သားပြီး အာဏာရှိသောအသံ (Direct & authoritative)" },
@@ -722,6 +729,12 @@ function readTtsSettings() {
     TTS_CHUNK_TIMEOUT_SEC = n('ttsTimeout', 60, 10); TTS_MAX_RETRIES = n('ttsRetries', 3, 1);
 }
 async function edgeSynthesize(text, voiceId) {
+    // preset voices look like "my-MM-ThihaNeural@-20,-5" (pitch Hz shift, speed % shift): same Microsoft voice, shifted prosody.
+    // Normal voices (no "@") go through exactly as before.
+    let pitchAdd = 0, rateAdd = 0;
+    const pm = String(voiceId).match(/^([^@]+)@(-?\d+)(?:,(-?\d+))?$/);
+    if (pm) { voiceId = pm[1]; pitchAdd = parseInt(pm[2], 10); rateAdd = parseInt(pm[3] || '0', 10); }
+    const shifted = (cur, add, lo, hi, unit) => { if (!add) return cur; const n = Math.max(lo, Math.min(hi, (parseInt(cur, 10) || 0) + add)); return (n < 0 ? '-' : '+') + Math.abs(n) + unit; };
     const url = (safeLsGet(LS_EDGE_URL) || '').trim();
     if (!/^https?:\/\//.test(url)) throw new Error('Edge Worker URL မထည့်ရသေးပါ (Text to Speech tab → Edge TTS Worker URL)');
     let last;
@@ -730,7 +743,7 @@ async function edgeSynthesize(text, voiceId) {
         const ctl = new AbortController(); activeTtsControllers.push(ctl);
         const timer = setTimeout(() => ctl.abort(), TTS_CHUNK_TIMEOUT_SEC * 1000);
         try {
-            const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, voice: voiceId, rate: EDGE_PROSODY.rate, pitch: EDGE_PROSODY.pitch }), signal: ctl.signal });
+            const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, voice: voiceId, rate: shifted(EDGE_PROSODY.rate, rateAdd, -50, 100, '%'), pitch: shifted(EDGE_PROSODY.pitch, pitchAdd, -200, 200, 'Hz') }), signal: ctl.signal });
             clearTimeout(timer);
             if (!r.ok) throw new Error('Edge HTTP ' + r.status + ' ' + (await r.text()).slice(0, 100));
             edgeDecodeCtx = edgeDecodeCtx || new (window.AudioContext || window.webkitAudioContext)();
