@@ -215,7 +215,7 @@
   }
 
   // diagnostic: tells which engine source works (used by the "Engine စစ်မည်" button)
-  async function checkEngine(say) { const e = await engine(say); return e.src; }
+  async function checkEngine(say) { const e = await engine(say); return e.src + ' · thread ' + e.ort.env.wasm.numThreads + (self.crossOriginIsolated ? '' : ' (cross-origin isolated မဟုတ်ပါ → 1 thread)'); }
 
   window.NaraTTS = { voices: VOICES, sizeMB: VOICE_MB, nameOf, isCached, download, prepare, synth, preview, remove, checkEngine };
 })();
