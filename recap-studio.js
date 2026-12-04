@@ -12,7 +12,7 @@
   const fmtT = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
   const STEPS = ['Video Import', 'Transcription', 'Translation', 'Voice Over', 'Render'];
   const ST = { file: null, url: '', dur: 0, w: 0, h: 0, subs: [], mixed: null, cues: [], plan: [], done: {}, srcDur: 0, clips: [], subSig: null, keep: false, keepInfo: null };
-  const S = { ratio: '16:9', rot: '0', rotf: 0, size: '720', quality: (['small', 'balanced', 'high'].includes(safeLsGet('neoyangon_recap_quality')) ? safeLsGet('neoyangon_recap_quality') : 'balanced'), mx: 0, my: 0, zoom: 100, fill: 'blur', fillOp: 100, fillBlur: 50, fillBg: '#000000', fillImg: null, mirror: 'off', fb: '0', fbColor: '#ffd34d', fbW: 0.7, fbGap: 1.6, fu: '0', fuMir: '1', fuZoom: '1', fuSmart: '0', fuN: 3, fuInt: 4, fuDur: 2, fuPow: 1.15, grain: 0, hue: 0, look: 'none', sub: '1', subSize: 100, subY: 92, subX: 50, subFont: 'def', subColor: '#ffffff', subStroke: '#000000', subStrokeW: 4, subBg: 'none', subBgColor: '#000000', subBgOp: 70, subKaraoke: '0', subHi: '#ffd34d',
+  const S = { ratio: '16:9', rot: '0', rotf: 0, size: '720', quality: (['small', 'balanced', 'high'].includes(safeLsGet('neoyangon_recap_quality')) ? safeLsGet('neoyangon_recap_quality') : 'balanced'), mx: 0, my: 0, zoom: 100, fill: 'blur', fillOp: 100, fillBlur: 50, fillBg: '#000000', fillImg: null, mirror: 'off', fb: '0', fbColor: '#ffd34d', fbW: 0.7, fbGap: 1.6, fbV: 'none', fbVOp: 100, fu: '0', fuMir: '1', fuZoom: '1', fuSmart: '0', fuN: 3, fuInt: 4, fuDur: 2, fuPow: 1.15, grain: 0, hue: 0, look: 'none', sub: '1', subSize: 100, subY: 92, subX: 50, subFont: 'def', subColor: '#ffffff', subStroke: '#000000', subStrokeW: 4, subBg: 'none', subBgColor: '#000000', subBgOp: 70, subKaraoke: '0', subHi: '#ffd34d',
               keepLen: '0', kMode: 'mute', kBg: 100, kPad: 0.15, kMax: '1.5', orig: 0, musicVol: 0.15, autoSrt: '1', items: [], sel: -1, color: '#ffffff', txtFont: 'def', imgShape: 'circle', wm: '0', wmText: '', wmOp: 55, wmSpeed: 100, wmSize: 100, wmLogo: '0', wmLogoImg: null, cover: null, coverDur: '0.5', coverFit: 'crop', coverTexts: [], cvSel: -1,
               cvStyle: { font: 'def', color: '#ffd34d', stroke: '#000000', strokeW: 5, size: 100, bg: 'none' } };
   // ---- shared by the Step 5 SRT editor (5b) and drawPrev ----
@@ -186,6 +186,9 @@
         <div class="rs-panel" data-t="frame" hidden><h4 class="rs-h4">FRAME BORDER OVERLAY</h4>${tiles('fb', [['0', 'Off'], ['1', 'On']])}
           <h4 class="rs-h4">COLOR</h4>${cdots('fbColor')}
           ${rng('fbW', 'Stroke Thickness', 0.2, 3, 0.1, 0.7, '%')}${rng('fbGap', 'Edge Separation Gap', 0, 6, 0.1, 1.6, '%')}
+          <h4 class="rs-h4">ANIMATION FRAME (Neon / Glow)</h4>${tiles('fbV', [['none', 'Off'], ['neon', 'Neon Light'], ['glow', 'Glowing Frame']])}
+          ${rng('fbVOp', 'Animation Strength', 10, 100, 5, 100, '%')}
+          <p class="rs-note">Animation Frame = Neon / Glowing ဘောင် ဗီဒီယိုနှစ်ခု (frame-neon-loop.mp4 · frame-glow-black.mp4) ကို ဗီဒီယိုပေါ်မှာ ပတ်ပြီး ပြေးနေစေပါတယ် (အနက်ရောင် နောက်ခံက အလိုအလျောက် ပျောက်ပါတယ်)။ အပေါ်က ဘောင်ကွပ် (On/Off) နဲ့ တွဲသုံးလို့ရပါတယ်။ ဖိုင်နှစ်ခုက index.html နဲ့ folder တူတူထဲမှာ ရှိရပါမယ်။ ဒေါင်လိုက် ratio (9:16 စသည်) မှာ ဘောင်ကို ၉၀° လှည့်ပြီး တင်ပေးပါတယ်။ Preview မှာ ချက်ချင်းမြင်ရပြီး Render နဲ့ Fast render နှစ်ခုလုံးမှာ ပါပါမယ်။</p>
           <p class="rs-note">ဗီဒီယိုပေါ်မှာ ဘောင်ကွပ်တစ်ခု ထည့်ပေးပါမယ် (စာတန်းနဲ့ Overlay တွေက ဘောင်အပေါ်မှာ ရှိပါမယ်)။ Preview မှာ ချက်ချင်းမြင်ရပြီး Render မှာလည်း တူတူပါပါမယ်။</p></div>
         <div class="rs-panel" data-t="fairuse" hidden><h4 class="rs-h4">FAIR USE ZOOM &amp; MIRROR</h4>${tiles('fu', [['0', 'Off'], ['1', 'On']])}
           <div id="rsFuBox" hidden>
@@ -1576,6 +1579,47 @@
     g.save(); g.lineWidth = lw; g.strokeStyle = S.fbColor; g.lineJoin = 'miter';
     g.strokeRect(gap + lw / 2, gap + lw / 2, W - 2 * gap - lw, H - 2 * gap - lw); g.restore();
   }
+  // ---- Frame border ANIMATION: neon / glowing frame mp4 loops, painted with 'screen' so their black background disappears ----
+  // The two files sit next to index.html. Preview = a looping muted <video>. Start render = its own looping <video> that plays while recording.
+  // Fast render = its own <video> that is SEEKED to the output time of every painted picture (the files have a key frame every 5 pictures, so a seek is cheap).
+  const FBV = { neon: 'frame-neon-loop.mp4', glow: 'frame-glow-black.mp4' };
+  const fbvMake = kind => { const v = document.createElement('video'); v.muted = true; v.defaultMuted = true; v.loop = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'auto'; v.src = FBV[kind]; return v; };
+  const fbvPrev = {};
+  function fbPrevVideo() {
+    const k = S.fbV; if (!FBV[k]) return null;
+    if (!fbvPrev[k]) {
+      const nv = fbvMake(k); fbvPrev[k] = nv;
+      nv.addEventListener('loadeddata', () => { try { drawPrev(); } catch (err) { /* redraws on the next tick */ } });
+      nv.addEventListener('error', () => { if (!nv._warned) { nv._warned = true; log('⚠ ' + FBV[k] + ' ဖွင့်မရပါ — index.html နဲ့ folder တူတူထဲမှာ ထည့်ထားပါ'); } });
+    }
+    const v = fbvPrev[k]; if (v.paused) v.play().catch(() => {}); return v;
+  }
+  // loads a private copy for a render (null + a warning in the log when the file cannot be opened)
+  async function fbvLoad(kind) {
+    if (!FBV[kind]) return null; const v = fbvMake(kind);
+    try {
+      await new Promise((ok, no) => { const tm = setTimeout(() => no(new Error('load ကြာလွန်းနေပါတယ်')), 15000); v.onloadeddata = () => { clearTimeout(tm); ok(); }; v.onerror = () => { clearTimeout(tm); no(new Error('ဖွင့်မရပါ')); }; });
+      return v;
+    } catch (err) {
+      log('⚠ Animation Frame (' + FBV[kind] + ') ' + ((err && err.message) || err) + ' — ဒီ Animation မပါဘဲ Render လုပ်မည်');
+      try { v.removeAttribute('src'); v.load(); } catch (e) { /* gone */ }
+      return null;
+    }
+  }
+  function drawFrameVideo(g, W, H, fv) {
+    if (!fv || !fv.videoWidth || fv.readyState < 2) return;
+    g.save(); g.globalCompositeOperation = 'screen'; g.globalAlpha = clamp((+S.fbVOp || 100) / 100, 0.1, 1);
+    if (H > W) { g.translate(W, 0); g.rotate(Math.PI / 2); g.drawImage(fv, 0, 0, H, W); } // upright picture: turn the 16:9 frame so its thickness is not squashed
+    else g.drawImage(fv, 0, 0, W, H);
+    g.restore();
+  }
+  // Fast render: show the loop at output time o (not real time, so the video has to be moved to that moment)
+  async function fbSeek(fv, o) {
+    const d = fv && fv.duration; if (!d || !isFinite(d)) return;
+    const want = Math.max(0, Math.min(Math.floor((Math.max(o, 0) % d) * 30) / 30, d - 0.05));
+    if (Math.abs(fv.currentTime - want) < 0.02 && !fv.seeking) return;
+    await new Promise(ok => { let tm = 0; const done = () => { clearTimeout(tm); fv.removeEventListener('seeked', done); ok(); }; fv.addEventListener('seeked', done); tm = setTimeout(done, 1500); fv.currentTime = want; });
+  }
   // ---- Step 5 · Overlay: TEXT ANIMATION (15 styles, inspired by the "Top 15 text presets" video) ----
   // Time based (t = output time in seconds), so the preview, Render and Fast render all draw the same picture.
   // An animated text plays its intro (1.3 s) and then stays on screen; it repeats every `animLoop` seconds (0 = only once, at the start).
@@ -1697,6 +1741,7 @@
     g.save(); if (flip) { g.translate(W, 0); g.scale(-1, 1); } putRot(W / 2 + S.mx / 100 * W + fm.px * W, H / 2 + S.my / 100 * H + fm.py * H, s2); g.restore(); g.filter = 'none';
     if (S.grain > 0) drawGrain(g, W, H);
     if (S.fb === '1') drawFrameBorder(g, W, H);
+    if (S.fbV !== 'none') drawFrameVideo(g, W, H, 'fv' in o ? o.fv : fbPrevVideo());
     S.items.forEach(it => { if (it.type !== 'blur') return; const b = bounds(it, W, H, g); g.save(); g.beginPath(); g.rect(b.x0, b.y0, b.w, b.h); g.clip(); g.globalAlpha = it.op == null ? 1 : it.op; g.filter = `blur(${Math.round(W / 40)}px)`; g.drawImage(g.canvas, 0, 0); g.restore(); });
     g.textAlign = 'center'; g.lineJoin = 'round';
     S.items.forEach(it => {
@@ -1914,6 +1959,14 @@
   pv.addEventListener('play', () => { ico('pause'); if (!praf) ploop(); }); pv.addEventListener('pause', () => ico('play'));
   pv.addEventListener('play', () => { const o = $('#rsOut video'); if (o && !o.paused) o.pause(); }); // Output player ကို တစ်ပြိုင်နက် မပြေးစေဘူး
   $('#rsPP').addEventListener('click', () => { if (!pv.videoWidth) return log('⚠ ဗီဒီယို အရင်ရွေးပါ'); pv.paused ? pv.play() : pv.pause(); });
+  // the animated frame keeps moving while the preview is paused (about 10 pictures a second; not while a render is running)
+  setInterval(() => {
+    try {
+      if (S.fbV === 'none') { for (const k in fbvPrev) if (!fbvPrev[k].paused) fbvPrev[k].pause(); return; }
+      if (!pv.paused || pv.seeking || document.hidden || $('#rsPage').hidden || !$('#rsStopR').disabled) return;
+      drawPrev();
+    } catch (err) { /* next tick */ }
+  }, 100);
   $('#rsSeek').addEventListener('input', () => { seeking = true; pv.currentTime = e2s($('#rsSeek').value / 1000 * (edDur() || pv.duration || 0)); });
   // <rsfs>
   // Full-screen preview (like the reference app): a landscape view that is turned by CSS, so the phone does NOT have to be rotated.
@@ -2004,7 +2057,7 @@
     box._paint = paintOn; box.querySelectorAll('.rs-tile').forEach(x => click(x, () => { S[k] = x.dataset.v; paintOn(); if (k === 'subBg') { $('#rsSubBgOpt').hidden = S.subBg === 'none'; saveStyle(); } if (k === 'subKaraoke') { $('#rsKaraokeOpt').hidden = S.subKaraoke !== '1'; saveStyle(); } drawPrev(); if (k === 'quality') safeLsSet('neoyangon_recap_quality', S.quality); if (k === 'quality' || k === 'size' || k === 'ratio') showQEst(); })); paintOn(); });
   showQEst();
   // ---- Frame border + Fair Use: show/hide sub options, remember on this phone ----
-  const FX_KEYS = ['fb', 'fbColor', 'fbW', 'fbGap', 'fu', 'fuMir', 'fuZoom', 'fuSmart', 'fuN', 'fuInt', 'fuDur', 'fuPow', 'fillOp', 'fillBlur', 'fillBg'], FX_KEY = 'neoyangon_recap_fx';
+  const FX_KEYS = ['fb', 'fbColor', 'fbW', 'fbGap', 'fbV', 'fbVOp', 'fu', 'fuMir', 'fuZoom', 'fuSmart', 'fuN', 'fuInt', 'fuDur', 'fuPow', 'fillOp', 'fillBlur', 'fillBg'], FX_KEY = 'neoyangon_recap_fx';
   let fxBoot = true;
   const fuUI = () => {
     const on = S.fu === '1', z = on && S.fuZoom === '1', sm = z && S.fuSmart === '1';
@@ -2051,9 +2104,10 @@
   (() => { // restore Frame border + Fair Use settings
     let saved = {}; try { saved = JSON.parse(safeLsGet(FX_KEY) || '{}') || {}; } catch (err) { /* ignore */ }
     ['fb', 'fu', 'fuMir', 'fuZoom', 'fuSmart'].forEach(k => { if (saved[k] === '0' || saved[k] === '1') S[k] = saved[k]; $('.rs-tiles[data-k="' + k + '"]')._paint(); });
+    if (saved.fbV === 'none' || FBV[saved.fbV]) S.fbV = saved.fbV; $('.rs-tiles[data-k="fbV"]')._paint();
     if (typeof saved.fbColor === 'string' && /^#[0-9a-f]{6}$/i.test(saved.fbColor)) S.fbColor = saved.fbColor; // the colour dots are painted by the .rs-cd block further down
     if (typeof saved.fillBg === 'string' && /^#[0-9a-f]{6}$/i.test(saved.fillBg)) S.fillBg = saved.fillBg;
-    ['fbW', 'fbGap', 'fuN', 'fuInt', 'fuDur', 'fuPow', 'fillOp', 'fillBlur'].forEach(k => { const i = $('input[data-k="' + k + '"]'); if (saved[k] !== undefined && Number.isFinite(+saved[k])) { i.value = saved[k]; i.dispatchEvent(new Event('input')); } });
+    ['fbW', 'fbGap', 'fbVOp', 'fuN', 'fuInt', 'fuDur', 'fuPow', 'fillOp', 'fillBlur'].forEach(k => { const i = $('input[data-k="' + k + '"]'); if (saved[k] !== undefined && Number.isFinite(+saved[k])) { i.value = saved[k]; i.dispatchEvent(new Event('input')); } });
     fxBoot = false; fuUI();
   })();
   // ---- FILL: Blur Opacity (Blur only) + My Photo (own picture from the phone as the background) ----
@@ -2616,6 +2670,7 @@
     const intro = S.cover ? +S.coverDur : 0; if (intro) drawCover(g, W, H); // the very first recorded frame is the thumbnail
     const v = document.createElement('video'); v.playsInline = true; v.preload = 'auto'; v.src = ST.url;
     await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error('ဗီဒီယို ဖွင့်မရပါ')); });
+    const fv = await fbvLoad(S.fbV); if (fv) fv.play().catch(() => {});
     const ac = new (window.AudioContext || window.webkitAudioContext)(); await ac.resume(); const dest = ac.createMediaStreamDestination();
     const vs = ac.createBufferSource(); if (ST.mixed) { vs.buffer = ST.mixed; vs.connect(dest); } const oVol = keep ? S.kBg / 100 : noV ? (S.orig > 0 ? S.orig : 1) : S.orig;
     let duck = null, duckAt = () => {};
@@ -2634,7 +2689,7 @@
     const plan = ST.plan, cues = ST.cues, last = plan[plan.length - 1], total = last ? last.o + last.len : 1; let pi = -1, t0 = 0, ended = false;
     let wake = null; try { wake = await navigator.wakeLock.request('screen'); } catch (e) { /* optional */ }
     const btn = $('#rsStopR'); btn.disabled = false;
-    const finish = () => { if (ended) return; ended = true; v.pause(); try { vs.stop(); ms && ms.stop(); } catch (e) { /* stopped */ } rec.stop(); };
+    const finish = () => { if (ended) return; ended = true; v.pause(); if (fv) fv.pause(); try { vs.stop(); ms && ms.stop(); } catch (e) { /* stopped */ } rec.stop(); };
     btn.onclick = finish; v.onended = finish; const done = new Promise(ok => { rec.onstop = ok; });
     function frame() {
       if (ended) return; const ot = ac.currentTime - t0;
@@ -2644,17 +2699,17 @@
       if (og) { const gv = oVol * volAt(v.currentTime); if (Math.abs(og.gain.value - gv) > 0.001) og.gain.setTargetAtTime(gv, ac.currentTime, 0.02); }
       if (ot > total + (keep ? 0.02 : 0.3)) return finish();
       const cu = S.sub === '1' ? cues.find(x => ot >= x.a && ot < x.b) : null;
-      paint(g, W, H, v, { mirror: mirrorAt(Math.max(pi, 0)), text: cu ? cu.text : '', sel: false, t: Math.max(ot, 0), p: cu ? (ot - cu.a) / Math.max(cu.b - cu.a, 1e-6) : 0 }); prog('Step 5 · Render', clamp(ot / total, 0, 1), fmtT(Math.max(ot, 0)) + ' / ' + fmtT(total) + ' · ကျန် ' + fmtT(Math.max(total - ot, 0))); requestAnimationFrame(frame);
+      paint(g, W, H, v, { mirror: mirrorAt(Math.max(pi, 0)), text: cu ? cu.text : '', sel: false, t: Math.max(ot, 0), p: cu ? (ot - cu.a) / Math.max(cu.b - cu.a, 1e-6) : 0, fv }); prog('Step 5 · Render', clamp(ot / total, 0, 1), fmtT(Math.max(ot, 0)) + ' / ' + fmtT(total) + ' · ကျန် ' + fmtT(Math.max(total - ot, 0))); requestAnimationFrame(frame);
     }
     log('Render စတင်ပြီ — စာမျက်နှာကို မပိတ်ပါနဲ့'); rec.start(1000);
     t0 = ac.currentTime + 0.15 + intro; if (ST.mixed) vs.start(t0); ms && ms.start(t0 - intro); // narration waits for the thumbnail; music starts with it
     if (intro || keep) { // same-length mode: the video must start together with the narration, not 0.15 s before it
       if (keep) { if (!gapFix(v)) finish(); duckAt(v.currentTime, true); }
       if (plan.length && Math.abs(v.currentTime - e2s(plan[0].va)) > 0.6) v.currentTime = e2s(plan[0].va);
-      await new Promise(ok => { const hold = () => { if (ended || ac.currentTime >= t0) return ok(); if (intro) { drawCover(g, W, H); prog('Step 5 · Thumbnail ထည့်နေသည်', null, intro + 's'); } else paint(g, W, H, v, { mirror: mirrorAt(0), text: '', sel: false, t: 0 }); requestAnimationFrame(hold); }; hold(); });
+      await new Promise(ok => { const hold = () => { if (ended || ac.currentTime >= t0) return ok(); if (intro) { drawCover(g, W, H); prog('Step 5 · Thumbnail ထည့်နေသည်', null, intro + 's'); } else paint(g, W, H, v, { mirror: mirrorAt(0), text: '', sel: false, t: 0, fv }); requestAnimationFrame(hold); }; hold(); });
     }
     if (!ended) { await v.play(); frame(); }
-    await done; if (wake) wake.release(); ac.close(); btn.disabled = true; prog('Step 5 · ဖိုင် ပြင်ဆင်နေသည်', null, 'ဗီဒီယိုကို ပေါင်းစည်းနေသည်');
+    await done; if (fv) { try { fv.pause(); fv.removeAttribute('src'); fv.load(); } catch (e) { /* gone */ } } if (wake) wake.release(); ac.close(); btn.disabled = true; prog('Step 5 · ဖိုင် ပြင်ဆင်နေသည်', null, 'ဗီဒီယိုကို ပေါင်းစည်းနေသည်');
     const type = rec.mimeType || mime || 'video/webm', ext = type.includes('mp4') ? 'mp4' : 'webm'; let vblob = new Blob(parts, { type: type.split(';')[0] });
     if (!vblob.size) throw new Error('Render ထွက်လာတဲ့ဖိုင် ဗလာဖြစ်နေသည် — ပြန်ကြိုးစားပါ');
     if (ext === 'mp4') { // Chrome's recorder writes a fragmented MP4 -> VN / CapCut read a wrong (very short) duration; rewrite it as a normal MP4
@@ -2745,6 +2800,7 @@
     const v = document.createElement('video'); v.playsInline = true; v.muted = true; v.preload = 'auto'; v.src = ST.url;
     await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error('ဗီဒီယို ဖွင့်မရပါ')); });
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
+    const fv = await fbvLoad(S.fbV);
     const mux = new M.Muxer({ target: new M.ArrayBufferTarget(), video: { codec: 'avc', width: W, height: H }, audio: { codec: 'aac', numberOfChannels: 2, sampleRate: SR }, fastStart: 'in-memory', firstTimestampBehavior: 'offset' });
     let encErr = null, venc = null, aenc = null, wake = null, fin = false, stopped = false, fail = null; const btn = $('#rsStopR');
     try {
@@ -2762,7 +2818,7 @@
       const cueAt = o => S.sub === '1' ? cues.find(x => o >= x.a && o < x.b) : null;
       const shoot = async o => {
         const cap = Math.min(o, total); if ((fi - nIntro) / FPS > cap + 1e-9) return;
-        const cu = cueAt(o); paint(g, W, H, v, { mirror: mirrorAt(Math.max(pi, 0)), text: cu ? cu.text : '', sel: false, t: Math.max(o, 0), p: cu ? (o - cu.a) / Math.max(cu.b - cu.a, 1e-6) : 0 });
+        const cu = cueAt(o); if (fv) await fbSeek(fv, o); paint(g, W, H, v, { mirror: mirrorAt(Math.max(pi, 0)), text: cu ? cu.text : '', sel: false, t: Math.max(o, 0), p: cu ? (o - cu.a) / Math.max(cu.b - cu.a, 1e-6) : 0, fv });
         while ((fi - nIntro) / FPS <= cap + 1e-9) { await drain(); if (encErr) throw encErr; pushFrame(); }
       };
       const step = async m => {
@@ -2838,6 +2894,7 @@
       mark(5); autoSaveEdit('Output video ကို History ထဲ auto သိမ်းနေသည်'); prog('Step 5 · Fast render ✓', 1, (vblob.size / 1048576).toFixed(1) + ' MB · ' + fmtT(secs) + ' ကြာ'); log('✓ Fast render ပြီး — ' + fmtT(outSec) + ' video ကို ' + fmtT(secs) + ' နဲ့ ထုတ်ပြီး');
     } finally {
       fin = true; try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) { /* gone */ }
+      if (fv) { try { fv.pause(); fv.removeAttribute('src'); fv.load(); } catch (e) { /* gone */ } }
       try { venc && venc.state !== 'closed' && venc.close(); } catch (e) { /* closed */ } try { aenc && aenc.state !== 'closed' && aenc.close(); } catch (e) { /* closed */ }
       if (wake) { try { wake.release(); } catch (e) { /* released */ } } btn.disabled = true;
     }
