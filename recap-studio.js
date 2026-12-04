@@ -211,6 +211,7 @@
           <label>Text Font<select id="rsTxtFont" class="rs-in"></select></label>
           <div class="rs-row"><input id="rsTxt" class="rs-in" type="text" placeholder="Enter text..."><button id="rsAddTxt" class="rs-btn">+ Text</button></div>
           <div class="rs-dots">${['#ffffff', '#ffd34d', '#ff5b5b', '#59d46a', '#4da3ff', '#000000'].map(c => `<span class="rs-dot" data-c="${c}" style="background:${c}"></span>`).join('')}</div>
+          <label>Text Color Effect<select id="rsFx" class="rs-in"></select></label>
           <label>Text Animation<select id="rsAnim" class="rs-in"></select></label>
           <label>Animation ထပ်ကျော့ပုံ<select id="rsAnimLoop" class="rs-in"><option value="4">၄ စက္ကန့်တစ်ခါ</option><option value="8">၈ စက္ကန့်တစ်ခါ</option><option value="15">၁၅ စက္ကန့်တစ်ခါ</option><option value="0">တစ်ခါပဲ (အစမှာ)</option></select></label>
           <label>Photo ပုံစံ<select id="rsShape" class="rs-in">${opt('circle', 'လုံး (Circle)')}${opt('rounded', 'ထောင့်ဝိုင်း (Rounded)')}${opt('rect', 'မူရင်းအတိုင်း')}</select></label>
@@ -1532,22 +1533,64 @@
     for (const ch of String(txt)) { if (out.length && (mk.test(ch) || ch === '\u1039' || out[out.length - 1].slice(-1) === '\u1039')) out[out.length - 1] += ch; else out.push(ch); }
     return out;
   };
+  // ---- Step 5 · Overlay: TEXT COLOR EFFECT (14 looks from the same video) ----
+  // A colour effect only changes HOW the letters are painted (gradient / glow / 3D / per-letter colours), so it works
+  // on its own (Static) and together with every Text Animation above. "★" = uses the colour dot you picked.
+  const RS_FX = [['none', 'မရှိ (ရွေးထားတဲ့အရောင်)'], ['gold', '1 · Gold 3D ရွှေရောင်'], ['silver', '2 · Silver Chrome ငွေရောင်'], ['neon', '3 · Neon Tube ★'], ['softglow', '4 · Soft Glow ★'],
+    ['rainbow', '5 · Rainbow အရောင်စုံ စာလုံး'], ['sunset', '6 · Sunset Gradient'], ['fire', '7 · Fire မီးတောက်'], ['holo', '8 · Hologram (အရောင်ပြောင်း)'], ['ice', '9 · Ice ရေခဲ'],
+    ['twotone', '10 · Two-Tone (နောက်ဆုံးစကားလုံး ★)'], ['rgb', '11 · RGB Split ★'], ['outline', '12 · Outline Glow ★'], ['blood', '13 · Blood Red'], ['candy', '14 · Candy Pastel']];
+  const FX_RAINBOW = ['#ff3b3b', '#ffb000', '#ffe600', '#3ddc5a', '#22d3ee', '#4d7cff', '#c04dff', '#ff4dc4'];
   function drawTextAnim(g, W, H, it, b, t, still) {
-    const fs = H * 0.045 * it.size, cx = it.x * W, by = b.y1 - fs * 0.3, text = String(it.text), k = it.anim;
+    const fs = H * 0.045 * it.size, cx = it.x * W, by = b.y1 - fs * 0.3, text = String(it.text), k = it.anim || 'none', fx = it.fx || 'none';
     const loop = +it.animLoop || 0, lt = still ? ANIM_IN : (loop > 0 ? t % loop : t), u = clamp(lt / ANIM_IN, 0, 1);
-    let fade = 1; if (!still && loop > 0 && lt > loop - ANIM_OUT) fade = clamp((loop - lt) / ANIM_OUT, 0, 1);
+    let fade = 1; if (k !== 'none' && !still && loop > 0 && lt > loop - ANIM_OUT) fade = clamp((loop - lt) / ANIM_OUT, 0, 1);
     const A = (it.op == null ? 1 : it.op) * fade, dark = it.color === '#000000' ? '#fff' : '#000', col = it.color, lw = fs / 5;
     g.save(); g.font = itemFont(it, fs); g.lineJoin = 'round'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
     const total = g.measureText(text).width, x0 = cx - total / 2, cl = aClusters(text), pre = [0];
     { let acc = ''; cl.forEach(c => { acc += c; pre.push(g.measureText(acc).width); }); }
-    const put = (s, x, y, fill, strokeC, w) => { if (strokeC && w > 0) { g.lineWidth = w; g.strokeStyle = strokeC; g.strokeText(s, x, y); } g.fillStyle = fill; g.fillText(s, x, y); };
-    const each = fn => { g.textAlign = 'left'; cl.forEach((c, i) => fn(c, i, x0 + pre[i])); g.textAlign = 'center'; };
+    // colour effect: index of the first letter of the string being drawn (per-letter animations draw one letter at a time)
+    let fxI = 0;
+    const lastWord = (() => { const i = text.trimEnd().lastIndexOf(' '); if (i <= 0) return 0; let n = 0, acc = ''; for (const c of cl) { if (acc.length > i) break; acc += c; n++; } return n; })();
+    const glowC = col === '#000000' ? '#ffffff' : col;
+    function putFx(s, x, y, strokeC, w) {
+      const sw = g.measureText(s).width, al = g.textAlign, L = al === 'center' ? x - sw / 2 : al === 'right' || al === 'end' ? x - sw : x;
+      const vg = stops => { const gr = g.createLinearGradient(0, y - fs * 0.85, 0, y + fs * 0.12); stops.forEach(([o, c]) => gr.addColorStop(o, c)); return gr; };
+      const hg = stops => { const gr = g.createLinearGradient(L, 0, L + Math.max(sw, 1), 0); stops.forEach(([o, c]) => gr.addColorStop(o, c)); return gr; };
+      // per-letter colours as hard gradient stops (keeps Myanmar letter groups in one colour)
+      const letters = colorAt => { const cs = aClusters(s); if (cs.length < 2) return colorAt(fxI); const gr = g.createLinearGradient(L, 0, L + Math.max(sw, 1), 0); let acc = '', a = 0;
+        cs.forEach((c, j) => { acc += c; const bnd = clamp(g.measureText(acc).width / Math.max(sw, 1), 0, 1), cc = colorAt(fxI + j); gr.addColorStop(a, cc); gr.addColorStop(bnd, cc); a = bnd; }); return gr; };
+      const stroke = (c, wd) => { if (c && wd > 0) { g.lineWidth = wd; g.strokeStyle = c; g.strokeText(s, x, y); } };
+      const fill = f => { g.fillStyle = f; g.fillText(s, x, y); };
+      const extrude = (c1, c2) => { const d = Math.max(2, Math.round(fs / 9)), st = Math.max(0.6, fs / 40); for (let i = d; i >= 1; i--) { g.fillStyle = i > d / 2 ? c1 : c2; g.fillText(s, x + i * st, y + i * st); } };
+      g.save();
+      switch (fx) {
+        case 'gold': extrude('#5c3b00', '#8a5a00'); stroke('#4a2f00', fs / 22); fill(vg([[0, '#fff6c2'], [0.45, '#ffd34d'], [0.55, '#d99a00'], [1, '#ffe38a']])); break;
+        case 'silver': extrude('#23272e', '#4b525c'); stroke('#15181c', fs / 22); fill(vg([[0, '#ffffff'], [0.45, '#dfe4ea'], [0.55, '#848d99'], [1, '#f1f4f8']])); break;
+        case 'neon': { const p = 0.85 + 0.15 * Math.sin(t * 3); g.shadowColor = glowC; g.shadowBlur = fs * 0.7 * p; stroke(glowC, fs / 9); g.shadowBlur = fs * 0.35 * p; stroke(glowC, fs / 12); g.shadowBlur = 0; fill('#ffffff'); break; }
+        case 'softglow': g.shadowColor = glowC; g.shadowBlur = fs * 0.55; fill(glowC); g.shadowBlur = fs * 0.25; fill(glowC); break;
+        case 'rainbow': stroke(strokeC === null ? null : '#000', w > 0 ? w : fs / 8); fill(letters(i => FX_RAINBOW[((i % FX_RAINBOW.length) + FX_RAINBOW.length) % FX_RAINBOW.length])); break;
+        case 'sunset': stroke(strokeC === null ? null : '#2a0a00', w > 0 ? w : fs / 8); fill(vg([[0, '#ffe14d'], [0.5, '#ff8a00'], [1, '#ff2d55']])); break;
+        case 'fire': { const fl = 0.7 + 0.3 * aRnd(Math.floor(t * 12) + 5); stroke('#3a0a00', fs / 14); g.shadowColor = '#ff5a00'; g.shadowBlur = fs * 0.6 * fl; fill(vg([[0, '#fff7b0'], [0.35, '#ffd000'], [0.7, '#ff7a00'], [1, '#d61f00']])); g.shadowBlur = 0; fill(vg([[0, '#fff7b0'], [0.35, '#ffd000'], [0.7, '#ff7a00'], [1, '#d61f00']])); break; }
+        case 'holo': { stroke(strokeC === null ? null : '#000', w > 0 ? w : fs / 8); const st = []; for (let i = 0; i <= 6; i++) st.push([i / 6, 'hsl(' + Math.round((i * 60 + t * 120) % 360) + ',100%,62%)']); g.shadowColor = 'rgba(255,255,255,.6)'; g.shadowBlur = fs * 0.2; fill(hg(st)); break; }
+        case 'ice': stroke('#05324a', fs / 14); g.shadowColor = '#4de1ff'; g.shadowBlur = fs * 0.5; fill(vg([[0, '#ffffff'], [0.5, '#bff4ff'], [1, '#3ec9ff']])); break;
+        case 'twotone': { const hi = col === '#ffffff' ? '#ffd34d' : col; stroke(strokeC === null ? null : '#000', w > 0 ? w : fs / 8); fill(letters(i => (lastWord && i < lastWord) ? '#ffffff' : hi)); break; }
+        case 'rgb': { const d = fs * 0.06; g.globalAlpha *= 0.9; g.fillStyle = '#ff2a55'; g.fillText(s, x - d, y); g.fillStyle = '#22e6ff'; g.fillText(s, x + d, y); g.globalAlpha /= 0.9; stroke('rgba(0,0,0,.6)', fs / 16); fill(glowC); break; }
+        case 'outline': g.shadowColor = glowC; g.shadowBlur = fs * 0.35; stroke(glowC, fs / 14); g.shadowBlur = 0; stroke(glowC, fs / 18); break;
+        case 'blood': g.shadowColor = '#ff0000'; g.shadowBlur = fs * 0.3; stroke('#2a0000', fs / 7); g.shadowBlur = 0; fill(vg([[0, '#ff7070'], [0.6, '#e00000'], [1, '#7a0000']])); break;
+        case 'candy': g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = fs * 0.15; stroke('#ffffff', fs / 7); g.shadowBlur = 0; fill(hg([[0, '#ff6ec7'], [0.5, '#a66bff'], [1, '#4dc3ff']])); break;
+        default: stroke(strokeC, w); fill(col);
+      }
+      g.restore();
+    }
+    // the text colour goes through the colour effect; fixed colours some animations use (glitch red/blue, gold depth, ...) stay as they are
+    const put = (s, x, y, fill, strokeC, w) => { if (fx !== 'none' && fill === col) return putFx(s, x, y, strokeC, w); if (strokeC && w > 0) { g.lineWidth = w; g.strokeStyle = strokeC; g.strokeText(s, x, y); } g.fillStyle = fill; g.fillText(s, x, y); };
+    const each = fn => { g.textAlign = 'left'; cl.forEach((c, i) => { fxI = i; fn(c, i, x0 + pre[i]); }); fxI = 0; g.textAlign = 'center'; };
     switch (k) {
       case 'blur': { const e = aEo(u), px = (1 - e) * fs * 0.35, s = 1 + (1 - e) * 0.1; g.globalAlpha = A * e; if (px > 0.4) g.filter = 'blur(' + px.toFixed(1) + 'px)'; g.translate(cx, by - fs * 0.3); g.scale(s, s); put(text, 0, fs * 0.3, col, dark, lw); break; }
       case 'type': { const n = Math.min(cl.length, Math.ceil(cl.length * u)); g.globalAlpha = A; g.textAlign = 'left'; put(cl.slice(0, n).join(''), x0, by, col, dark, lw); if (n < cl.length && Math.floor(lt * 6) % 2 === 0) put('|', x0 + pre[n], by, col, dark, lw); break; }
       case 'slide': { const e = aEo(u); g.globalAlpha = A * e; put(text, cx, by + (1 - e) * fs * 1.2, col, dark, lw); break; }
       case 'pop': { const s = Math.max(u > 0 ? aOb(u) : 0, 0.001); g.globalAlpha = A * clamp(u * 4, 0, 1); g.translate(cx, by - fs * 0.3); g.scale(s, s); put(text, 0, fs * 0.3, col, dark, lw); break; }
-      case 'spread': { const e = aEo(u), sp = 1 + (1 - e) * 1.1; g.globalAlpha = A * clamp(e * 1.4, 0, 1); cl.forEach((c, i) => { const w = pre[i + 1] - pre[i]; put(c, cx + ((pre[i] + w / 2) - total / 2) * sp, by, col, dark, lw); }); break; }
+      case 'spread': { const e = aEo(u), sp = 1 + (1 - e) * 1.1; g.globalAlpha = A * clamp(e * 1.4, 0, 1); cl.forEach((c, i) => { const w = pre[i + 1] - pre[i]; fxI = i; put(c, cx + ((pre[i] + w / 2) - total / 2) * sp, by, col, dark, lw); }); fxI = 0; break; }
       case 'glow': { const gc = col === '#000000' ? '#ffffff' : col, pulse = 0.6 + 0.4 * Math.sin(t * 4); g.globalAlpha = A * aEo(u); g.shadowColor = gc; for (let i = 0; i < 3; i++) { g.shadowBlur = fs * (0.35 + 0.45 * pulse) * (1 + i * 0.6); put(text, cx, by, col, i === 0 ? 'rgba(0,0,0,.55)' : null, fs / 14); } break; }
       case 'glitch': {
         const amp = (u < 1 || aRnd(Math.floor(t * 12)) > 0.86) ? (u < 1 ? 1 - u * 0.6 : 0.5) : 0, dx = (aRnd(Math.floor(t * 30) + 1) - 0.5) * fs * 0.35 * amp;
@@ -1606,7 +1649,7 @@
         else g.drawImage(it.img, b.x0, b.y0, b.w, b.h);
         g.restore();
       }
-      else if (it.anim && it.anim !== 'none') drawTextAnim(g, W, H, it, b, o.t || 0, !!o.sel && pv.paused && S.items[S.sel] === it);
+      else if ((it.anim && it.anim !== 'none') || (it.fx && it.fx !== 'none')) drawTextAnim(g, W, H, it, b, o.t || 0, !!o.sel && pv.paused && S.items[S.sel] === it);
       else { const fs = H * 0.045 * it.size; g.font = itemFont(it, fs); g.lineWidth = fs / 5; g.strokeStyle = it.color === '#000000' ? '#fff' : '#000'; g.fillStyle = it.color; g.strokeText(it.text, it.x * W, b.y1 - fs * 0.3); g.fillText(it.text, it.x * W, b.y1 - fs * 0.3); }
       g.globalAlpha = 1;
     });
@@ -1865,7 +1908,7 @@
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && isOpen) closeFs(); });
   }
   // </rsfs>
-  const select = i => { S.sel = i; const it = S.items[i]; $('#rsSelBox').hidden = !it; if (it) { $('#rsSelName').textContent = it.type === 'text' ? '“' + it.text + '”' : it.type === 'img' ? 'Photo' : 'Blur box'; $('#rsItSize').value = it.size; $('#rsItOp').value = it.op; $('#rsItOp').disabled = false; if (it.type === 'text') { txtFontSel.value = it.font || 'def'; $('#rsAnim').value = it.anim || 'none'; $('#rsAnimLoop').value = String(it.animLoop == null ? 4 : it.animLoop); } if (it.type === 'img') $('#rsShape').value = it.shape || 'rect'; } drawPrev(); };
+  const select = i => { S.sel = i; const it = S.items[i]; $('#rsSelBox').hidden = !it; if (it) { $('#rsSelName').textContent = it.type === 'text' ? '“' + it.text + '”' : it.type === 'img' ? 'Photo' : 'Blur box'; $('#rsItSize').value = it.size; $('#rsItOp').value = it.op; $('#rsItOp').disabled = false; if (it.type === 'text') { txtFontSel.value = it.font || 'def'; $('#rsAnim').value = it.anim || 'none'; $('#rsFx').value = it.fx || 'none'; $('#rsAnimLoop').value = String(it.animLoop == null ? 4 : it.animLoop); } if (it.type === 'img') $('#rsShape').value = it.shape || 'rect'; } drawPrev(); };
   const pos = e => { const r = pc.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * pc.width, (e.clientY - r.top) / r.height * pc.height]; };
   pc.addEventListener('pointerdown', e => {
     if (coverOnScreen()) { // drag the thumbnail texts
@@ -2067,13 +2110,16 @@
     img.onload = () => { S.wmLogoImg = img; $('#rsLgOn').disabled = false; $('#rsLgOn').checked = true; S.wmLogo = '1'; $('#rsLgHint').textContent = f.name; wmSum(); drawPrev(); };
     img.src = URL.createObjectURL(f);
   });
-  $('#rsAddTxt').addEventListener('click', async () => { const t = $('#rsTxt').value.trim(); if (t) { add({ type: 'text', text: t, color: S.color, y: 0.1, font: S.txtFont, anim: S.anim || 'none', animLoop: S.animLoop == null ? 4 : S.animLoop }); $('#rsTxt').value = ''; await loadFont(S.txtFont); drawPrev(); } });
+  $('#rsAddTxt').addEventListener('click', async () => { const t = $('#rsTxt').value.trim(); if (t) { add({ type: 'text', text: t, color: S.color, y: 0.1, font: S.txtFont, anim: S.anim || 'none', fx: S.fx || 'none', animLoop: S.animLoop == null ? 4 : S.animLoop }); $('#rsTxt').value = ''; await loadFont(S.txtFont); drawPrev(); } });
   $('#rsAddBlur').addEventListener('click', () => add({ type: 'blur', y: 0.9 }));
   $('#rsImg').addEventListener('change', e => { const f = e.target.files[0]; if (!f) return; const img = new Image(); img.onload = () => add({ type: 'img', img, size: 0.8, shape: S.imgShape }); img.src = URL.createObjectURL(f); });
   $('#rsItSize').addEventListener('input', e => { if (S.items[S.sel]) { S.items[S.sel].size = +e.target.value; drawPrev(); } });
   $('#rsItOp').addEventListener('input', e => { if (S.items[S.sel]) { S.items[S.sel].op = +e.target.value; drawPrev(); } });
   // Text animation (Step 5 > Overlay): changes the selected text; new texts start with the last chosen style
   $('#rsAnim').innerHTML = RS_ANIMS.map(([v, t]) => '<option value="' + v + '">' + t + '</option>').join(''); $('#rsAnim').value = S.anim || 'none'; $('#rsAnimLoop').value = String(S.animLoop == null ? 4 : S.animLoop);
+  // Text color effect (Step 5 > Overlay): same rule as the animation — changes the selected text, new texts use the last chosen one
+  $('#rsFx').innerHTML = RS_FX.map(([v, t]) => '<option value="' + v + '">' + t + '</option>').join(''); $('#rsFx').value = S.fx || 'none';
+  $('#rsFx').addEventListener('change', e => { S.fx = e.target.value; const it = S.items[S.sel]; if (it && it.type === 'text') it.fx = S.fx; drawPrev(); });
   $('#rsAnim').addEventListener('change', e => { S.anim = e.target.value; const it = S.items[S.sel]; if (it && it.type === 'text') it.anim = S.anim; drawPrev(); });
   $('#rsAnimLoop').addEventListener('change', e => { S.animLoop = +e.target.value; const it = S.items[S.sel]; if (it && it.type === 'text') it.animLoop = S.animLoop; drawPrev(); });
   $('#rsItDel').addEventListener('click', () => { if (S.sel >= 0) { S.items.splice(S.sel, 1); select(-1); } });
