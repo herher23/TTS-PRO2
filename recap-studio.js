@@ -201,12 +201,12 @@
             <p class="rs-note">Mirror = ဗီဒီယိုတစ်ခုလုံး ဘယ်/ညာ ပြောင်းပြန်။ Random Zoom = Interval စက္ကန့်တိုင်း Duration စက္ကန့်ကြာ ဖြည်းဖြည်း ချဲ့ပြီး ပြန်ချုံ့ (နေရာ ကျပန်း)။ Smart = ၂ စက္ကန့်စီ ပြောင်းတဲ့ ချဲ့မှုအဆင့်တွေကို ဆက်တိုက်လုပ်။ Preview မှာ Play နှိပ်ကြည့်ပါ။</p>
           </div></div>
         <div class="rs-panel lk" data-t="look" hidden>
-          <div class="lk-top"><div class="lk-seg">${[['grain', 'Grain'], ['hue', 'Hue'], ['filter', 'Filter']].map(([v, t], i) => `<button type="button" class="lk-sg${i ? '' : ' on'}" data-lk="${v}">${t}</button>`).join('')}</div><button type="button" class="lk-reset">RESET</button></div>
+          <div class="lk-top"><div class="lk-seg">${[['grain', 'Grain'], ['hue', 'Hue'], ['filter', 'Filter'], ['hdr', 'HDR']].map(([v, t], i) => `<button type="button" class="lk-sg${i ? '' : ' on'}" data-lk="${v}">${t}</button>`).join('')}</div><button type="button" class="lk-reset">RESET</button></div>
           ${[['grain', 0, 100], ['hue', -180, 180]].map(([k, min, max]) => `<div class="lk-view" data-view="${k}"${k === 'hue' ? ' hidden' : ''}>
             <div class="lk-row"><button type="button" class="lk-step" data-step="-1" data-for="${k}" aria-label="${k} လျှော့">−</button><div class="lk-range lk-${k}"><input type="range" data-lkr="${k}" min="${min}" max="${max}" step="1" value="0" aria-label="${k}"></div><button type="button" class="lk-step" data-step="1" data-for="${k}" aria-label="${k} တိုး">+</button></div>
             ${k === 'hue' ? '<div class="lk-scale"><span>−180°</span><span>0</span><span>+180°</span></div>' : ''}<output class="lk-num" data-num="${k}"></output>
             ${k === 'grain' ? '<div class="lk-cap">Film-like noise, moves every frame · 0 = off</div>' : ''}</div>`).join('')}
-          <div class="lk-view lk-grid" data-view="filter" hidden>${FILTERS.map(([v, t]) => `<button type="button" class="lk-f" data-f="${v}"><canvas width="144" height="108"></canvas><span>${t}</span></button>`).join('')}</div></div>
+          <div class="lk-view lk-grid" data-view="filter" hidden>${FILTERS.map(([v, t]) => `<button type="button" class="lk-f" data-f="${v}"><canvas width="144" height="108"></canvas><span>${t}</span></button>`).join('')}</div><div class="lk-view lk-hdr" data-view="hdr" hidden><label>HDR.xml ရွေးပါ (ဖုန်းထဲက · Alight Motion XML လည်း ရတယ်)<input id="rsHdrFile" class="rs-in" type="file"></label><div class="rs-row"><button type="button" id="rsHdrToggle" class="rs-btn" disabled>HDR: OFF</button><button type="button" id="rsHdrClear" class="rs-btn" disabled>ဖျက်မည်</button></div><div class="lk-row"><div class="lk-range lk-hdramt"><input type="range" id="rsHdrAmt" min="0" max="100" step="1" value="100" aria-label="HDR strength"></div></div><div class="lk-cap" id="rsHdrNum">100%</div><canvas id="rsHdrPrev" class="lk-hdrprev" width="288" height="216"></canvas><p class="rs-note" id="rsHdrInfo"></p></div></div>
         <div class="rs-panel" data-t="overlay" hidden><h4 class="rs-h4">OVERLAY</h4>
           <label>Text Font<select id="rsTxtFont" class="rs-in"></select></label>
           <div class="rs-row"><input id="rsTxt" class="rs-in" type="text" placeholder="Enter text..."><button id="rsAddTxt" class="rs-btn">+ Text</button></div>
@@ -1431,7 +1431,67 @@
   const noise = document.createElement('canvas'); noise.width = noise.height = 256;
   { const g = noise.getContext('2d'), d = g.createImageData(256, 256); for (let i = 0; i < d.data.length; i += 4) { const v = Math.random() * 255; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; } g.putImageData(d, 0, 0); }
   const LOOKS = Object.fromEntries(FILTERS.map(([v, , css]) => [v, css]));
-  const filterStr = () => [S.hue ? `hue-rotate(${S.hue}deg)` : '', LOOKS[S.look]].filter(Boolean).join(' ');
+  // ---- LOOK > HDR: an imported HDR.xml becomes one more CSS filter chain (same result in preview, Start render and Fast render) ----
+  // ops = the steps in order: t 'b' brightness x / 'c' contrast x / 's' saturation x (1 = unchanged), 'h' hue degrees, 'sp' sepia 0..1, 'g' grayscale 0..1,
+  // 'cm' = 4x5 colour matrix (Alight Motion Channel Map); k = how strongly this step counts (the layer opacity, 0..1)
+  const HDR_KEY = 'neoyangon_recap_hdr';
+  const HDR = { name: '', ops: null, on: true, amt: 100, note: '' };
+  const hdrOpsClean = ops => {
+    if (!Array.isArray(ops)) return null; const out = [], T = ['b', 'c', 's', 'h', 'sp', 'g', 'cm'];
+    for (const p of ops.slice(0, 80)) {
+      if (!p || !T.includes(p.t)) continue; const k = Number.isFinite(+p.k) ? clamp(+p.k, 0, 1) : 1;
+      if (p.t === 'cm') { if (Array.isArray(p.m) && p.m.length === 20 && p.m.every(n => Number.isFinite(+n))) out.push({ t: 'cm', m: p.m.map(n => clamp(+n, -4, 4)), k }); continue; }
+      if (!Number.isFinite(+p.v)) continue;
+      out.push({ t: p.t, v: p.t === 'b' ? clamp(+p.v, 0.3, 2.5) : p.t === 'c' ? clamp(+p.v, 0.4, 2.5) : p.t === 's' ? clamp(+p.v, 0, 3) : p.t === 'h' ? clamp(+p.v, -360, 360) : clamp(+p.v, 0, 1), k });
+    }
+    return out.length ? out : null;
+  };
+  try {
+    const sv = JSON.parse(safeLsGet(HDR_KEY) || 'null'), o = sv && hdrOpsClean(sv.ops);
+    if (o) { HDR.ops = o; HDR.name = String(sv.name || '').slice(0, 120); HDR.on = sv.on !== false; HDR.amt = Number.isFinite(+sv.amt) ? clamp(Math.round(+sv.amt), 0, 100) : 100; HDR.note = String(sv.note || '').slice(0, 1500); }
+  } catch (e) { /* nothing saved, or it could not be read: start without an HDR look */ }
+  // colour-matrix steps (channel map) are SVG filters kept in one hidden <svg>; rebuilt by hdrSync() whenever the HDR look or its strength changes
+  const HDR_NS = 'http://www.w3.org/2000/svg'; let hdrSvg = null, hdrCmOk = null;
+  const hdrHost = () => document.body || document.documentElement;
+  const hdrSync = () => {
+    const ops = HDR.on && HDR.ops, q0 = clamp(+HDR.amt || 0, 0, 100) / 100, I = [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0];
+    if (!hdrSvg) { hdrSvg = document.createElementNS(HDR_NS, 'svg'); hdrSvg.setAttribute('width', '0'); hdrSvg.setAttribute('height', '0'); hdrSvg.setAttribute('aria-hidden', 'true'); hdrSvg.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden;pointer-events:none'; hdrHost().appendChild(hdrSvg); }
+    while (hdrSvg.firstChild) hdrSvg.removeChild(hdrSvg.firstChild);
+    (ops || []).forEach((p, i) => {
+      if (p.t !== 'cm') return; const q = q0 * p.k, f = document.createElementNS(HDR_NS, 'filter'), m = document.createElementNS(HDR_NS, 'feColorMatrix');
+      f.setAttribute('id', 'rsHdrCm' + i); f.setAttribute('color-interpolation-filters', 'sRGB'); m.setAttribute('type', 'matrix');
+      m.setAttribute('values', p.m.map((n, j) => (I[j] + (n - I[j]) * q).toFixed(4)).join(' ')); f.appendChild(m); hdrSvg.appendChild(f);
+    });
+  };
+  // does this browser really draw canvas filters that point at an SVG filter? (checked once with a 4x4 test picture)
+  const hdrCmWorks = () => {
+    if (hdrCmOk !== null) return hdrCmOk;
+    let tmp = null;
+    try {
+      tmp = document.createElementNS(HDR_NS, 'svg'); tmp.setAttribute('width', '0'); tmp.setAttribute('height', '0'); tmp.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden';
+      const f = document.createElementNS(HDR_NS, 'filter'), m = document.createElementNS(HDR_NS, 'feColorMatrix');
+      f.setAttribute('id', 'rsHdrCmT'); f.setAttribute('color-interpolation-filters', 'sRGB'); m.setAttribute('type', 'matrix'); m.setAttribute('values', '0 0 0 0 0  0 0 0 0 0  1 0 0 0 0  0 0 0 1 0'); f.appendChild(m); tmp.appendChild(f); hdrHost().appendChild(tmp);
+      const a = document.createElement('canvas'); a.width = a.height = 4; const ga = a.getContext('2d'); ga.fillStyle = 'rgb(200,0,0)'; ga.fillRect(0, 0, 4, 4);
+      const b = document.createElement('canvas'); b.width = b.height = 4; const gb = b.getContext('2d'); gb.filter = 'url(#rsHdrCmT)'; gb.drawImage(a, 0, 0);
+      const d = gb.getImageData(1, 1, 1, 1).data; hdrCmOk = d[2] > 150 && d[0] < 60;
+    } catch (e) { hdrCmOk = false; }
+    if (tmp && tmp.parentNode) tmp.parentNode.removeChild(tmp);
+    return hdrCmOk;
+  };
+  const hdrStr = () => {
+    const ops = HDR.on && HDR.ops, k = clamp(+HDR.amt || 0, 0, 100) / 100; if (!ops || !ops.length || !k) return '';
+    const r = v => Math.round(v * 1000) / 1000, o = [], NAME = { b: 'brightness', c: 'contrast', s: 'saturate' };
+    ops.forEach((p, i) => {
+      const q = k * p.k; if (q <= 0) return;
+      if (p.t === 'b' || p.t === 'c' || p.t === 's') { const v = 1 + (p.v - 1) * q; if (Math.abs(v - 1) > 0.004) o.push(`${NAME[p.t]}(${r(v)})`); }
+      else if (p.t === 'h') { if (Math.abs(p.v * q) > 0.2) o.push(`hue-rotate(${r(p.v * q)}deg)`); }
+      else if (p.t === 'sp') { if (p.v * q > 0.004) o.push(`sepia(${r(p.v * q)})`); }
+      else if (p.t === 'g') { if (p.v * q > 0.004) o.push(`grayscale(${r(p.v * q)})`); }
+      else if (p.t === 'cm') { if (hdrCmWorks()) o.push(`url(#rsHdrCm${i})`); }
+    });
+    return o.join(' ');
+  };
+  const filterStr = () => [S.hue ? `hue-rotate(${S.hue}deg)` : '', LOOKS[S.look], hdrStr()].filter(Boolean).join(' ');
   const FONT = "Padauk,'Myanmar Text',Inter,sans-serif";
   // Subtitle fonts. Built-in ones are loaded from the fonts/ folder next to index.html, only when picked.
   // Fonts the user adds from the phone are kept in IndexedDB so they are there next time.
@@ -2013,6 +2073,7 @@
   const lkMark = () => $$('.lk-f').forEach(b => { const on = b.dataset.f === S.look; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   // thumbnails show the current frame of the user's own video with each filter applied
   function lkThumbs() {
+    if (lkTab === 'hdr') { hdrThumb(); return; }
     if (lkTab !== 'filter') return;
     $$('.lk-f').forEach(b => {
       const c = b.querySelector('canvas'), g = c.getContext('2d'), W = c.width, H = c.height;
@@ -2028,10 +2089,156 @@
   $$('[data-lkr]').forEach(i => { i.addEventListener('input', () => lkSet(i.dataset.lkr, i.value)); lkSet(i.dataset.lkr, 0); });
   $$('.lk-step').forEach(b => b.addEventListener('click', () => lkSet(b.dataset.for, S[b.dataset.for] + +b.dataset.step)));
   $$('.lk-f').forEach(b => b.addEventListener('click', () => { S.look = b.dataset.f; lkMark(); drawPrev(); }));
-  $('.lk-reset').addEventListener('click', () => { if (lkTab === 'filter') { S.look = 'none'; lkMark(); drawPrev(); } else lkSet(lkTab, 0); });
+  $('.lk-reset').addEventListener('click', () => { if (lkTab === 'filter') { S.look = 'none'; lkMark(); drawPrev(); } else if (lkTab === 'hdr') hdrClear(); else lkSet(lkTab, 0); });
   click($('.rs-tab[data-t="look"]'), lkThumbs);
   pv.addEventListener('seeked', lkThumbs);
   lkMark();
+  // ---- LOOK > HDR: read an HDR.xml. Two kinds are understood: (1) an Alight Motion project (.xml with <scene>): the effects of its adjustment layers are replayed in order,
+  // (2) any other XML that carries brightness / contrast / saturation / exposure ... numbers. CSS filters cannot do a real per-pixel HDR tone-map, so a few settings are approximations. ----
+  const HDR_MAP = {
+    brightness: 'b', bright: 'b', luminance: 'b', luma: 'b', lightness: 'b',
+    exposure: 'e', expo: 'e', ev: 'e', exposurebias: 'e', exposurecompensation: 'e',
+    contrast: 'c', saturation: 's', saturate: 's', sat: 's', colorsaturation: 's', vibrance: 'v', vibrancy: 'v', vividness: 'v',
+    hue: 'h', huerotate: 'h', hueshift: 'h', huerotation: 'h', sepia: 'sp', sepiatone: 'sp',
+    grayscale: 'g', greyscale: 'g', gray: 'g', grey: 'g', bw: 'g', blackandwhite: 'g', monochrome: 'g', desaturate: 'g',
+    highlights: 'hi', highlight: 'hi', whites: 'wh', white: 'wh', shadows: 'sh', shadow: 'sh', blacks: 'bk', black: 'bk',
+    clarity: 'cl', structure: 'cl', texture: 'cl', localcontrast: 'cl', microcontrast: 'cl', dehaze: 'dh',
+    temperature: 'tp', temp: 'tp', warmth: 'tp', colortemperature: 'tp', kelvin: 'tp', gamma: 'gm'
+  };
+  const HDR_NAME_ATTR = ['name', 'key', 'id', 'type', 'param', 'parameter', 'property', 'prop', 'attr', 'label', 'effect'];
+  const HDR_VAL_ATTR = ['value', 'val', 'v', 'amount', 'level', 'strength', 'intensity', 'number', 'data', 'default', 'current'];
+  const HDR_GENERIC = /^(value|val|v|amount|level|strength|intensity|number|data|default|current|setting|param|parameter)$/;
+  const hdrCanon = k => String(k || '').toLowerCase().replace(/[^a-z]/g, '').replace(/^(adjustment|adjust)/, '').replace(/(adjustment|adjust|amount|level|value|factor|strength|intensity|percent|pct)$/, '');
+  const hdrNum = v => { const m = /^\s*([+-]?(?:\d+\.?\d*|\.\d+))\s*(%|[a-zA-Z°]*)\s*$/.exec(String(v)); return m ? { n: parseFloat(m[1]), pct: m[2] === '%', signed: /^[+-]/.test(m[1]) } : null; };
+  // neutral = 1 values: 1.2 = x1.2 · +20 / -20 = 20% more / less · 120% = 120% of normal · 0 = unchanged
+  const hdrMul = x => {
+    const { n, pct, signed } = x;
+    if (n === 0) return 1;
+    if (pct) return signed || n < 0 ? 1 + n / 100 : n / 100;
+    if (!signed && n > 0 && n <= 3) return n;
+    if (Math.abs(n) <= 1) return 1 + n;
+    if (Math.abs(n) <= 100) return 1 + n / 100;
+    if (n > 100 && n <= 400) return n / 100;
+    return n > 0 ? 4 : 0;
+  };
+  const hdrSigned = x => x.pct ? clamp(x.n / 100, -1, 1) : Math.abs(x.n) <= 1 ? x.n : clamp(x.n / 100, -1, 1); // -1..1 (or -100..100 / -100%..100%)
+  const hdrUnit = x => x.pct || x.n > 1 ? clamp(x.n / 100, 0, 1) : clamp(x.n, 0, 1); // 0..1 (or 0..100)
+  function hdrPairs(doc) {
+    const out = [], push = (k, v) => { if (k != null && v != null && String(k).trim() && String(v).trim()) out.push([String(k).trim(), String(v).trim()]); };
+    const attrOf = (e, names) => { for (const n of names) { const v = e.getAttribute(n); if (v != null && v !== '') return [n, v]; } return null; };
+    for (const e of doc.querySelectorAll('*')) {
+      const ln = e.localName || e.nodeName;
+      for (const a of [...e.attributes]) push(a.localName || a.name, a.value);
+      const nm = attrOf(e, HDR_NAME_ATTR), vl = attrOf(e, HDR_VAL_ATTR), text = e.children.length === 0 ? (e.textContent || '').trim() : '';
+      if (nm && vl) push(nm[1], vl[1]); // <param name="contrast" value="1.2"/>
+      else if (nm && text) push(nm[1], text); // <param name="contrast">1.2</param>
+      else if (!nm && vl) push(ln, vl[1]); // <Contrast value="1.2"/>
+      if (!nm && text) { if (HDR_GENERIC.test(ln.toLowerCase()) && e.parentElement) push(e.parentElement.localName || e.parentElement.nodeName, text); else push(ln, text); } // <Contrast>1.2</Contrast> / <Contrast><Value>1.2</Value></Contrast>
+    }
+    return out;
+  }
+  // pairs of [key, value] -> { ops, used, skipped }; throws when nothing usable is in there
+  function hdrFromPairs(pairs) {
+    const found = {}, skipped = [];
+    for (const [key, val] of pairs) {
+      const x = hdrNum(val); if (!x) continue;
+      const code = HDR_MAP[hdrCanon(key)];
+      if (code) found[code] = { key, val, x };
+      else if (!HDR_GENERIC.test(key.toLowerCase()) && !HDR_NAME_ATTR.includes(key.toLowerCase()) && !skipped.includes(key)) skipped.push(key);
+    }
+    const A = { b: 1, c: 1, s: 1, h: 0, sp: 0, g: 0 }, used = [];
+    const put = (code, fn) => { const f = found[code]; if (!f) return; fn(f.x); used.push(f.key + '=' + f.val); };
+    put('b', x => { A.b *= hdrMul(x); });
+    put('e', x => { const ev = x.pct || Math.abs(x.n) > 6 ? hdrSigned(x) * 2 : clamp(x.n, -5, 5); A.b *= Math.pow(2, ev * 0.5); });
+    put('c', x => { A.c *= hdrMul(x); });
+    put('s', x => { A.s *= hdrMul(x); });
+    put('v', x => { A.s *= 1 + 0.5 * hdrSigned(x); });
+    put('h', x => { A.h += x.pct ? x.n * 3.6 : x.n; });
+    put('sp', x => { A.sp = Math.max(A.sp, hdrUnit(x)); });
+    put('g', x => { A.g = Math.max(A.g, hdrUnit(x)); });
+    put('hi', x => { const v = hdrSigned(x); A.b *= 1 + 0.10 * v; A.c *= 1 - 0.06 * v; });
+    put('sh', x => { const v = hdrSigned(x); A.b *= 1 + 0.14 * v; A.c *= 1 - 0.10 * v; });
+    put('wh', x => { const v = hdrSigned(x); A.b *= 1 + 0.06 * v; A.c *= 1 + 0.05 * v; });
+    put('bk', x => { const v = hdrSigned(x); A.b *= 1 + 0.06 * v; A.c *= 1 - 0.06 * v; });
+    put('cl', x => { A.c *= 1 + 0.2 * hdrSigned(x); });
+    put('dh', x => { const v = hdrSigned(x); A.c *= 1 + 0.15 * v; A.s *= 1 + 0.1 * v; });
+    put('tp', x => { const w = Math.abs(x.n) > 1000 ? clamp((x.n - 5500) / 3000, -1, 1) : hdrSigned(x); if (w > 0) A.sp = Math.max(A.sp, 0.3 * w); else if (w < 0) { A.sp = Math.max(A.sp, 0.25 * -w); A.h += 165 * -w; } });
+    put('gm', x => { A.b *= Math.pow(clamp(hdrMul(x), 0.2, 4), 0.5); });
+    const ops = hdrOpsClean([['b', A.b, 1], ['c', A.c, 1], ['s', A.s, 1], ['sp', A.sp, 0], ['h', A.h, 0], ['g', A.g, 0]].filter(z => Math.abs(z[1] - z[2]) > 1e-6).map(z => ({ t: z[0], v: z[1], k: 1 })));
+    if (!used.length || !ops) throw new Error('ဒီ XML ထဲမှာ brightness / contrast / saturation / exposure / hue စတဲ့ သုံးလို့ရတဲ့ တန်ဖိုး မတွေ့ပါ');
+    return { ops, used, skipped, am: false, blends: [] };
+  }
+  // Alight Motion project: every <shape> that has the "lift" effect (= an adjustment layer) or that is the video itself passes its effects on to the picture, in file order,
+  // each one as strong as the layer's opacity. Layout (scale / crop), blur, sharpen and flicker are not colour looks and are listed as skipped.
+  function hdrFromAlight(doc) {
+    const ops = [], used = [], skipped = [], blends = [];
+    const kids = (e, n) => [...e.children].filter(c => (c.localName || c.nodeName) === n);
+    const prop = (fx, n, d) => { const p = kids(fx, 'property').find(x => x.getAttribute('name') === n), v = p ? parseFloat(p.getAttribute('value')) : NaN; return Number.isFinite(v) ? v : d; };
+    const sk = t => { if (!skipped.includes(t)) skipped.push(t); };
+    for (const sh of doc.querySelectorAll('shape')) {
+      const fx = kids(sh, 'effect'); if (!fx.length) continue;
+      const label = sh.getAttribute('label') || 'layer', ids = fx.map(e => (e.getAttribute('id') || '').split('.').pop());
+      if (!ids.includes('lift') && sh.getAttribute('fillType') !== 'media') { sk(label + ' (adjustment layer မဟုတ်)'); continue; }
+      const tr = kids(sh, 'transform')[0], op = tr && kids(tr, 'opacity')[0], ov = op ? parseFloat(op.getAttribute('value')) : NaN, k = Number.isFinite(ov) ? clamp(ov, 0, 1) : 1;
+      const bl = sh.getAttribute('blending'); if (bl && bl !== 'normal' && !blends.includes(bl)) blends.push(bl);
+      const tag = label + (k < 0.995 ? ' ×' + k.toFixed(2) : '');
+      fx.forEach((e, j) => {
+        const id = ids[j];
+        if (id === 'lift') return;
+        if (id === 'exposure') { const ev = prop(e, 'exposure', 0), gm = prop(e, 'gamma', 1), off = prop(e, 'offset', 0); ops.push({ t: 'b', v: Math.pow(2, ev / 2.2) * Math.pow(clamp(gm, 0.2, 4), 0.5) * (1 + off), k }); used.push(tag + ': exposure ' + ev + (gm !== 1 ? ', gamma ' + gm : '') + (off ? ', offset ' + off : '')); }
+        else if (id === 'hueshift') { const h = prop(e, 'hue', 0); ops.push({ t: 'h', v: ((h + 180) % 360 + 360) % 360 - 180, k }); used.push(tag + ': hue ' + h + '°'); }
+        else if (id === 'satvib') { const sa = prop(e, 'saturation', 1), vi = prop(e, 'vib', 1); ops.push({ t: 's', v: sa * (1 + 0.5 * (vi - 1)), k }); used.push(tag + ': saturation ' + sa + ', vibrance ' + vi); }
+        else if (id === 'brightcont2' || id === 'brightcont') { const br = prop(e, 'brightness', 0), co = prop(e, 'contrast', 0); ops.push({ t: 'b', v: 1 + br, k }, { t: 'c', v: 1 + co, k }); used.push(tag + ': brightness ' + br + ', contrast ' + co); }
+        else if (id === 'channelmap') {
+          const ch = ['red', 'green', 'blue', 'alpha'].map((n, i) => clamp(Math.round(prop(e, n, i)), 0, 3)), m = [];
+          if (ch.some((c, i) => c !== i)) { for (let r = 0; r < 4; r++) { for (let c = 0; c < 4; c++) m.push(ch[r] === c ? 1 : 0); m.push(0); } ops.push({ t: 'cm', m, k }); used.push(tag + ': channel map R←' + 'RGBA'[ch[0]] + ' G←' + 'RGBA'[ch[1]] + ' B←' + 'RGBA'[ch[2]]); }
+        }
+        else sk(id);
+      });
+    }
+    const clean = hdrOpsClean(ops);
+    if (!clean) throw new Error('Alight Motion XML ထဲမှာ သုံးလို့ရတဲ့ effect (exposure / hueshift / satvib / brightcont2 / channelmap) မတွေ့ပါ');
+    return { ops: clean, used, skipped, am: true, blends };
+  }
+  function hdrParse(text) {
+    const doc = new DOMParser().parseFromString(String(text).replace(/^\uFEFF/, ''), 'application/xml');
+    if (!doc.documentElement || doc.getElementsByTagName('parsererror').length) throw new Error('ဒီဖိုင်ကို XML အဖြစ် ဖတ်လို့မရပါ');
+    if ((doc.documentElement.localName || doc.documentElement.nodeName) === 'scene' && doc.querySelector('effect[id^="com.alightcreative"]')) return hdrFromAlight(doc);
+    return hdrFromPairs(hdrPairs(doc));
+  }
+  const hdrSave = () => safeLsSet(HDR_KEY, HDR.ops ? JSON.stringify({ name: HDR.name, ops: HDR.ops, on: HDR.on, amt: HDR.amt, note: HDR.note }) : '');
+  function hdrThumb() {
+    const c = $('#rsHdrPrev'); if (!c) return; const g = c.getContext('2d'), W = c.width, H = c.height;
+    g.filter = hdrStr() || 'none';
+    if (pv.videoWidth && pv.readyState >= 2) { const k = Math.max(W / pv.videoWidth, H / pv.videoHeight), w = pv.videoWidth * k, h = pv.videoHeight * k; g.drawImage(pv, (W - w) / 2, (H - h) / 2, w, h); }
+    else { const gr = g.createLinearGradient(0, 0, W, H); ['#1d4e89', '#7fb3d5', '#e8b98a', '#a4452f', '#26331f'].forEach((col, i) => gr.addColorStop(i / 4, col)); g.fillStyle = gr; g.fillRect(0, 0, W, H); }
+    g.filter = 'none';
+  }
+  function hdrUi() {
+    const has = !!HDR.ops; hdrSync();
+    $('#rsHdrToggle').disabled = !has; $('#rsHdrClear').disabled = !has; $('#rsHdrAmt').disabled = !has;
+    $('#rsHdrToggle').textContent = 'HDR: ' + (HDR.on ? 'ON' : 'OFF'); $('#rsHdrAmt').value = HDR.amt; $('#rsHdrNum').textContent = HDR.amt + '%';
+    $('#rsHdrInfo').textContent = has ? (HDR.name ? HDR.name + ' — ' : '') + HDR.note + (hdrStr() ? '\nFilter: ' + hdrStr() : '') : 'HDR.xml ကို ရွေးပါ — Alight Motion XML (exposure / hueshift / satvib / brightcont2 / channelmap) ဒါမှမဟုတ် brightness / contrast / saturation / exposure / hue စတဲ့ တန်ဖိုးပါတဲ့ XML ကို Preview ရော Start render ရော Fast render မှာပါ သုံးပါမယ်။';
+    hdrThumb();
+  }
+  function hdrClear() { HDR.ops = null; HDR.name = ''; HDR.on = true; HDR.amt = 100; HDR.note = ''; hdrSave(); hdrUi(); drawPrev(); }
+  $('#rsHdrFile').addEventListener('change', async e => {
+    const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
+    try {
+      if (f.size > 2 * 1048576) throw new Error('ဖိုင်က ကြီးလွန်းတယ် (2 MB အောက် XML ပဲ ရပါတယ်)');
+      const r = hdrParse(await f.text());
+      HDR.ops = r.ops; HDR.name = f.name; HDR.on = true; HDR.amt = 100;
+      HDR.note = (r.am ? 'Alight Motion · ' : '') + 'တွေ့တဲ့ ' + r.used.length + ' ခု: ' + r.used.slice(0, 12).join(' · ') + (r.used.length > 12 ? ' …' : '')
+        + (r.blends.length ? ' · blending (' + r.blends.join(', ') + ') ကို normal အဖြစ် ယူထားသည်' : '')
+        + (r.skipped.length ? ' · မသုံးတဲ့ ' + (r.am ? 'effect/layer' : 'key') + ': ' + r.skipped.slice(0, 8).join(', ') + (r.skipped.length > 8 ? ' …' : '') : '')
+        + (r.ops.some(p => p.t === 'cm') && !hdrCmWorks() ? ' · ⚠ Channel Map ကို ဒီ browser မလုပ်နိုင်လို့ ကျော်ထားသည်' : '');
+      hdrSave(); hdrUi(); drawPrev(); log('✓ HDR.xml ထည့်ပြီး — ' + f.name + ' (' + r.used.length + ' ခု သုံးထားသည်)');
+    } catch (err) { $('#rsHdrInfo').textContent = '✗ ' + ((err && err.message) || err); log('✗ HDR.xml: ' + ((err && err.message) || err)); }
+  });
+  $('#rsHdrToggle').addEventListener('click', () => { if (!HDR.ops) return; HDR.on = !HDR.on; hdrSave(); hdrUi(); drawPrev(); });
+  $('#rsHdrClear').addEventListener('click', hdrClear);
+  $('#rsHdrAmt').addEventListener('input', () => { HDR.amt = clamp(Math.round(+$('#rsHdrAmt').value) || 0, 0, 100); $('#rsHdrNum').textContent = HDR.amt + '%'; hdrSync(); hdrSave(); hdrThumb(); drawPrev(); });
+  hdrUi();
   $('#rsSubPosReset').addEventListener('click', () => { setSubPos('subY', 92); setSubPos('subX', 50); });
   $$('.rs-dot').forEach(d => d.addEventListener('click', () => { S.color = d.dataset.c; const it = S.items[S.sel]; if (it && it.type === 'text') { it.color = S.color; drawPrev(); } }));
   // ---- subtitle style: font + colours (saved on this phone) ----

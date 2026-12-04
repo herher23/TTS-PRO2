@@ -329,7 +329,7 @@ html[data-theme] main button.vo-fs{flex:none;min-height:38px;padding:0 12px;back
 .lk::-webkit-scrollbar{display:none}
 .lk>*{flex:none}
 .lk-top{display:flex;align-items:center;gap:8px}
-.lk-seg{flex:1;display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:3px;border-radius:14px;border:1px solid var(--line)}
+.lk-seg{flex:1;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:3px;border-radius:14px;border:1px solid var(--line)}
 html[data-theme] main .lk button.lk-sg,html[data-theme] main .lk button.lk-reset,html[data-theme] main .lk button.lk-step,html[data-theme] main .lk button.lk-f{background:transparent!important;border:0!important;box-shadow:none!important;color:var(--mute)!important;cursor:pointer}
 html[data-theme] main .lk button.lk-sg{min-height:36px;border-radius:11px;padding:0}
 html[data-theme] main .lk button.lk-sg.on{background:var(--grad)!important;color:#fff!important}
@@ -358,6 +358,9 @@ html[data-theme] main .lk button.lk-f{display:flex;flex-direction:column;align-i
 html[data-theme] main .lk button.lk-f span{font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink)!important}
 html[data-theme] main .lk button.lk-f.on canvas{border-color:var(--b2)}
 html[data-theme] main .lk button.lk-f.on span{color:var(--b2)!important}
+.lk-hdr .rs-note{margin:0;white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere}
+.lk-hdr .lk-cap{margin-top:-4px}
+.lk-hdrprev{display:block;width:62%;max-width:220px;height:auto;aspect-ratio:4/3;margin:0 auto;border-radius:10px;border:2px solid var(--line);background:#14100f}
 
 /* Step 5 THUMBNAIL: text editor */
 #rsCoverBox,#rsCvEdit{display:flex;flex-direction:column;gap:10px}
