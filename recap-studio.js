@@ -188,7 +188,7 @@
           ${rng('fbW', 'Stroke Thickness', 0.2, 3, 0.1, 0.7, '%')}${rng('fbGap', 'Edge Separation Gap', 0, 6, 0.1, 1.6, '%')}
           <h4 class="rs-h4">ANIMATION FRAME (Neon / Glow)</h4>${tiles('fbV', [['none', 'Off'], ['neon', 'Neon Light'], ['glow', 'Glowing Frame']])}
           ${rng('fbVOp', 'Animation Strength', 10, 100, 5, 100, '%')}
-          <p class="rs-note">Animation Frame = Neon / Glowing ဘောင် ဗီဒီယိုနှစ်ခု (frame-neon-loop.mp4 · frame-glow-black.mp4) ကို ဗီဒီယိုပေါ်မှာ ပတ်ပြီး ပြေးနေစေပါတယ် (အနက်ရောင် နောက်ခံက အလိုအလျောက် ပျောက်ပါတယ်)။ အပေါ်က ဘောင်ကွပ် (On/Off) နဲ့ တွဲသုံးလို့ရပါတယ်။ ဖိုင်နှစ်ခုက index.html နဲ့ folder တူတူထဲမှာ ရှိရပါမယ်။ ဒေါင်လိုက် ratio (9:16 စသည်) မှာ ဘောင်ကို ၉၀° လှည့်ပြီး တင်ပေးပါတယ်။ Preview မှာ ချက်ချင်းမြင်ရပြီး Render နဲ့ Fast render နှစ်ခုလုံးမှာ ပါပါမယ်။</p>
+          <p class="rs-note">Animation Frame = Neon / Glowing ဘောင် ဗီဒီယိုနှစ်ခု (frame-neon-loop.mp4 · frame-glow-black.mp4) ကို ဗီဒီယိုပေါ်မှာ ပတ်ပြီး ပြေးနေစေပါတယ် (အနက်ရောင် နောက်ခံက အလိုအလျောက် ပျောက်ပါတယ်)။ အပေါ်က ဘောင်ကွပ် (On/Off) နဲ့ တွဲသုံးလို့ရပါတယ်။ Edge Separation Gap ကိုလည်း Animation ဘောင်မှာ သက်ရောက်ပါတယ် (များလေ အစွန်းကနေ အတွင်းဘက်ကို ဝင်လေ)။ ဖိုင်နှစ်ခုက index.html နဲ့ folder တူတူထဲမှာ ရှိရပါမယ်။ ဒေါင်လိုက် ratio (9:16 စသည်) မှာ ဘောင်ကို ၉၀° လှည့်ပြီး တင်ပေးပါတယ်။ Preview မှာ ချက်ချင်းမြင်ရပြီး Render နဲ့ Fast render နှစ်ခုလုံးမှာ ပါပါမယ်။</p>
           <p class="rs-note">ဗီဒီယိုပေါ်မှာ ဘောင်ကွပ်တစ်ခု ထည့်ပေးပါမယ် (စာတန်းနဲ့ Overlay တွေက ဘောင်အပေါ်မှာ ရှိပါမယ်)။ Preview မှာ ချက်ချင်းမြင်ရပြီး Render မှာလည်း တူတူပါပါမယ်။</p></div>
         <div class="rs-panel" data-t="fairuse" hidden><h4 class="rs-h4">FAIR USE ZOOM &amp; MIRROR</h4>${tiles('fu', [['0', 'Off'], ['1', 'On']])}
           <div id="rsFuBox" hidden>
@@ -1608,9 +1608,10 @@
   }
   function drawFrameVideo(g, W, H, fv) {
     if (!fv || !fv.videoWidth || fv.readyState < 2) return;
+    const gp = Math.min(W, H) * clamp(+S.fbGap || 0, 0, 6) / 100; // Edge Separation Gap: the animated frame is pulled in from the edges by the same amount as the plain border
     g.save(); g.globalCompositeOperation = 'screen'; g.globalAlpha = clamp((+S.fbVOp || 100) / 100, 0.1, 1);
-    if (H > W) { g.translate(W, 0); g.rotate(Math.PI / 2); g.drawImage(fv, 0, 0, H, W); } // upright picture: turn the 16:9 frame so its thickness is not squashed
-    else g.drawImage(fv, 0, 0, W, H);
+    if (H > W) { g.translate(W, 0); g.rotate(Math.PI / 2); g.drawImage(fv, gp, gp, H - 2 * gp, W - 2 * gp); } // upright picture: turn the 16:9 frame so its thickness is not squashed
+    else g.drawImage(fv, gp, gp, W - 2 * gp, H - 2 * gp);
     g.restore();
   }
   // Fast render: show the loop at output time o (not real time, so the video has to be moved to that moment)
