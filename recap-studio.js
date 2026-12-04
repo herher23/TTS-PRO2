@@ -211,6 +211,8 @@
           <label>Text Font<select id="rsTxtFont" class="rs-in"></select></label>
           <div class="rs-row"><input id="rsTxt" class="rs-in" type="text" placeholder="Enter text..."><button id="rsAddTxt" class="rs-btn">+ Text</button></div>
           <div class="rs-dots">${['#ffffff', '#ffd34d', '#ff5b5b', '#59d46a', '#4da3ff', '#000000'].map(c => `<span class="rs-dot" data-c="${c}" style="background:${c}"></span>`).join('')}</div>
+          <label>Text Animation<select id="rsAnim" class="rs-in"></select></label>
+          <label>Animation ထပ်ကျော့ပုံ<select id="rsAnimLoop" class="rs-in"><option value="4">၄ စက္ကန့်တစ်ခါ</option><option value="8">၈ စက္ကန့်တစ်ခါ</option><option value="15">၁၅ စက္ကန့်တစ်ခါ</option><option value="0">တစ်ခါပဲ (အစမှာ)</option></select></label>
           <label>Photo ပုံစံ<select id="rsShape" class="rs-in">${opt('circle', 'လုံး (Circle)')}${opt('rounded', 'ထောင့်ဝိုင်း (Rounded)')}${opt('rect', 'မူရင်းအတိုင်း')}</select></label>
           <div class="rs-row"><label>Photo<input id="rsImg" class="rs-in" type="file" accept="image/*"></label><button id="rsAddBlur" class="rs-btn">+ Blur box</button></div>
           <div id="rsSelBox" hidden><b id="rsSelName"></b><div class="rs-row"><label>Size <input id="rsItSize" type="range" min="0.2" max="3" step="0.05" value="1"></label><label>Opacity <input id="rsItOp" type="range" min="0.1" max="1" step="0.05" value="1"></label></div><button id="rsItDel" class="rs-btn">Delete</button></div>
@@ -1513,6 +1515,71 @@
     g.save(); g.lineWidth = lw; g.strokeStyle = S.fbColor; g.lineJoin = 'miter';
     g.strokeRect(gap + lw / 2, gap + lw / 2, W - 2 * gap - lw, H - 2 * gap - lw); g.restore();
   }
+  // ---- Step 5 · Overlay: TEXT ANIMATION (15 styles, inspired by the "Top 15 text presets" video) ----
+  // Time based (t = output time in seconds), so the preview, Render and Fast render all draw the same picture.
+  // An animated text plays its intro (1.3 s) and then stays on screen; it repeats every `animLoop` seconds (0 = only once, at the start).
+  const RS_ANIMS = [['none', 'မရှိ (Static)'], ['blur', '1 · Blur Fade'], ['type', '2 · Typewriter'], ['slide', '3 · Slide Up'], ['pop', '4 · Pop'], ['spread', '5 · Letter Spread'],
+    ['glow', '6 · Neon Glow'], ['glitch', '7 · Glitch'], ['gold', '8 · Gold 3D'], ['wave', '9 · Wave'], ['zoom', '10 · Zoom Impact'], ['drop', '11 · Letter Drop'],
+    ['shake', '12 · Shake'], ['flicker', '13 · Neon Flicker'], ['underline', '14 · Underline'], ['shine', '15 · Shine Sweep']];
+  const ANIM_IN = 1.3, ANIM_OUT = 0.4;
+  const aEo = x => 1 - Math.pow(1 - x, 3);
+  const aOb = x => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
+  const aBo = x => { const n = 7.5625, d = 2.75; if (x < 1 / d) return n * x * x; if (x < 2 / d) { x -= 1.5 / d; return n * x * x + 0.75; } if (x < 2.5 / d) { x -= 2.25 / d; return n * x * x + 0.9375; } x -= 2.625 / d; return n * x * x + 0.984375; };
+  const aRnd = s => { const x = Math.sin(s * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+  // letter groups for per-letter effects: Myanmar vowel signs / asat / medials / stacked consonants stay glued to their base letter
+  const aClusters = txt => {
+    const out = [], mk = /[\u102B-\u103E\u1056-\u1059\u105E-\u1060\u1062-\u1064\u1067-\u106D\u1071-\u1074\u1082-\u108D\u108F\u109A-\u109D\u200C\u200D]/;
+    for (const ch of String(txt)) { if (out.length && (mk.test(ch) || ch === '\u1039' || out[out.length - 1].slice(-1) === '\u1039')) out[out.length - 1] += ch; else out.push(ch); }
+    return out;
+  };
+  function drawTextAnim(g, W, H, it, b, t, still) {
+    const fs = H * 0.045 * it.size, cx = it.x * W, by = b.y1 - fs * 0.3, text = String(it.text), k = it.anim;
+    const loop = +it.animLoop || 0, lt = still ? ANIM_IN : (loop > 0 ? t % loop : t), u = clamp(lt / ANIM_IN, 0, 1);
+    let fade = 1; if (!still && loop > 0 && lt > loop - ANIM_OUT) fade = clamp((loop - lt) / ANIM_OUT, 0, 1);
+    const A = (it.op == null ? 1 : it.op) * fade, dark = it.color === '#000000' ? '#fff' : '#000', col = it.color, lw = fs / 5;
+    g.save(); g.font = itemFont(it, fs); g.lineJoin = 'round'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+    const total = g.measureText(text).width, x0 = cx - total / 2, cl = aClusters(text), pre = [0];
+    { let acc = ''; cl.forEach(c => { acc += c; pre.push(g.measureText(acc).width); }); }
+    const put = (s, x, y, fill, strokeC, w) => { if (strokeC && w > 0) { g.lineWidth = w; g.strokeStyle = strokeC; g.strokeText(s, x, y); } g.fillStyle = fill; g.fillText(s, x, y); };
+    const each = fn => { g.textAlign = 'left'; cl.forEach((c, i) => fn(c, i, x0 + pre[i])); g.textAlign = 'center'; };
+    switch (k) {
+      case 'blur': { const e = aEo(u), px = (1 - e) * fs * 0.35, s = 1 + (1 - e) * 0.1; g.globalAlpha = A * e; if (px > 0.4) g.filter = 'blur(' + px.toFixed(1) + 'px)'; g.translate(cx, by - fs * 0.3); g.scale(s, s); put(text, 0, fs * 0.3, col, dark, lw); break; }
+      case 'type': { const n = Math.min(cl.length, Math.ceil(cl.length * u)); g.globalAlpha = A; g.textAlign = 'left'; put(cl.slice(0, n).join(''), x0, by, col, dark, lw); if (n < cl.length && Math.floor(lt * 6) % 2 === 0) put('|', x0 + pre[n], by, col, dark, lw); break; }
+      case 'slide': { const e = aEo(u); g.globalAlpha = A * e; put(text, cx, by + (1 - e) * fs * 1.2, col, dark, lw); break; }
+      case 'pop': { const s = Math.max(u > 0 ? aOb(u) : 0, 0.001); g.globalAlpha = A * clamp(u * 4, 0, 1); g.translate(cx, by - fs * 0.3); g.scale(s, s); put(text, 0, fs * 0.3, col, dark, lw); break; }
+      case 'spread': { const e = aEo(u), sp = 1 + (1 - e) * 1.1; g.globalAlpha = A * clamp(e * 1.4, 0, 1); cl.forEach((c, i) => { const w = pre[i + 1] - pre[i]; put(c, cx + ((pre[i] + w / 2) - total / 2) * sp, by, col, dark, lw); }); break; }
+      case 'glow': { const gc = col === '#000000' ? '#ffffff' : col, pulse = 0.6 + 0.4 * Math.sin(t * 4); g.globalAlpha = A * aEo(u); g.shadowColor = gc; for (let i = 0; i < 3; i++) { g.shadowBlur = fs * (0.35 + 0.45 * pulse) * (1 + i * 0.6); put(text, cx, by, col, i === 0 ? 'rgba(0,0,0,.55)' : null, fs / 14); } break; }
+      case 'glitch': {
+        const amp = (u < 1 || aRnd(Math.floor(t * 12)) > 0.86) ? (u < 1 ? 1 - u * 0.6 : 0.5) : 0, dx = (aRnd(Math.floor(t * 30) + 1) - 0.5) * fs * 0.35 * amp;
+        g.globalAlpha = A * (u < 1 ? clamp(u * 3, 0.15, 1) : 1);
+        if (amp > 0) { put(text, cx - dx - fs * 0.04, by, '#ff2a55', null, 0); put(text, cx + dx + fs * 0.04, by, '#22e6ff', null, 0); }
+        put(text, cx, by, col, dark, lw);
+        if (amp > 0) { const ry = by - fs * (0.2 + 0.7 * aRnd(Math.floor(t * 20) + 7)); g.save(); g.beginPath(); g.rect(x0 - fs, ry, total + fs * 2, fs * 0.28); g.clip(); put(text, cx + dx * 2.2, by, col, dark, lw); g.restore(); }
+        break; }
+      case 'gold': {
+        const e = aEo(u), dx = (1 - e) * -W * 0.18, depth = Math.max(2, Math.round(fs / 9)); g.globalAlpha = A * clamp(e * 1.6, 0, 1);
+        for (let i = depth; i >= 1; i--) put(text, cx + dx + i * 0.6, by + i * 0.6, i > depth / 2 ? '#5c3b00' : '#8a5a00', null, 0);
+        const gr = g.createLinearGradient(0, by - fs * 0.95, 0, by + fs * 0.1); gr.addColorStop(0, '#fff6c2'); gr.addColorStop(0.45, '#ffd34d'); gr.addColorStop(0.55, '#d99a00'); gr.addColorStop(1, '#ffe38a');
+        put(text, cx + dx, by, gr, '#4a2f00', fs / 22); break; }
+      case 'wave': { const e = aEo(u); g.globalAlpha = A * clamp(e * 2, 0, 1); each((c, i, x) => put(c, x, by + Math.sin(t * 5 + i * 0.7) * fs * 0.14 * e, col, dark, lw)); break; }
+      case 'zoom': { const s = 1 + (1 - aEo(u)) * 2.2; g.globalAlpha = A * clamp(u * 2.5, 0, 1); g.translate(cx, by - fs * 0.3); g.scale(s, s); put(text, 0, fs * 0.3, col, dark, lw); break; }
+      case 'drop': { const n = Math.max(cl.length, 1); each((c, i, x) => { const p = clamp((u - (i / n) * 0.55) / 0.45, 0, 1); if (p <= 0) return; g.globalAlpha = A * clamp(p * 3, 0, 1); put(c, x, by - (1 - aBo(p)) * fs * 2.2, col, dark, lw); }); break; }
+      case 'shake': {
+        const s = 1 + (1 - aEo(u)) * 0.8, amp = (1 - u) * fs * 0.22, dx = (aRnd(Math.floor(t * 40) + 3) - 0.5) * 2 * amp, dy = (aRnd(Math.floor(t * 40) + 9) - 0.5) * 2 * amp;
+        g.globalAlpha = A * clamp(u * 4, 0, 1); g.translate(cx + dx, by - fs * 0.3 + dy); g.scale(s, s); put(text, 0, fs * 0.3, col, dark, lw); break; }
+      case 'flicker': { const gc = col === '#000000' ? '#ffffff' : col, on = u >= 1 || aRnd(Math.floor(lt * 20)) < 0.45 + u * 0.55; g.globalAlpha = A * (on ? 1 : 0.1); g.shadowColor = gc; g.shadowBlur = fs * 0.7; put(text, cx, by, col, 'rgba(0,0,0,.5)', fs / 14); g.shadowBlur = fs * 0.35; put(text, cx, by, col, null, 0); break; }
+      case 'underline': {
+        const e = aEo(clamp(u / 0.6, 0, 1)), w = aEo(clamp((u - 0.4) / 0.6, 0, 1)) * total; g.globalAlpha = A * e; put(text, cx, by - (1 - e) * fs * 0.2, col, dark, lw);
+        if (w > 0) { const y = by + fs * 0.2; g.globalAlpha = A * clamp(w / Math.max(total, 1) * 4, 0, 1); g.lineCap = 'round'; g.lineWidth = fs * 0.1; g.strokeStyle = dark; g.beginPath(); g.moveTo(cx - w / 2, y); g.lineTo(cx + w / 2, y); g.stroke(); g.lineWidth = fs * 0.05; g.strokeStyle = col; g.stroke(); }
+        break; }
+      case 'shine': {
+        const e = aEo(clamp(u * 2.5, 0, 1)), p = ((t * 0.55) % 1.7) - 0.3, c = col === '#000000' ? '#444444' : col, q = v => clamp(v, 0, 1);
+        const gr = g.createLinearGradient(x0, 0, x0 + Math.max(total, 1), 0); gr.addColorStop(0, c); gr.addColorStop(q(p - 0.15), c); gr.addColorStop(q(p), '#ffffff'); gr.addColorStop(q(p + 0.15), c); gr.addColorStop(1, c);
+        g.globalAlpha = A * e; put(text, cx, by, gr, dark, lw); break; }
+      default: g.globalAlpha = A; put(text, cx, by, col, dark, lw);
+    }
+    g.restore();
+  }
   function paint(g, W, H, v, o) {
     const vw = v.videoWidth, vh = v.videoHeight; if (!vw) return;
     // ROTATE: quarter turns swap the picture's width/height for fitting; the total angle (quarter + fine) is applied around the centre
@@ -1539,6 +1606,7 @@
         else g.drawImage(it.img, b.x0, b.y0, b.w, b.h);
         g.restore();
       }
+      else if (it.anim && it.anim !== 'none') drawTextAnim(g, W, H, it, b, o.t || 0, !!o.sel && pv.paused && S.items[S.sel] === it);
       else { const fs = H * 0.045 * it.size; g.font = itemFont(it, fs); g.lineWidth = fs / 5; g.strokeStyle = it.color === '#000000' ? '#fff' : '#000'; g.fillStyle = it.color; g.strokeText(it.text, it.x * W, b.y1 - fs * 0.3); g.fillText(it.text, it.x * W, b.y1 - fs * 0.3); }
       g.globalAlpha = 1;
     });
@@ -1797,7 +1865,7 @@
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && isOpen) closeFs(); });
   }
   // </rsfs>
-  const select = i => { S.sel = i; const it = S.items[i]; $('#rsSelBox').hidden = !it; if (it) { $('#rsSelName').textContent = it.type === 'text' ? '“' + it.text + '”' : it.type === 'img' ? 'Photo' : 'Blur box'; $('#rsItSize').value = it.size; $('#rsItOp').value = it.op; $('#rsItOp').disabled = false; if (it.type === 'text') txtFontSel.value = it.font || 'def'; if (it.type === 'img') $('#rsShape').value = it.shape || 'rect'; } drawPrev(); };
+  const select = i => { S.sel = i; const it = S.items[i]; $('#rsSelBox').hidden = !it; if (it) { $('#rsSelName').textContent = it.type === 'text' ? '“' + it.text + '”' : it.type === 'img' ? 'Photo' : 'Blur box'; $('#rsItSize').value = it.size; $('#rsItOp').value = it.op; $('#rsItOp').disabled = false; if (it.type === 'text') { txtFontSel.value = it.font || 'def'; $('#rsAnim').value = it.anim || 'none'; $('#rsAnimLoop').value = String(it.animLoop == null ? 4 : it.animLoop); } if (it.type === 'img') $('#rsShape').value = it.shape || 'rect'; } drawPrev(); };
   const pos = e => { const r = pc.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * pc.width, (e.clientY - r.top) / r.height * pc.height]; };
   pc.addEventListener('pointerdown', e => {
     if (coverOnScreen()) { // drag the thumbnail texts
@@ -1999,11 +2067,15 @@
     img.onload = () => { S.wmLogoImg = img; $('#rsLgOn').disabled = false; $('#rsLgOn').checked = true; S.wmLogo = '1'; $('#rsLgHint').textContent = f.name; wmSum(); drawPrev(); };
     img.src = URL.createObjectURL(f);
   });
-  $('#rsAddTxt').addEventListener('click', async () => { const t = $('#rsTxt').value.trim(); if (t) { add({ type: 'text', text: t, color: S.color, y: 0.1, font: S.txtFont }); $('#rsTxt').value = ''; await loadFont(S.txtFont); drawPrev(); } });
+  $('#rsAddTxt').addEventListener('click', async () => { const t = $('#rsTxt').value.trim(); if (t) { add({ type: 'text', text: t, color: S.color, y: 0.1, font: S.txtFont, anim: S.anim || 'none', animLoop: S.animLoop == null ? 4 : S.animLoop }); $('#rsTxt').value = ''; await loadFont(S.txtFont); drawPrev(); } });
   $('#rsAddBlur').addEventListener('click', () => add({ type: 'blur', y: 0.9 }));
   $('#rsImg').addEventListener('change', e => { const f = e.target.files[0]; if (!f) return; const img = new Image(); img.onload = () => add({ type: 'img', img, size: 0.8, shape: S.imgShape }); img.src = URL.createObjectURL(f); });
   $('#rsItSize').addEventListener('input', e => { if (S.items[S.sel]) { S.items[S.sel].size = +e.target.value; drawPrev(); } });
   $('#rsItOp').addEventListener('input', e => { if (S.items[S.sel]) { S.items[S.sel].op = +e.target.value; drawPrev(); } });
+  // Text animation (Step 5 > Overlay): changes the selected text; new texts start with the last chosen style
+  $('#rsAnim').innerHTML = RS_ANIMS.map(([v, t]) => '<option value="' + v + '">' + t + '</option>').join(''); $('#rsAnim').value = S.anim || 'none'; $('#rsAnimLoop').value = String(S.animLoop == null ? 4 : S.animLoop);
+  $('#rsAnim').addEventListener('change', e => { S.anim = e.target.value; const it = S.items[S.sel]; if (it && it.type === 'text') it.anim = S.anim; drawPrev(); });
+  $('#rsAnimLoop').addEventListener('change', e => { S.animLoop = +e.target.value; const it = S.items[S.sel]; if (it && it.type === 'text') it.animLoop = S.animLoop; drawPrev(); });
   $('#rsItDel').addEventListener('click', () => { if (S.sel >= 0) { S.items.splice(S.sel, 1); select(-1); } });
 
   // ---- 5b SRT / Timeline editor: second tab of Step 5 (VN / CapCut style: playhead in the middle, the timeline scrolls) ----
