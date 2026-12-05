@@ -1972,6 +1972,23 @@
       drawPrev();
     } catch (err) { /* next tick */ }
   }, 100);
+  // ---- Music preview: the chosen background music plays (looped, at the Music volume) while the Step 5 preview or the SRT Edit player is playing ----
+  // It starts at the same place of the music as the render would use (output time, looped), follows the Music volume slider live and stops with the player.
+  const mus = { a: null, url: '', file: null, was: false };
+  function musSync() {
+    try {
+      const inp = $('#rsMusic'), f = inp && inp.files[0], sec5 = $('#rsPage section[data-p="5"]');
+      const want = !!f && !!sec5 && !sec5.hidden && !$('#rsPage').hidden && !document.hidden && $('#rsStopR').disabled && (X.on ? X.playing : !pv.paused);
+      if (!want) { if (mus.a && !mus.a.paused) mus.a.pause(); mus.was = false; return; }
+      if (!mus.a) { mus.a = new Audio(); mus.a.loop = true; mus.a.preload = 'auto'; }
+      if (mus.file !== f) { if (mus.url) URL.revokeObjectURL(mus.url); mus.url = URL.createObjectURL(f); mus.file = f; mus.a.src = mus.url; mus.was = false; }
+      mus.a.volume = clamp(+S.musicVol || 0, 0, 1);
+      if (!mus.was) { const d = mus.a.duration, ot = Math.max(X.on ? X.t : s2e(pv.currentTime), 0); if (isFinite(d) && d > 0) { try { mus.a.currentTime = ot % d; } catch (e) { /* not ready yet */ } } }
+      if (mus.a.paused) mus.a.play().catch(() => {});
+      mus.was = true;
+    } catch (err) { /* next tick */ }
+  }
+  setInterval(musSync, 150);
   $('#rsSeek').addEventListener('input', () => { seeking = true; pv.currentTime = e2s($('#rsSeek').value / 1000 * (edDur() || pv.duration || 0)); });
   // <rsfs>
   // Full-screen preview (like the reference app): a landscape view that is turned by CSS, so the phone does NOT have to be rotated.
