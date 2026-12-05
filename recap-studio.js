@@ -12,7 +12,7 @@
   const fmtT = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
   const STEPS = ['Video Import', 'Transcription', 'Translation', 'Voice Over', 'Render'];
   const ST = { file: null, url: '', dur: 0, w: 0, h: 0, subs: [], mixed: null, cues: [], plan: [], done: {}, srcDur: 0, clips: [], subSig: null, keep: false, keepInfo: null };
-  const S = { ratio: '16:9', rot: '0', rotf: 0, size: '720', quality: (['small', 'balanced', 'high'].includes(safeLsGet('neoyangon_recap_quality')) ? safeLsGet('neoyangon_recap_quality') : 'balanced'), mx: 0, my: 0, zoom: 100, fill: 'blur', fillOp: 100, fillBlur: 50, fillBg: '#000000', fillImg: null, mirror: 'off', fb: '0', fbColor: '#ffd34d', fbW: 0.7, fbGap: 1.6, fbV: 'none', fbVOp: 100, fu: '0', fuMir: '1', fuZoom: '1', fuSmart: '0', fuN: 3, fuInt: 4, fuDur: 2, fuPow: 1.15, grain: 0, hue: 0, look: 'none', sub: '1', subSize: 100, subY: 92, subX: 50, subFont: 'def', subColor: '#ffffff', subStroke: '#000000', subStrokeW: 4, subBg: 'none', subBgColor: '#000000', subBgOp: 70, subKaraoke: '0', subHi: '#ffd34d',
+  const S = { ratio: '16:9', rot: '0', rotf: 0, size: '720', quality: (['small', 'balanced', 'high'].includes(safeLsGet('neoyangon_recap_quality')) ? safeLsGet('neoyangon_recap_quality') : 'balanced'), mx: 0, my: 0, zoom: 100, fill: 'blur', fillOp: 100, fillBlur: 50, fillBg: '#000000', fillImg: null, mirror: 'off', fb: '0', fbColor: '#ffd34d', fbW: 0.7, fbGap: 1.6, fbV: 'none', fbVOp: 100, fu: '0', fuMir: '1', fuZoom: '1', fuSmart: '0', fuN: 3, fuInt: 4, fuDur: 2, fuPow: 1.15, fuSub: '0', fuSubAt: 7.5, fuSubStay: 4.5, fuSubEvery: 0, fuSubSize: 100, fuSubX: 8.7, fuSubY: 92, grain: 0, hue: 0, look: 'none', sub: '1', subSize: 100, subY: 92, subX: 50, subFont: 'def', subColor: '#ffffff', subStroke: '#000000', subStrokeW: 4, subBg: 'none', subBgColor: '#000000', subBgOp: 70, subKaraoke: '0', subHi: '#ffd34d',
               keepLen: '0', kMode: 'mute', kBg: 100, kPad: 0.15, kMax: '1.5', orig: 0, musicVol: 0.15, autoSrt: '1', items: [], sel: -1, color: '#ffffff', txtFont: 'def', imgShape: 'circle', wm: '0', wmText: '', wmOp: 55, wmSpeed: 100, wmSize: 100, wmLogo: '0', wmLogoImg: null, la: '0', laFile: null, laAt: 3, laEvery: 0, laFrom: 0, laLen: 5, laSize: 100, laX: 50, laY: 25, laKey: 50, cover: null, coverDur: '0.5', coverFit: 'crop', coverTexts: [], cvSel: -1,
               cvStyle: { font: 'def', color: '#ffd34d', stroke: '#000000', strokeW: 5, size: 100, bg: 'none' } };
   // ---- shared by the Step 5 SRT editor (5b) and drawPrev ----
@@ -202,6 +202,16 @@
               ${rng('fuPow', 'Zoom Power', 1.05, 1.5, 0.01, 1.15, 'x')}
             </div>
             <p class="rs-note">Mirror = ဗီဒီယိုတစ်ခုလုံး ဘယ်/ညာ ပြောင်းပြန်။ Random Zoom = Interval စက္ကန့်တိုင်း Duration စက္ကန့်ကြာ ဖြည်းဖြည်း ချဲ့ပြီး ပြန်ချုံ့ (နေရာ ကျပန်း)။ Smart = ၂ စက္ကန့်စီ ပြောင်းတဲ့ ချဲ့မှုအဆင့်တွေကို ဆက်တိုက်လုပ်။ Preview မှာ Play နှိပ်ကြည့်ပါ။</p>
+          </div>
+          <h4 class="rs-h4">SUBSCRIBE BUTTON</h4>${tiles('fuSub', [['0', 'Off'], ['1', 'On']])}
+          <div id="rsFuSubBox" hidden>
+            ${rng('fuSubAt', 'Show at', 0, 3600, 0.5, 7.5, 's')}
+            ${rng('fuSubStay', 'Stay (fade in / out အပါအဝင်)', 1, 30, 0.5, 4.5, 's')}
+            ${rng('fuSubEvery', 'Repeat every (0 = once)', 0, 600, 5, 0, 's')}
+            ${rng('fuSubSize', 'Size', 40, 300, 5, 100, '%')}
+            ${rng('fuSubX', 'Position X (ဘယ်အစွန်း)', 0, 100, 0.5, 8.7, '%')}
+            ${rng('fuSubY', 'Position Y (အလယ်)', 0, 100, 0.5, 92, '%')}
+            <p class="rs-note">SUBSCRIBE button = အနီရောင် YouTube icon အကွက် + အဖြူရောင် SUBSCRIBE အကွက်။ Show at အချိန်ရောက်ရင် ၀.၅ စက္ကန့်လောက် ဖြည်းဖြည်း ပေါ်လာပြီး Stay ကုန်ခါနီး ၀.၇ စက္ကန့်လောက် ဖြည်းဖြည်း ပျောက်ပါမယ် (default = ၇.၅ စက္ကန့်မှာ စပြီး ၄.၅ စက္ကန့် ပြမယ်၊ ဘယ်အောက်ထောင့်)။ Fair Use ကို On မလုပ်ဘဲလည်း သုံးလို့ရပါတယ်။ Preview မှာ ချက်ချင်းမြင်ရပြီး Render နဲ့ Fast render နှစ်ခုလုံးမှာ တူတူပါပါမယ်။</p>
           </div></div>
         <div class="rs-panel lk" data-t="look" hidden>
           <div class="lk-top"><div class="lk-seg">${[['grain', 'Grain'], ['hue', 'Hue'], ['filter', 'Filter'], ['hdr', 'HDR']].map(([v, t], i) => `<button type="button" class="lk-sg${i ? '' : ' on'}" data-lk="${v}">${t}</button>`).join('')}</div><button type="button" class="lk-reset">RESET</button></div>
@@ -1591,6 +1601,37 @@
     const u = ph / 2, j = Math.floor(u), e = sstep(u - j), a = key(j), b = key(j + 1);
     return { z: a.z + (b.z - a.z) * e, px: a.px + (b.px - a.px) * e, py: a.py + (b.py - a.py) * e };
   }
+  // ---- Fair Use: SUBSCRIBE button (same look + timing as the reference recap: red YouTube-icon box + white SUBSCRIBE box, bottom-left) ----
+  // Time based (t = output time in seconds), so the preview, Start render and Fast render all draw the same picture.
+  function subBtnAlpha(t) { // 0..1: fades in over ~0.5 s, stays, fades out over ~0.7 s (the whole show lasts `Stay` seconds)
+    if (S.fuSub !== '1' || t === undefined || !(t >= 0)) return 0;
+    const at = Math.max(0, +S.fuSubAt || 0), stay = Math.max(1, +S.fuSubStay || 4.5), every = Math.max(0, +S.fuSubEvery || 0);
+    let ph = t - at; if (ph < 0) return 0;
+    if (every > 0) ph %= Math.max(every, stay);
+    if (ph >= stay) return 0;
+    const fin = Math.min(0.5, stay * 0.4), fout = Math.min(0.7, stay * 0.5);
+    return clamp(Math.min(ph / fin, (stay - ph) / fout), 0, 1);
+  }
+  function drawSubBtn(g, W, H, t) {
+    const a = subBtnAlpha(t); if (a <= 0) return;
+    const base = Math.min(W, H * 16 / 9), bw = base * 0.148 * clamp(+S.fuSubSize || 100, 40, 300) / 100, bh = bw * 44 / 190, rw = bw * 0.253, r = bh * 0.1;
+    const px = Number.isFinite(+S.fuSubX) ? +S.fuSubX : 8.7, py = Number.isFinite(+S.fuSubY) ? +S.fuSubY : 92;
+    const x = clamp(W * clamp(px, 0, 100) / 100, 0, Math.max(0, W - bw)), y = clamp(H * clamp(py, 0, 100) / 100 - bh / 2, 0, Math.max(0, H - bh));
+    g.save(); g.filter = 'none'; g.globalCompositeOperation = 'source-over'; g.globalAlpha = a;
+    rrect(g, x, y, bw, bh, r); g.clip();
+    const wg = g.createLinearGradient(0, y, 0, y + bh); wg.addColorStop(0, '#ffffff'); wg.addColorStop(0.9, '#ffffff'); wg.addColorStop(1, '#e4e4e4'); g.fillStyle = wg; g.fillRect(x, y, bw, bh); // white box
+    const rg = g.createLinearGradient(0, y, 0, y + bh); rg.addColorStop(0, '#ff181b'); rg.addColorStop(0.92, '#fd181b'); rg.addColorStop(1, '#d4181f'); g.fillStyle = rg; g.fillRect(x, y, rw, bh); // red box
+    // YouTube play icon: white rounded box with a red triangle, centred in the red box
+    const iw = bw * 0.137, ih = bh * 0.39, ix = x + (rw - iw) / 2, iy = y + (bh - ih) / 2, tw = iw * 0.24, th = ih * 0.4, tcx = ix + iw / 2 + iw * 0.02, tcy = iy + ih / 2;
+    rrect(g, ix, iy, iw, ih, ih * 0.2); g.fillStyle = '#ffffff'; g.fill();
+    g.beginPath(); g.moveTo(tcx - tw * 0.4, tcy - th / 2); g.lineTo(tcx - tw * 0.4, tcy + th / 2); g.lineTo(tcx + tw * 0.6, tcy); g.closePath(); g.fillStyle = '#ff181b'; g.fill();
+    // "SUBSCRIBE": condensed bold letters, stretched to 83% of the white box whatever font the phone has
+    const capH = bh * 0.40, fs = capH / 0.714, ww = bw - rw, tx = x + rw + ww * 0.488;
+    g.font = `700 ${fs}px "Roboto Condensed","Arial Narrow","Helvetica Neue",Arial,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillStyle = '#0b0b0b';
+    const mw = g.measureText('SUBSCRIBE').width || 1, sx = clamp(ww * 0.83 / mw, 0.45, 1.4);
+    g.translate(tx, y + bh / 2 + capH / 2); g.scale(sx, 1); g.fillText('SUBSCRIBE', 0, 0);
+    g.restore();
+  }
   function drawFrameBorder(g, W, H) {
     const m = Math.min(W, H), lw = Math.max(1, m * S.fbW / 100), gap = m * S.fbGap / 100;
     g.save(); g.lineWidth = lw; g.strokeStyle = S.fbColor; g.lineJoin = 'miter';
@@ -1848,6 +1889,7 @@
       g.save(); g.globalAlpha = S.wmOp / 100; g.drawImage(im, clamp(qx * W - lw / 2, 4, W - lw - 4), clamp(qy * H - lh / 2, 4, H - lh - 4), lw, lh); g.restore();
     }
     if (S.la === '1') drawLogoAnim(g, W, H, 'lav' in o ? o.lav : LA.prev, o);
+    drawSubBtn(g, W, H, o.t);
     if (o.sel && S.sel >= 0 && S.items[S.sel]) { const b = bounds(S.items[S.sel], W, H, g); g.save(); g.setLineDash([8, 6]); g.lineWidth = 2; g.strokeStyle = '#ff7a2f'; g.strokeRect(b.x0, b.y0, b.w, b.h);
       if (S.items[S.sel].type === 'blur') { g.setLineDash([]); g.lineWidth = 2; g.strokeStyle = '#ff7a2f'; g.fillStyle = '#fff'; const hr = blurHandleR(W, H); blurCorners(b).forEach(c => { g.beginPath(); g.arc(c[0], c[1], hr, 0, Math.PI * 2); g.fill(); g.stroke(); }); } // 4 corner handles: drag to resize freely
       g.restore(); }
@@ -2155,11 +2197,11 @@
     box._paint = paintOn; box.querySelectorAll('.rs-tile').forEach(x => click(x, () => { S[k] = x.dataset.v; paintOn(); if (k === 'subBg') { $('#rsSubBgOpt').hidden = S.subBg === 'none'; saveStyle(); } if (k === 'subKaraoke') { $('#rsKaraokeOpt').hidden = S.subKaraoke !== '1'; saveStyle(); } drawPrev(); if (k === 'quality') safeLsSet('neoyangon_recap_quality', S.quality); if (k === 'quality' || k === 'size' || k === 'ratio') showQEst(); })); paintOn(); });
   showQEst();
   // ---- Frame border + Fair Use: show/hide sub options, remember on this phone ----
-  const FX_KEYS = ['fb', 'fbColor', 'fbW', 'fbGap', 'fbV', 'fbVOp', 'fu', 'fuMir', 'fuZoom', 'fuSmart', 'fuN', 'fuInt', 'fuDur', 'fuPow', 'fillOp', 'fillBlur', 'fillBg'], FX_KEY = 'neoyangon_recap_fx';
+  const FX_KEYS = ['fb', 'fbColor', 'fbW', 'fbGap', 'fbV', 'fbVOp', 'fu', 'fuMir', 'fuZoom', 'fuSmart', 'fuN', 'fuInt', 'fuDur', 'fuPow', 'fuSub', 'fuSubAt', 'fuSubStay', 'fuSubEvery', 'fuSubSize', 'fuSubX', 'fuSubY', 'fillOp', 'fillBlur', 'fillBg'], FX_KEY = 'neoyangon_recap_fx';
   let fxBoot = true;
   const fuUI = () => {
     const on = S.fu === '1', z = on && S.fuZoom === '1', sm = z && S.fuSmart === '1';
-    $('#rsFuBox').hidden = !on; $('#rsFuZ').hidden = !z; $('#rsFuN').hidden = !sm; $('#rsFuDurW').hidden = sm;
+    $('#rsFuBox').hidden = !on; $('#rsFuZ').hidden = !z; $('#rsFuN').hidden = !sm; $('#rsFuDurW').hidden = sm; $('#rsFuSubBox').hidden = S.fuSub !== '1';
     $('#rsFuInfo').textContent = 'Smart: ' + S.fuN + ' step × 2s = ' + S.fuN * 2 + 's (Duration အလိုအလျောက်)';
     drawPrev();
   };
@@ -2201,11 +2243,11 @@
   $$('[data-reset]').forEach(b => b.addEventListener('click', () => b.dataset.reset.split(',').forEach(k => { const i = $('input[data-k="' + k + '"]'); i.value = k === 'zoom' ? 100 : 0; i.dispatchEvent(new Event('input')); })));
   (() => { // restore Frame border + Fair Use settings
     let saved = {}; try { saved = JSON.parse(safeLsGet(FX_KEY) || '{}') || {}; } catch (err) { /* ignore */ }
-    ['fb', 'fu', 'fuMir', 'fuZoom', 'fuSmart'].forEach(k => { if (saved[k] === '0' || saved[k] === '1') S[k] = saved[k]; $('.rs-tiles[data-k="' + k + '"]')._paint(); });
+    ['fb', 'fu', 'fuMir', 'fuZoom', 'fuSmart', 'fuSub'].forEach(k => { if (saved[k] === '0' || saved[k] === '1') S[k] = saved[k]; $('.rs-tiles[data-k="' + k + '"]')._paint(); });
     if (saved.fbV === 'none' || FBV[saved.fbV]) S.fbV = saved.fbV; $('.rs-tiles[data-k="fbV"]')._paint();
     if (typeof saved.fbColor === 'string' && /^#[0-9a-f]{6}$/i.test(saved.fbColor)) S.fbColor = saved.fbColor; // the colour dots are painted by the .rs-cd block further down
     if (typeof saved.fillBg === 'string' && /^#[0-9a-f]{6}$/i.test(saved.fillBg)) S.fillBg = saved.fillBg;
-    ['fbW', 'fbGap', 'fbVOp', 'fuN', 'fuInt', 'fuDur', 'fuPow', 'fillOp', 'fillBlur'].forEach(k => { const i = $('input[data-k="' + k + '"]'); if (saved[k] !== undefined && Number.isFinite(+saved[k])) { i.value = saved[k]; i.dispatchEvent(new Event('input')); } });
+    ['fbW', 'fbGap', 'fbVOp', 'fuN', 'fuInt', 'fuDur', 'fuPow', 'fuSubAt', 'fuSubStay', 'fuSubEvery', 'fuSubSize', 'fuSubX', 'fuSubY', 'fillOp', 'fillBlur'].forEach(k => { const i = $('input[data-k="' + k + '"]'); if (saved[k] !== undefined && Number.isFinite(+saved[k])) { i.value = saved[k]; i.dispatchEvent(new Event('input')); } });
     fxBoot = false; fuUI();
   })();
   // ---- FILL: Blur Opacity (Blur only) + My Photo (own picture from the phone as the background) ----
