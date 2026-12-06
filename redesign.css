@@ -487,3 +487,6 @@ html[data-theme] header>.holo-glass{background:transparent!important;border:0!im
 
 /* ===== Header: title "NEO-YANGON 2026" hidden ===== */
 html[data-theme] header h1{display:none!important}
+
+/* ===== Header (logo icon + title) hidden ===== */
+html[data-theme] header{display:none!important}
