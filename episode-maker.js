@@ -221,7 +221,11 @@ const Mp4Split = (function () {
     const STEP = 8 * 1048576, parts = []; let got = 0;
     for (let o = 0; o < blob.size; o += STEP) {
       if (shouldStop && shouldStop()) throw new Error('ရပ်လိုက်သည်');
-      const buf = await blob.slice(o, Math.min(o + STEP, blob.size)).arrayBuffer();
+      let buf = null;
+      for (let t = 0; ; t++) { // a short-lived NotReadableError is retried (0.5 s, 2 s, 4.5 s) before giving up
+        try { buf = await blob.slice(o, Math.min(o + STEP, blob.size)).arrayBuffer(); break; }
+        catch (e) { if (t >= 3 || !e || e.name !== 'NotReadableError') throw e; await new Promise(r => setTimeout(r, 500 * (t + 1) * (t + 1))); }
+      }
       parts.push(buf); got += buf.byteLength;
     }
     if (got !== blob.size) throw new Error('ဖတ်ရသည့် byte မညီပါ (' + got + ' / ' + blob.size + ')');
