@@ -215,7 +215,20 @@ const Mp4Split = (function () {
     return new Blob([model.ftyp, moov, mh].concat(slices.map(r => file.slice(r.start, r.end))), { type: 'video/mp4' });
   }
 
-  return { parse, segments, cut };
+  // copy a lazy (file-backed) Blob into a plain in-memory Blob, 8 MB at a time, so the browser's download
+  // never has to re-read the original file; any read problem shows up here as a clear error message
+  async function materialize(blob, shouldStop) {
+    const STEP = 8 * 1048576, parts = []; let got = 0;
+    for (let o = 0; o < blob.size; o += STEP) {
+      if (shouldStop && shouldStop()) throw new Error('ရပ်လိုက်သည်');
+      const buf = await blob.slice(o, Math.min(o + STEP, blob.size)).arrayBuffer();
+      parts.push(buf); got += buf.byteLength;
+    }
+    if (got !== blob.size) throw new Error('ဖတ်ရသည့် byte မညီပါ (' + got + ' / ' + blob.size + ')');
+    return new Blob(parts, { type: blob.type || 'video/mp4' });
+  }
+
+  return { parse, segments, cut, materialize };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = Mp4Split;
 if (typeof window !== 'undefined') window.Mp4Split = Mp4Split;
@@ -345,7 +358,19 @@ if (typeof window !== 'undefined') window.Mp4Split = Mp4Split;
   $('#epMerge').addEventListener('change', refresh);
 
   // ---------- cutting ----------
-  const save = (blob, name) => { const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = name; a.style.display = 'none'; document.body.appendChild(a); a.click(); setTimeout(() => { a.remove(); URL.revokeObjectURL(u); }, 120000); };
+  const save = (blob, name) => { const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = name; a.style.display = 'none'; document.body.appendChild(a); a.click(); setTimeout(() => { a.remove(); URL.revokeObjectURL(u); }, 45000); };
+  // Download button on every row (also in auto mode) so a failed episode can be saved again by hand.
+  // The data is copied into memory when the button is pressed, then handed to the browser's downloader.
+  const addDl = (row, blob, name) => {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Download'; b.style.minHeight = '30px';
+    b.onclick = async () => {
+      if (b.disabled) return; b.disabled = true; b.textContent = '...';
+      try { save(await Mp4Split.materialize(blob), name); rowState(row, 'ok', '✓ ' + (blob.size / 1048576).toFixed(0) + ' MB'); }
+      catch (e) { rowState(row, 'err', '✗ ' + msg(e)); }
+      b.disabled = false; b.textContent = 'Download';
+    };
+    row.appendChild(b);
+  };
   const addRow = text => { const d = document.createElement('div'); d.className = 'ep-item'; d.innerHTML = `<span>${esc(text)}</span><em>...</em>`; $('#epList').appendChild(d); $('#epList').scrollTop = 1e9; return d; };
   const rowState = (d, cls, t) => { d.className = 'ep-item ' + cls; d.querySelector('em').textContent = t; };
   const tick = () => new Promise(r => setTimeout(r, 30));
@@ -362,16 +387,22 @@ if (typeof window !== 'undefined') window.Mp4Split = Mp4Split;
       const s = segs[i - 1], name = title + '_EP' + pad(i, w) + '.mp4', row = addRow(name + ' (' + clock(s.start) + ' → ' + clock(s.end) + ')');
       say('EP' + pad(i, w) + ' ဖြတ်နေသည်... (' + (i - from + 1) + '/' + total + ')');
       await tick();
+      let blob = null;
       try {
-        const blob = Mp4Split.cut(model, file, s);
-        if (auto) { save(blob, name); await new Promise(r => setTimeout(r, 800)); }
+        blob = Mp4Split.cut(model, file, s);
+        if (auto) {
+          say('EP' + pad(i, w) + ' ဖုန်းထဲ သိမ်းနေသည်... (' + (i - from + 1) + '/' + total + ')');
+          const mem = await Mp4Split.materialize(blob, () => stopFlag);
+          save(mem, name);
+          await new Promise(r => setTimeout(r, Math.max(1500, Math.round(mem.size / 1048576) * 40)));
+        }
         rowState(row, 'ok', '✓ ' + (blob.size / 1048576).toFixed(0) + ' MB');
-        if (!auto) { const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Download'; b.style.minHeight = '30px'; b.onclick = () => save(blob, name); row.appendChild(b); }
+        addDl(row, blob, name);
         ok++;
-      } catch (e) { rowState(row, 'err', '✗ ' + msg(e)); }
+      } catch (e) { rowState(row, 'err', '✗ ' + msg(e)); if (blob) addDl(row, blob, name); }
       $('#epBar').style.width = Math.round((i - from + 1) / total * 100) + '%';
     }
-    say(stopFlag ? 'ရပ်လိုက်ပါပြီ — ' + ok + ' ပိုင်း ပြီးခဲ့သည်' : 'ပြီးပါပြီ ✓ ' + ok + ' ပိုင်း' + (auto ? ' (Download folder ထဲ ကြည့်ပါ)' : ''));
+    say(stopFlag ? 'ရပ်လိုက်ပါပြီ — ' + ok + ' ပိုင်း ပြီးခဲ့သည်' : 'ပြီးပါပြီ ✓ ' + ok + ' ပိုင်း' + (auto ? ' (Download folder ထဲ ကြည့်ပါ — မရောက်ရင် အပိုင်းတစ်ခုချင်း Download ခလုတ်နှိပ်ပါ)' : ''));
     running = false; $('#epStop').disabled = true; refresh();
   }
   $('#epGo').addEventListener('click', run);
