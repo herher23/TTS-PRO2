@@ -15,6 +15,7 @@
   const S = { ratio: '16:9', rot: '0', rotf: 0, size: '720', quality: (['small', 'balanced', 'high'].includes(safeLsGet('neoyangon_recap_quality')) ? safeLsGet('neoyangon_recap_quality') : 'balanced'), mx: 0, my: 0, zoom: 100, fill: 'blur', fillOp: 100, fillBlur: 50, fillBg: '#000000', fillImg: null, mirror: 'off', fb: '0', fbColor: '#ffd34d', fbW: 0.7, fbGap: 1.6, fbV: 'none', fbVOp: 100, fu: '0', fuMir: '1', fuZoom: '1', fuSmart: '0', fuN: 3, fuInt: 4, fuDur: 2, fuPow: 1.15, fuSub: '0', fuSubStyle: 'yt', fuSubAt: 7.5, fuSubStay: 4.5, fuSubEvery: 0, fuSubSize: 100, fuSubX: 8.7, fuSubY: 92, fz: '0', fzEvery: 10, fzDur: 1, fzPow: 1.15, grain: 0, hue: 0, look: 'none', sub: '1', subSize: 100, subY: 92, subX: 50, subFont: 'def', subColor: '#ffffff', subStroke: '#000000', subStrokeW: 4, subBg: 'none', subBgColor: '#000000', subBgOp: 70, subKaraoke: '0', subHi: '#ffd34d',
               keepLen: '0', kMode: 'mute', kBg: 100, kPad: 0.15, kMax: '1.5', orig: 0, musicVol: 0.15, autoSrt: '1', items: [], sel: -1, color: '#ffffff', txtFont: 'def', imgShape: 'circle', wm: '0', wmText: '', wmOp: 55, wmSpeed: 100, wmSize: 100, wmLogo: '0', wmLogoImg: null, la: '0', laFile: null, laAt: 3, laEvery: 0, laFrom: 0, laLen: 5, laSize: 100, laX: 50, laY: 25, laKey: 50, cover: null, coverDur: '0.5', coverFit: 'crop', coverTexts: [], cvSel: -1,
               cvStyle: { font: 'def', color: '#ffd34d', stroke: '#000000', strokeW: 5, size: 100, bg: 'none' } };
+  Object.assign(S, { smart: '0', smSpd: 2, smMin: 1 }); // Step 4 · Smart Speed Recap (off by default)
   // ---- shared by the Step 5 SRT editor (5b) and drawPrev ----
   const X = { on: false, t: 0, pi: 0, sel: -1, undo: [], zoom: 40, playing: false };
   let xPage = () => {};
@@ -121,6 +122,12 @@
           ${rng('kBg', 'နောက်ခံအသံ ပမာဏ', 0, 150, 5, 100, '%')}
           ${rng('kPad', 'စကားသံ အစ/အဆုံးမှာ အပိုဖယ်ချိန်', 0, 0.5, 0.05, 0.15, 's')}
           ${sel('kMax', 'မြန်မာအသံ ရှည်နေရင် အများဆုံး ဘယ်လောက် အမြန်ညှိမလဲ', [['1.3', '1.3x (သဘာဝ အကျဆုံး)'], ['1.5', '1.5x (အကြံပြု)'], ['1.75', '1.75x'], ['2', '2x']])}
+          <div class="rs-wt"><div><b>SMART SPEED RECAP</b><small>စကားမပြောတဲ့ အပိုင်းကို အမြန်ကြည့်မယ်</small></div><label class="rs-sw"><input type="checkbox" id="rsSmartOn" aria-label="Smart Speed Recap"><i></i></label></div>
+          <div id="rsSmartBox" hidden>
+            <p class="rs-note">• 🔇 မူရင်းစကားသံ မပါတဲ့အပိုင်း — အောက်က x နဲ့ အမြန်ကြည့်မယ်<br>• 🔊 မူရင်းစကားသံ ပါတဲ့အပိုင်း — 1x ပုံမှန်<br>• 🎙️ မြန်မာ Narration — စကားပြောတဲ့နေရာမှာ ကိုက်အောင် ထည့်မယ် (video အရှည် မူရင်းထက် တိုသွားမယ်)</p>
+            ${rng('smSpd', 'စကားမပြောတဲ့အပိုင်း အမြန်နှုန်း', 1.1, 3, 0.1, 2, 'x')}
+            ${rng('smMin', 'ဒီအရှည်ထက် ကြာတဲ့ စကားမပြောအပိုင်းမှာပဲ မြန်မယ်', 0, 10, 0.5, 1, 's')}
+          </div>
         </div>
         <p class="rs-note" id="rsKeepSt"></p>
       </div>
@@ -1571,7 +1578,39 @@
   function inSpan(spans, t) { let lo = 0, hi = spans.length - 1; while (lo <= hi) { const k = (lo + hi) >> 1; if (t < spans[k][0]) hi = k - 1; else if (t >= spans[k][1]) lo = k + 1; else return true; } return false; }
   /*KEEP-PURE-END*/
   const speechNow = D => speechSpans(ST.subs.map(s => { const t = srtCueTimes({ timeLine: s.srcTime || s.timeLine }); return t && [t.start, t.end]; }), +S.kPad, D);
-  const voSig = () => S.keepLen === '1' ? 'keep' + S.kMax : 'free';
+  const voSig = () => S.keepLen === '1' ? 'keep' + S.kMax + (S.smart === '1' ? 'smart' + S.smSpd + '/' + S.smMin + '/' + S.kPad : '') : 'free';
+  // ---- Step 4 · SMART SPEED RECAP ----
+  // Parts of the video where nobody speaks (no Step 2 cue, padded by kPad) play faster (S.smSpd x); speech parts stay 1x.
+  // Returns null when it is off or nothing qualifies, else a map between video time (edited timeline) and output time.
+  function smartMap(D) {
+    if (S.smart !== '1' || !(D > 0)) return null;
+    const spd = clamp(+S.smSpd || 2, 1.1, 3), minGap = Math.max(0, +S.smMin || 0), spans = speechNow(D);
+    if (!spans.length) return null;
+    const segs = []; let o = 0, fastN = 0, fastSec = 0, cur = 0;
+    const add = (a, b, quick) => {
+      if (!(b - a > 1e-6)) return;
+      const r = quick ? spd : 1, ls = segs[segs.length - 1];
+      if (ls && ls.r === r && Math.abs(ls.b - a) < 1e-6) { ls.b = b; ls.len = (ls.b - ls.a) / r; } else segs.push({ a, b, o, r, len: (b - a) / r });
+      o += (b - a) / r; if (quick) { fastN++; fastSec += b - a; }
+    };
+    spans.forEach(sp => { const s = Math.max(sp[0], cur), e = Math.min(sp[1], D); if (s > cur) add(cur, s, s - cur >= minGap); if (e > s) { add(s, e, false); cur = e; } });
+    if (D > cur) add(cur, D, D - cur >= minGap);
+    if (!fastN) return null;
+    const out = t => { t = clamp(t, 0, D); let lo = 0, hi = segs.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (segs[m].a <= t) lo = m; else hi = m - 1; } const s = segs[lo]; return s.o + (Math.min(t, s.b) - s.a) / s.r; };
+    const plan = cues => { // video pieces; long pieces are also split at the subtitle lines (>= 1 s apart) like the normal keep-length plan
+      const qs = cues.map(q => q.a).sort((p, q) => p - q), res = [];
+      segs.forEach(s => {
+        const end = s.o + s.len, cuts = [s.o];
+        qs.forEach(q => { if (q > s.o && q < end && q - cuts[cuts.length - 1] >= 1 && end - q >= 1) cuts.push(q); });
+        cuts.push(end);
+        for (let k = 0; k < cuts.length - 1; k++) res.push({ o: cuts[k], len: cuts[k + 1] - cuts[k], va: s.a + (cuts[k] - s.o) * s.r, vb: s.a + (cuts[k + 1] - s.o) * s.r });
+      });
+      return res;
+    };
+    return { segs, total: o, out, plan, fastN, fastSec, spd };
+  }
+  // video time (edited timeline) -> output time through the current plan (identical times when the plan is 1:1)
+  const srcToOut = t => { const p = ST.plan.find(x => t >= x.va && t < x.vb); return p ? p.o + (t - p.va) * p.len / Math.max(p.vb - p.va, 1e-6) : t; };
 
   // clips -> narration track + subtitle cues + video plan
   async function assembleVoice(b) {
@@ -1579,9 +1618,11 @@
     const sig = voSig(), live = b.groups.map((g, i) => ({ g, c: b.clips[i] })).filter(x => x.c);
     const addCues = (g, start, dur) => { const tot = g.items.reduce((n, x) => n + x.n, 0); let off = 0; return g.items.map(it => { const len = dur * it.n / tot, a = start + off; off += len; return { it, a, len }; }); };
     if (keep) { // output = the video's own timeline: every line starts where the original line was spoken
-      const D = edDur() || ST.dur || 0; if (!(D > 0)) throw new Error('ဗီဒီယို အရှည် မသိရပါ — Step 1 မှာ ဗီဒီယို ပြန်ရွေးပါ');
+      const D0 = edDur() || ST.dur || 0; if (!(D0 > 0)) throw new Error('ဗီဒီယို အရှည် မသိရပါ — Step 1 မှာ ဗီဒီယို ပြန်ရွေးပါ');
+      const SM = smartMap(D0), D = SM ? SM.total : D0; // D0 = video length, D = output length (shorter than D0 only when Smart Speed Recap is on)
       let last = 0;
-      const items = live.map(x => { const tm = x.g.items[0].tm, want = Math.min(D, tm ? Math.max(tm.start, 0) : last), e = x.g.items[x.g.items.length - 1].tm; last = e ? e.end : want; return { want, len: x.c.f.length / x.c.sr / b.rate }; });
+      const items = live.map(x => { const tm = x.g.items[0].tm, want = Math.min(D0, tm ? Math.max(tm.start, 0) : last), e = x.g.items[x.g.items.length - 1].tm; last = e ? e.end : want; return { want, len: x.c.f.length / x.c.sr / b.rate }; });
+      if (SM) items.forEach(it => { it.want = SM.out(it.want); }); // lines start where the (sped-up) video reaches the original line
       const fit = fitTimeline(items, D, +S.kMax || 1.5, Math.min(b.pause, 0.08));
       if (!fit) { keep = false; log('⚠ မြန်မာအသံက video ထက် အရမ်းရှည်လွန်းလို့ (3x နဲ့တောင် မဆံ့) မူရင်းအရှည်အတိုင်း မထုတ်နိုင်ပါ — ပုံမှန် mode နဲ့ ထုတ်ထားပါတယ်။ Step 3 စာကို တိုအောင်ပြင်ပြီး Regenerate လုပ်ပါ'); }
       else {
@@ -1594,7 +1635,9 @@
         // the video plays 1:1; it is only split at the lines so "random mirror" and re-syncing keep working
         const cut = [0]; cues.forEach(q => { if (q.a - cut[cut.length - 1] >= 1 && D - q.a >= 1) cut.push(q.a); }); cut.push(D);
         plan = cut.slice(0, -1).map((a, i) => ({ o: a, len: cut[i + 1] - a, va: a, vb: cut[i + 1] }));
+        if (SM) plan = SM.plan(cues); // Smart Speed: speech parts 1x, the rest sped up (every piece keeps its own video speed)
         secs = length = D; info = { sped: fit.sped, top: fit.top, lag: fit.lag, lines: live.length };
+        if (SM) { info.smart = { from: D0, to: D, fast: SM.fastN, spd: SM.spd }; log('⚡ Smart Speed: စကားမပြောတဲ့ ' + SM.fastN + ' နေရာ (' + fmtT(SM.fastSec) + ') ကို ' + SM.spd + 'x နဲ့ · video ' + fmtT(D0) + ' → ' + fmtT(D)); }
         log('✓ Video အရှည် ' + fmtT(D) + ' အတိုင်း စီပြီး — အမြန်ညှိ ' + fit.sped + '/' + live.length + ' အပိုင်း (အမြင့်ဆုံး ' + fit.top.toFixed(2) + 'x) · အများဆုံး နောက်ကျ ' + fit.lag.toFixed(1) + 's');
         if (fit.top > (+S.kMax || 1.5) + 0.02) log('⚠ စာများလွန်းလို့ သတ်မှတ်ထားတာထက် ပိုမြန်အောင် (' + fit.top.toFixed(2) + 'x) ညှိရပါတယ် — Step 3 စာကို တိုအောင်ပြင်ရင် ပိုကောင်းပါမယ်');
       }
@@ -2321,11 +2364,12 @@
     if (!pv.videoWidth || $('#rsPage').hidden) return;
     const [W, H] = dims(640); if (pc.width !== W || pc.height !== H) { pc.width = W; pc.height = H; }
     const t = s2e(pv.currentTime), k = S.sub === '1' ? ST.plan.findIndex(x => t >= x.va && t < x.vb) : -1;
+    const to = ST.keep ? srcToOut(t) : t; // output time of this video frame (= t unless Smart Speed Recap sped parts up)
     const smp = S.sub === '1' && pv.paused && !$('.rs-panel[data-t="sub"]').hidden ? 'စာတန်းထိုး နမူနာ စာသား' : '';
-    const byTime = noVo() || ST.keep, cuV = S.sub === '1' && byTime ? ST.cues.find(q => t >= q.a && t < q.b) : null;
+    const byTime = noVo() || ST.keep, cuV = S.sub === '1' && byTime ? ST.cues.find(q => to >= q.a && to < q.b) : null;
     // Karaoke: how far (0..1) the subtitle on screen has been spoken (editor playhead / output time / video clip position)
-    const kc = X.on ? ST.cues.find(q => X.t >= q.a && X.t < q.b) : null, pl = ST.plan[k], kp = X.on ? (kc ? (X.t - kc.a) / Math.max(kc.b - kc.a, 1e-6) : 0.5) : byTime ? (cuV ? (t - cuV.a) / Math.max(cuV.b - cuV.a, 1e-6) : 0.5) : pl ? (t - pl.va) / Math.max(pl.vb - pl.va, 1e-6) : 0.5;
-    if (coverOnScreen()) drawCover(pg, W, H, true); else paint(pg, W, H, pv, { mirror: mirrorAt(Math.max(X.on ? X.pi : k, 0)), text: X.on ? xText() : byTime ? (cuV ? cuV.text : smp) : k >= 0 && ST.cues[k] ? ST.cues[k].text : smp, sel: !X.on, t, p: kp });
+    const kc = X.on ? ST.cues.find(q => X.t >= q.a && X.t < q.b) : null, pl = ST.plan[k], kp = X.on ? (kc ? (X.t - kc.a) / Math.max(kc.b - kc.a, 1e-6) : 0.5) : byTime ? (cuV ? (to - cuV.a) / Math.max(cuV.b - cuV.a, 1e-6) : 0.5) : pl ? (t - pl.va) / Math.max(pl.vb - pl.va, 1e-6) : 0.5;
+    if (coverOnScreen()) drawCover(pg, W, H, true); else paint(pg, W, H, pv, { mirror: mirrorAt(Math.max(X.on ? X.pi : k, 0)), text: X.on ? xText() : byTime ? (cuV ? cuV.text : smp) : k >= 0 && ST.cues[k] ? ST.cues[k].text : smp, sel: !X.on, t: to, p: kp });
     if (!coverOnScreen()) drawSubGuides();
     const d = edDur() || pv.duration || 1; if (!seeking) $('#rsSeek').value = Math.round(t / d * 1000); $('#rsT').textContent = fmtT(t) + ' / ' + fmtT(d);
   }
@@ -2466,7 +2510,7 @@
     i.addEventListener('input', () => { S[k] = +i.value; show(); drawPrev(); }); show(); });
   $$('select[data-k]').forEach(s => s.addEventListener('change', () => { S[s.dataset.k] = s.value; drawPrev(); }));
   // ---- Step 4: "keep the original video length" switch + its settings (remembered on this phone) ----
-  const KEEP_KEY = 'neoyangon_recap_keep', KEEP_KEYS = ['keepLen', 'kMode', 'kBg', 'kPad', 'kMax'], KEEP_NOTE = $('#rsRNote').textContent;
+  const KEEP_KEY = 'neoyangon_recap_keep', KEEP_KEYS = ['keepLen', 'kMode', 'kBg', 'kPad', 'kMax', 'smart', 'smSpd', 'smMin'], KEEP_NOTE = $('#rsRNote').textContent;
   const keepSave = () => safeLsSet(KEEP_KEY, JSON.stringify(Object.fromEntries(KEEP_KEYS.map(k => [k, S[k]]))));
   function keepPaint() {
     const on = S.keepLen === '1', kept = !!(ST.mixed && ST.keep), D = ST.subs.length ? (edDur() || ST.dur || 0) : 0, out = [];
@@ -2478,6 +2522,20 @@
     if (on) out.push('ဒီ mode မှာ Step 5 ရဲ့ “မူရင်းအသံ” / Master အစား အပေါ်က နောက်ခံအသံ ပမာဏကို သုံးပါတယ် (clip volume က ဆက်သက်ရောက်ပါတယ်)။');
     $('#rsKeepSt').textContent = out.join('\n');
     $('#rsRNote').textContent = kept ? 'ဗီဒီယိုက မူရင်းအရှည် (' + fmtT(ST.mixed.duration) + ') အတိုင်း ထွက်ပါမယ်။ စကားပြောချိန်မှာ မူရင်းအသံ ဖယ်ပြီး ကျန်ချိန်မှာ နောက်ခံအသံ ထားပါမယ်။ Render ပြီးတဲ့အထိ ဒီစာမျက်နှာကို ဖွင့်ထားပါ။' : KEEP_NOTE;
+    { // Smart Speed Recap status
+      const smOn = on && S.smart === '1', ki = kept && ST.keepInfo && ST.keepInfo.smart;
+      $('#rsSmartOn').checked = S.smart === '1'; $('#rsSmartBox').hidden = S.smart !== '1';
+      if (smOn) {
+        const SM = D > 0 ? smartMap(D) : null, st = [$('#rsKeepSt').textContent];
+        if (SM) st.push('⚡ စကားမပြောတဲ့ ' + SM.fastN + ' နေရာ (' + fmtT(SM.fastSec) + ') ကို ' + SM.spd + 'x နဲ့ ကြည့်မယ် · video ' + fmtT(D) + ' → ' + fmtT(SM.total));
+        else if (D > 0) st.push('ℹ အမြန်ကြည့်စရာ စကားမပြောတဲ့အပိုင်း မတွေ့ပါ (သို့) “ဒီအရှည်ထက် ကြာမှ မြန်မယ်” တန်ဖိုး များနေပါတယ် — မူရင်းအရှည်အတိုင်း ထွက်ပါမယ်');
+        $('#rsKeepSt').textContent = st.filter(Boolean).join('\n');
+      }
+      if (kept && ki) {
+        $('#rsKeepSt').textContent = $('#rsKeepSt').textContent.replace(/= video [^·]*/, '= Smart Speed ထွက်အရှည် ');
+        $('#rsRNote').textContent = 'Smart Speed Recap — video ' + fmtT(ki.from) + ' → ' + fmtT(ST.mixed.duration) + ' (စကားမပြောတဲ့အပိုင်း ' + ki.spd + 'x · စကားပြောတဲ့အပိုင်း 1x)။ စကားပြောချိန်မှာ မူရင်းအသံ ဖယ်ပြီး မြန်မာ Recap အသံ ထည့်ပါမယ်။ Render ပြီးတဲ့အထိ ဒီစာမျက်နှာကို ဖွင့်ထားပါ။';
+      }
+    }
   }
   {
     let saved = {}; try { saved = JSON.parse(safeLsGet(KEEP_KEY) || '{}') || {}; } catch (e) { /* defaults */ }
@@ -2486,9 +2544,14 @@
     $('.rs-tiles[data-k="kMode"]')._paint();
     ['kBg', 'kPad'].forEach(k => { const i = $('input[data-k="' + k + '"]'); if (Number.isFinite(saved[k])) i.value = saved[k]; i.dispatchEvent(new Event('input')); });
     const mx = $('select[data-k="kMax"]'); if (['1.3', '1.5', '1.75', '2'].includes(saved.kMax)) S.kMax = saved.kMax; mx.value = S.kMax;
+    if (saved.smart === '1' || saved.smart === '0') S.smart = saved.smart;
+    ['smSpd', 'smMin'].forEach(k => { const i = $('input[data-k="' + k + '"]'); if (Number.isFinite(saved[k])) i.value = saved[k]; i.dispatchEvent(new Event('input')); });
     // re-arranging replaces the subtitle cues, so ask first when they were hand-edited in SRT Edit
     const mayRearrange = () => { const r = voResults[finalIdx]; return !X.undo.length || !(ST.mixed && r && r.build) || confirm('SRT Edit မှာ ပြင်ထားတဲ့ စာတန်းအချိန်/စာတွေ ပြန်စီလိုက်ရင် ပျောက်ပါမယ်။ ဆက်လုပ်မလား?'); };
     $('#rsKeepOn').addEventListener('change', e => { if (!mayRearrange()) { e.target.checked = S.keepLen === '1'; return; } S.keepLen = e.target.checked ? '1' : '0'; keepSave(); keepPaint(); relayout(); });
+    // Smart Speed Recap: switch + its two sliders (+ the padding slider, because it moves the speech edges) re-arrange the same clips, no new TTS calls
+    $('#rsSmartOn').addEventListener('change', e => { if (!mayRearrange()) { e.target.checked = S.smart === '1'; return; } S.smart = e.target.checked ? '1' : '0'; keepSave(); keepPaint(); relayout(); });
+    ['smSpd', 'smMin', 'kPad'].forEach(k => $('input[data-k="' + k + '"]').addEventListener('change', () => { if (S.smart !== '1' || !mayRearrange()) return; keepSave(); keepPaint(); relayout(); }));
     let lastMax = S.kMax;
     mx.addEventListener('change', () => { if (!mayRearrange()) { mx.value = S.kMax = lastMax; return; } lastMax = S.kMax; keepSave(); relayout(); });
     ['click', 'input', 'keydown'].forEach(ev => $('#rsKeepBox').addEventListener(ev, () => setTimeout(() => { keepSave(); keepPaint(); }, 0)));
