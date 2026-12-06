@@ -85,7 +85,9 @@
       <p class="rs-note">5 – 200 ကြား ဂဏန်း ရိုက်နိုင်ပါတယ်။ ဂဏန်းသေးရင် cue တိုတိုလေးတွေ၊ ကြီးရင် ရှည်ရှည်တွေ ထွက်ပါမယ်။</p>
       <button id="rsTr" class="rs-btn">စာထုတ်မည်</button>
       <div class="rs-tools"><button id="rsTrTs" class="rs-btn">TIMESTAMP CHECK</button><button id="rsTrChk" class="rs-btn">CHECK COMPLETE</button><button id="rsTrRetry" class="rs-btn">RETRY MISSING</button><button id="rsTrDl" class="rs-btn">Download</button><button id="rsTrCp" class="rs-btn">Copy</button></div>
-      <div id="rsTrRep" class="rs-rep"></div><div id="rsSegs2" class="rs-segs"></div></section>
+      <div id="rsTrRep" class="rs-rep"></div>
+      <div id="rsTrGaps" class="rs-gaps"><div class="rsg-head"><b>အသံရှိပြီး စာမပါတဲ့ အပိုင်းများ</b><button type="button" id="rsGapScan" class="rs-btn">အသံနဲ့ စစ်မည်</button></div><div id="rsGapList"></div></div>
+      <div id="rsSegs2" class="rs-segs"></div></section>
     <section class="rs-card holo-glass" data-p="3"><div class="rs-grid" id="rsTlSet"></div>
       <div class="rs-mt" id="rsMode"><span role="button" tabindex="0" data-m="auto">Auto</span><span role="button" tabindex="0" data-m="manual">Manual</span></div>
       <div id="rsTlAuto"><p class="rs-note">Auto — Gemini key နဲ့ ဒီအပ်ဖ်ကပဲ ဘာသာပြန်ပေးပါတယ်။</p><button id="rsTl" class="rs-btn">ဘာသာပြန်မည်</button></div>
@@ -551,6 +553,7 @@
         box.appendChild(d);
       });
     });
+    try { gapScan(false).catch(() => {}); } catch (e) { /* gap panel not ready yet */ }
   }
 
   // ---- 1 Import ----
@@ -1106,8 +1109,8 @@
   }
   const trAct = fn => async () => { if (!ST.subs.length) return log('⚠ Transcription အရင်လုပ်ပါ (Step 2)'); $('#rsTrRep').innerHTML = ''; trSync(); await fn(); if (lastTranscribeCtx) ST.ctx = lastTranscribeCtx; };
   run('#rsTrTs', trAct(async () => { checkTranscribeTimestampsBtn.click(); }));
-  run('#rsTrChk', trAct(() => handleCheckCompleteness()));
-  run('#rsTrRetry', trAct(async () => {
+  run('#rsTrChk', async () => { await trAct(() => handleCheckCompleteness())(); gapScan(false).catch(() => {}); });
+  run('#rsTrRetry', async () => { await trAct(async () => {
     if (!ST.file) return log('⚠ ဗီဒီယိုဖိုင်ကို Step 1 မှာ ပြန်ရွေးပါ (ပျောက်တဲ့အပိုင်းကို အသံကနေ ပြန်ဖြတ်ရမှာမို့)');
     const before = currentTranscribeResult.srt; await handleRetryMissing(); const after = currentTranscribeResult.srt;
     if (after && after !== before) {
@@ -1115,9 +1118,200 @@
       if (had) { ST.done[3] = false; log('⚠ စာ ပြောင်းသွားလို့ Step 3 ကို ပြန်လုပ်ပါ'); }
       if (window.History2) History2.recapDirty();
     }
-  }));
+  })(); gapScan(false).catch(() => {}); });
   $('#rsTrDl').addEventListener('click', () => { if (!ST.subs.length) return log('⚠ Transcription အရင်လုပ်ပါ'); saveBlob(new Blob([origSrt()], { type: 'text/plain;charset=utf-8' }), baseName() + '.srt'); });
   $('#rsTrCp').addEventListener('click', () => { if (!ST.subs.length) return log('⚠ Transcription အရင်လုပ်ပါ'); x_copyText(origSrt()); });
+
+  // ---- Step 2 · အသံရှိပြီး စာမပါတဲ့ အပိုင်းများ ----
+  // Transcription ပြီးတဲ့အခါ အသံရှိနေပေမဲ့ cue မဖုံးတဲ့ အပိုင်းတွေကို စာရင်းပြမယ်။ အပိုင်းတစ်ခုချင်းမှာ
+  //  • play box  — အဲဒီအပိုင်းကိုပဲ အသံနဲ့ ဖွင့်နားထောင်ပြီး ပြန်စစ်လို့ရတယ်
+  //  • RETRY     — အဲဒီအပိုင်းတစ်ခုတည်းကို ပြန် transcribe လုပ်ပြီး SRT ထဲ ပြန်ထည့်တယ်
+  // (အစုလိုက် ပြန်စစ်တဲ့ RETRY MISSING ကတော့ အပေါ်မှာ ရှိနေဆဲပါ)
+  const GAP_PAD = 0.8; // retry လည်း ဒီ padding နဲ့ပဲ ဖြတ်တယ်၊ ဒါကြောင့် play box ကလည်း အတူတူပဲ ဖွင့်ပြတယ်
+  let gapBuf = null, gapBufKey = '', gapItems = [], gapBusy = false;
+  const gapPl = { v: null, idx: -1, timer: 0, btn: null, seek: null, tt: null, a: 0, b: 0 };
+  if (!document.getElementById('rsGapCss')) {
+    const st = document.createElement('style'); st.id = 'rsGapCss';
+    st.textContent = '.rs-gaps{margin-top:14px}.rsg-head{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:8px}'
+      + '.rsg-item{border:1px solid rgba(128,128,128,.35);border-radius:16px;padding:10px 12px;margin-bottom:10px;background:rgba(128,128,128,.07)}'
+      + '.rsg-top{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline}.rsg-tag{font-size:12px;opacity:.8}'
+      + '.rsg-pl{display:flex;align-items:center;gap:10px;margin:8px 0}'
+      + '.rsg-play{width:42px;height:42px;border-radius:50%;border:0;flex:none;cursor:pointer;background:linear-gradient(135deg,#ef4023,#ff7a2f);color:#fff;font-size:15px}'
+      + '.rsg-seek{flex:1;min-width:0}.rsg-t{font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap;opacity:.85}.rsg-retry{width:100%}';
+    document.head.appendChild(st);
+  }
+  const gapKey = () => (ST.file ? ST.file.name + '|' + ST.file.size + '|' + sigOf() : '');
+  // Transcription က ကြားရတဲ့ အသံနဲ့ အတူတူ (Step 1 မှာ ဖြတ်/ဖျက်ထားရင် အဲဒီအတိုင်း ဖြတ်ပြီးသား) — တစ်ခါ decode လုပ်ရင် မှတ်ထားတယ်
+  async function gapBuffer() {
+    const key = gapKey();
+    if (gapBuf && gapBufKey === key) return gapBuf;
+    log('Audio decode လုပ်နေသည်...');
+    const b = await decodeMediaToAudioBuffer(ST.file, m => log(m));
+    gapBuf = b; gapBufKey = key; return b;
+  }
+  async function gapEnv() {
+    if (ST.ctx && ST.ctx.env && ST.ctx.fileName === ST.file.name) return ST.ctx.env;
+    const buf = await gapBuffer(), env = computeSpeechEnvelope(buf, null);
+    if (!ST.ctx || ST.ctx.fileName !== ST.file.name) ST.ctx = { failedChunks: [], retriedEmpty: [], chunkSizeSec: 60, workerCount: 3, maxRetries: 2, timeoutSec: 120, useWaveformSync: true, fileName: ST.file.name, duration: ST.dur };
+    ST.ctx.env = env; return env;
+  }
+  const gapIcon = (n, spin) => '<i class="fa-solid fa-' + n + (spin ? ' fa-spin' : '') + '"></i>';
+  const gapRange = g => { const mx = (edDur() || ST.dur) || Infinity; return { a: Math.max(0, g.a - GAP_PAD), b: Math.min(mx, g.b + GAP_PAD) }; };
+
+  function gapStop() {
+    clearInterval(gapPl.timer); gapPl.timer = 0;
+    if (gapPl.v) gapPl.v.pause();
+    if (gapPl.btn) gapPl.btn.innerHTML = gapIcon('play');
+    gapPl.btn = null; gapPl.seek = null; gapPl.tt = null; gapPl.idx = -1;
+  }
+  // i = စာရင်းထဲက အပိုင်းနံပါတ်၊ ui = { btn, seek, tt }၊ frac = ထိုအပိုင်းထဲက စမယ့်နေရာ (0..1)
+  function gapPlay(i, ui, frac) {
+    if (gapPl.idx === i && frac === undefined) { gapStop(); return; }
+    const g = gapItems[i]; if (!g) return;
+    if (!ST.url) return log('⚠ ဗီဒီယိုဖိုင်ကို Step 1 မှာ ပြန်ရွေးပါ (အသံ ဖွင့်လို့မရပါ)');
+    gapStop();
+    const r = gapRange(g), from = r.a + clamp(frac || 0, 0, 1) * (r.b - r.a);
+    if (!gapPl.v) { gapPl.v = document.createElement('video'); gapPl.v.playsInline = true; gapPl.v.preload = 'auto'; }
+    const v = gapPl.v;
+    try { pv.pause(); } catch (e) { /* preview not ready */ }
+    try { edV.pause(); } catch (e) { /* editor not ready */ }
+    if (v.getAttribute('data-u') !== ST.url) { v.setAttribute('data-u', ST.url); v.src = ST.url; }
+    v.muted = false; v.volume = 1;
+    gapPl.idx = i; gapPl.btn = ui.btn; gapPl.seek = ui.seek; gapPl.tt = ui.tt; gapPl.a = r.a; gapPl.b = r.b;
+    ui.btn.innerHTML = gapIcon('pause');
+    const start = () => {
+      if (gapPl.idx !== i) return;
+      v.currentTime = e2s(from);
+      const p = v.play(); if (p && p.catch) p.catch(err => { log('✗ Play မရပါ: ' + ((err && err.message) || err)); gapStop(); });
+    };
+    if (v.readyState >= 1) start(); else { v.addEventListener('loadedmetadata', start, { once: true }); v.load(); }
+    const sec = el.querySelector('#rsPage section[data-p="2"]');
+    gapPl.timer = setInterval(() => {
+      if (gapPl.idx !== i) return;
+      if (!sec || sec.hidden || $('#rsPage').hidden) return gapStop();   // တခြား step ကို ရောက်သွားရင် ရပ်မယ်
+      if (v.readyState < 2 || v.seeking) return;
+      if (!gapFix(v)) return gapStop();
+      const et = s2e(v.currentTime), len = Math.max(0.1, gapPl.b - gapPl.a);
+      ui.seek.value = String(Math.round(clamp((et - gapPl.a) / len, 0, 1) * 1000));
+      ui.tt.textContent = fmtT(Math.max(0, et - gapPl.a)) + ' / ' + fmtT(len);
+      if (et >= gapPl.b - 0.02 || v.ended) { ui.seek.value = '1000'; gapStop(); }
+    }, 60);
+  }
+
+  async function gapScan(decode) {
+    const box = $('#rsGapList'); if (!box || gapBusy) return;
+    gapStop();
+    if (!ST.subs.length) { gapItems = []; box.innerHTML = ''; return; }
+    const have = !!(ST.ctx && ST.file && ST.ctx.env && ST.ctx.fileName === ST.file.name);
+    if (!have) {
+      gapItems = [];
+      if (!decode) { box.innerHTML = '<p class="rs-note">အသံနဲ့ တိုက်စစ်ပြီး စာမပါတဲ့ အပိုင်းတွေကို ရှာဖို့ အပေါ်က “အသံနဲ့ စစ်မည်” ကို နှိပ်ပါ။</p>'; return; }
+      if (!ST.file) { box.innerHTML = '<p class="rs-note">⚠ ဗီဒီယိုဖိုင်ကို Step 1 မှာ ပြန်ရွေးပါ (အသံနဲ့ တိုက်စစ်ရမှာမို့ လိုပါတယ်)။</p>'; return; }
+      box.innerHTML = '<p class="rs-note">အသံကို decode လုပ်ပြီး စစ်နေသည်...</p>';
+      await gapEnv();
+    }
+    const ctx = ST.ctx, env = ctx.env, res = analyzeTranscribeCompleteness(ST.subs, env, ctx.retriedEmpty);
+    const att = r => Math.max(0, ...(ctx.retriedEmpty || []).filter(t => Math.min(t.end, r.end) > Math.max(t.start, r.start)).map(t => t.attempts || 1));
+    const badChunks = (ctx.failedChunks || []).map(n => ctx.timeChunks && ctx.timeChunks[n - 1]).filter(Boolean);
+    const mk = (r, kind) => ({ a: r.start, b: r.end, sec: r.speechSec, kind, tries: kind === 'empty' ? att(r) : 0, failed: badChunks.some(c => Math.min(c.end, r.end) > Math.max(c.start, r.start)) });
+    gapItems = res.missing.map(r => mk(r, 'missing')).concat(res.triedEmpty.map(r => mk(r, 'empty'))).sort((x, y) => x.a - y.a);
+    const head = '<p class="rs-note">cue ' + res.cueCount + ' ခု | အသံ ' + Math.round(res.speechSec) + 's ထဲက ' + res.coveragePct.toFixed(1) + '% ကို စာနဲ့ ဖုံးထားသည်</p>';
+    if (!gapItems.length) { box.innerHTML = head + '<p class="rs-note">✓ အသံရှိပြီး စာမပါတဲ့ အပိုင်း မတွေ့ပါ။</p>'; return; }
+    box.innerHTML = head + gapItems.map((g, i) => {
+      const r = gapRange(g), tag = (g.kind === 'empty' ? 'ပြန်ကြိုးစားပြီး (' + g.tries + ' ကြိမ်) စာမရသေး' + (g.tries >= 3 ? ' — BGM / အသံတိတ် ဖြစ်နိုင်' : '') : 'အသံရှိပြီး စာမပါ') + (g.failed ? ' · provider error ဖြစ်ခဲ့သည်' : '');
+      return '<div class="rsg-item" data-i="' + i + '"><div class="rsg-top"><b>' + formatTime(g.a) + ' – ' + formatTime(g.b) + ' (အသံ ' + Math.max(1, Math.round(g.sec)) + 's)</b><span class="rsg-tag">' + tag + '</span></div>'
+        + '<div class="rsg-pl"><button type="button" class="rsg-play" aria-label="Play">' + gapIcon('play') + '</button><input type="range" class="rsg-seek" min="0" max="1000" step="1" value="0" aria-label="Seek"><span class="rsg-t">0:00 / ' + fmtT(r.b - r.a) + '</span></div>'
+        + '<button type="button" class="rs-btn rsg-retry">' + (g.tries >= 1 ? 'RETRY (အသံချဲ့ + အပိုင်းတို)' : 'RETRY') + '</button></div>';
+    }).join('');
+  }
+
+  async function gapRetry(i, row) {
+    const g = gapItems[i]; if (!g || gapBusy) return;
+    if (isTranscribing || isRetryingMissing) return log('⚠ တခြား Transcribe / Retry အလုပ် လုပ်နေဆဲပါ — ပြီးမှ ထပ်နှိပ်ပါ');
+    if (!ST.file) return log('⚠ ဗီဒီယိုဖိုင်ကို Step 1 မှာ ပြန်ရွေးပါ (အသံကနေ ပြန်ဖြတ်ရမှာမို့)');
+    if (!getTranscribeCredentialPool().length) return log('⚠ Gladia / Groq / AssemblyAI key မရှိပါ — အပေါ်က API KEYS မှာ ထည့်ပါ');
+    gapStop(); gapBusy = true; isRetryingMissing = true; transcribeAborted = false;
+    $$('#rsGapList button').forEach(b => { b.disabled = true; });
+    $('#rsGapScan').disabled = true;
+    const rb = row.querySelector('.rsg-retry'); rb.innerHTML = gapIcon('spinner', true) + ' RETRY လုပ်နေသည်...';
+    const label = formatTime(g.a) + '–' + formatTime(g.b);
+    try {
+      const env = await gapEnv(), buf = await gapBuffer(), ctx = ST.ctx;
+      const num = (inp, d, min) => Math.max(parseInt(inp && inp.value, 10) || d, min);
+      const maxRetries = num(transcribeMaxRetriesInput, 2, 1), timeoutSec = num(transcribeTimeoutSecInput, 120, 10);
+      const deep = g.tries >= 1, maxPiece = deep ? 8 : 20, maxGain = deep ? 40 : 12;
+      const { pieces } = buildRetryPieces([{ start: g.a, end: g.b }], ctx.duration || env.duration || buf.duration, maxPiece, deep ? 1.5 : GAP_PAD);
+      let lang = (ctx.chunkLanguage && ctx.chunkLanguage !== 'auto') ? ctx.chunkLanguage : transcribeLangSelect.value;
+      if (lang === 'auto') { const d = detectDominantLanguageCode([{ words: [], segs: [{ text: ST.subs.map(s => (s.textLines || []).join('')).join('') }] }]); if (d) lang = d; }
+      log('RETRY ' + label + ' — ' + pieces.length + ' ပိုင်းခွဲပြီး ပြန် transcribe လုပ်မည်' + (deep ? ' (အသံချဲ့ + အပိုင်းတို)' : '') + (lang !== 'auto' ? " · ဘာသာစကား '" + lang + "'" : ''));
+      const results = []; let bad = 0;
+      for (let k = 0; k < pieces.length; k++) {
+        const p = pieces[k]; let ok = false;
+        for (let round = 0; round < 3 && !ok; round++) {
+          try { results[k] = await transcribeRangeToUnits(buf, p.a, p.b, lang, maxRetries, timeoutSec, m => log(m), maxGain); ok = true; }
+          catch (e) {
+            if (transcribeAborted) throw new Error('Stopped by user');
+            log('Retry ' + formatTime(p.a) + '–' + formatTime(p.b) + ' error: ' + ((e && e.message) || e) + ' (round ' + (round + 1) + '/3)');
+            await sleep(retryBackoffMs(round + 1));
+          }
+        }
+        if (!ok) { bad++; results[k] = emptyUnits(); }
+      }
+      if (bad === pieces.length) throw new Error('provider အားလုံး မအောင်မြင်ပါ — key / network စစ်ပြီး ထပ်နှိပ်ပါ');
+
+      // Step 2 ရဲ့ cue အရှည် setting အတိုင်း ပြန်ဖြတ်မယ် (စာထုတ်မည် နှိပ်တုန်းက အတိုင်း)
+      const n = cueVal(), dur = [Math.min(20, Math.round((2.5 + n * 0.15) * 10) / 10), Math.min(24, Math.round((4 + n * 0.16) * 10) / 10)];
+      const keep = { cjk: { ...PHRASE_OPTS.cjk }, latin: { ...PHRASE_OPTS.latin } }, keepFn = window.applyCueMaxChars;
+      window.applyCueMaxChars = () => {
+        Object.assign(PHRASE_OPTS.cjk, { maxChars: n, minChars: Math.min(6, Math.floor(n / 3)), maxDurSec: dur[0] });
+        Object.assign(PHRASE_OPTS.latin, { maxChars: n * 3, minChars: Math.min(24, n), maxDurSec: dur[1] });
+      };
+      let fresh;
+      try { fresh = assemblePhraseSubs(results, lang, env, m => log(m)); }
+      finally { window.applyCueMaxChars = keepFn; Object.assign(PHRASE_OPTS.cjk, keep.cjk); Object.assign(PHRASE_OPTS.latin, keep.latin); }
+
+      const newSubs = dropOverlappingCues(fresh, ST.subs);
+      const hit = newSubs.some(ns => { const t = srtCueTimes(ns); return t && Math.min(t.end, g.b + 1) - Math.max(t.start, g.a - 1) > 0; });
+      const prev = ctx.retriedEmpty || [], overlap = t => Math.min(t.end, g.b) > Math.max(t.start, g.a);
+      const had = Math.max(0, ...prev.filter(overlap).map(t => t.attempts || 1));
+      ctx.retriedEmpty = prev.filter(t => !overlap(t)).concat(hit ? [] : [{ start: g.a, end: g.b, attempts: had + 1 }]);
+      if (newSubs.length) {
+        const sync = transcribeWaveformSyncToggle ? transcribeWaveformSyncToggle.checked : true;
+        if (sync) refineCueTimingsWithEnvelope(ST.subs.map(s => ({ timeLine: s.timeLine, textLines: s.textLines })).concat(newSubs), env, m => log(m)); // ဘေးက cue တွေ မပြောင်းအောင် copy နဲ့ပဲ ချိန်ညှိတယ်
+        const hadTr = ST.subs.some(x => x.translatedText);
+        const start = x => (srtCueTimes(x) || { start: 0 }).start;
+        ST.subs = ST.subs.concat(newSubs).sort((x, y) => start(x) - start(y));
+        ST.subs.forEach((s, k) => { s.originalIndex = String(k + 1); });
+        if (hadTr) { ST.done[3] = false; log('⚠ စာ ပြောင်းသွားလို့ Step 3 ကို ပြန်လုပ်ပါ'); }
+        if (window.History2) History2.recapDirty();
+      }
+      log(newSubs.length ? '✓ ' + label + ' — cue ' + newSubs.length + ' ခု ထပ်ရပြီး SRT ထဲ ထည့်လိုက်သည်' : '⚠ ' + label + ' — စာ မရသေးပါ (BGM / အသံတိတ် ဖြစ်နိုင်၊ ထပ်နှိပ်ရင် ပိုနက်နက် စစ်ပါမယ်)');
+    } catch (e) {
+      log('✗ RETRY FAILED: ' + ((e && e.message) || e));
+    } finally {
+      gapBusy = false; isRetryingMissing = false; $('#rsGapScan').disabled = false;
+      renderSegs(); refreshList();   // renderSegs က စာရင်းကိုပါ အသစ်ပြန်စစ်ပေးတယ်
+    }
+  }
+
+  (function gapWire() {
+    const list = $('#rsGapList'), rowOf = t => { const row = t.closest && t.closest('.rsg-item'); return row ? { row, i: +row.dataset.i, ui: { btn: row.querySelector('.rsg-play'), seek: row.querySelector('.rsg-seek'), tt: row.querySelector('.rsg-t') } } : null; };
+    list.addEventListener('click', e => {
+      const x = rowOf(e.target); if (!x) return;
+      if (e.target.closest('.rsg-play')) gapPlay(x.i, x.ui);
+      else if (e.target.closest('.rsg-retry')) gapRetry(x.i, x.row);
+    });
+    list.addEventListener('input', e => {
+      const x = rowOf(e.target); if (!x || !e.target.classList.contains('rsg-seek')) return;
+      const f = (+e.target.value || 0) / 1000;
+      gapPlay(x.i, x.ui, f);   // ဆွဲလိုက်တဲ့နေရာကနေ ဆက်ဖွင့်မယ်
+    });
+    $('#rsGapScan').addEventListener('click', async e => {
+      const b = e.currentTarget; if (gapBusy) return; b.disabled = true;
+      try { await gapScan(true); } catch (err) { log('✗ ' + ((err && err.message) || err)); $('#rsGapList').innerHTML = '<p class="rs-note">⚠ စစ်မရပါ — အောက်က log ကို ကြည့်ပါ</p>'; }
+      finally { b.disabled = false; }
+    });
+  })();
 
   const hasTr = () => ST.subs.some(x => x.translatedText);
   const syncTr = () => { lastTranslatedSubs = ST.subs; const t = rebuildSrt(ST.subs, { preserveIndex: true }); srtOutput.value = t; srtOutputMeta.textContent = `Subtitles: ${ST.subs.length} | Characters: ${t.length}`; return t; };
