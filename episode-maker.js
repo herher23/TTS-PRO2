@@ -242,6 +242,17 @@ if (typeof window !== 'undefined') window.Mp4Split = Mp4Split;
   const PRESETS = [2, 3, 5, 6, 7, 8, 9, 10];
   const $ = s => root.querySelector(s);
   const msg = e => String((e && e.message) || e);
+  const notReadable = e => !!e && e.name === 'NotReadableError';
+  const READ_HINT = 'Video ဖိုင်ကို ပြန်မဖတ်နိုင်တော့ပါ (Android က ခွင့်ပြုချက် ပိတ်လိုက်တာ၊ ဒါမှမဟုတ် ဖိုင် ပြောင်းသွားတာ ဖြစ်နိုင်ပါတယ်)။ "Change video" နှိပ်ပြီး ဖိုင်ကို ပြန်ရွေးပါ၊ ကြာချိန်ပေါ်လာတာနဲ့ ချက်ချင်း Cutter နှိပ်ပါ။';
+  // test-read the source file at 0 / 25 / 50 / 75 / 100 % (the 50 % spot reads 8 MB like a real cut does)
+  async function probeFile(f) {
+    const spots = [0, 0.25, 0.5, 0.75, 1], mark = [];
+    for (const p of spots) {
+      const len = p === 0.5 ? 8 * 1048576 : 65536, a = Math.max(0, Math.min(Math.floor(f.size * p), f.size - len));
+      try { await f.slice(a, a + len).arrayBuffer(); mark.push('✓'); } catch (e) { mark.push('✗'); }
+    }
+    return { bad: mark.indexOf('✗') >= 0, line: spots.map((p, i) => Math.round(p * 100) + '% ' + mark[i]).join(' · ') };
+  }
   const pad = (n, w) => String(n).padStart(w, '0');
   const clock = s => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return (h ? h + ':' + pad(m, 2) : m) + ':' + pad(s % 60, 2); };
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -366,7 +377,7 @@ if (typeof window !== 'undefined') window.Mp4Split = Mp4Split;
     b.onclick = async () => {
       if (b.disabled) return; b.disabled = true; b.textContent = '...';
       try { save(await Mp4Split.materialize(blob), name); rowState(row, 'ok', '✓ ' + (blob.size / 1048576).toFixed(0) + ' MB'); }
-      catch (e) { rowState(row, 'err', '✗ ' + msg(e)); }
+      catch (e) { rowState(row, 'err', '✗ ' + (notReadable(e) ? 'ဖိုင်ဖတ်မရ' : msg(e))); if (notReadable(e)) { $('#epProg').hidden = false; $('#epStatus').textContent = READ_HINT; } }
       b.disabled = false; b.textContent = 'Download';
     };
     row.appendChild(b);
@@ -382,7 +393,14 @@ if (typeof window !== 'undefined') window.Mp4Split = Mp4Split;
     const say = t => { $('#epStatus').textContent = t; };
     const segs = plan(), [from, to] = range(segs), total = to - from + 1;
     const title = ($('#epTitle').value.trim() || 'Episode').replace(/[\\/:*?"<>|]+/g, '_'), auto = $('#epAuto').checked, w = segs.length > 99 ? 3 : 2;
-    let ok = 0;
+    let ok = 0, lost = false;
+    say('Video ဖိုင်ကို ဖတ်လို့ရမရ စစ်နေသည်...');
+    const pr = await probeFile(file);
+    if (pr.bad) {
+      say(READ_HINT + '\nစစ်ချက်: ' + pr.line);
+      running = false; $('#epStop').disabled = true; refresh();
+      return;
+    }
     for (let i = from; i <= to && !stopFlag; i++) {
       const s = segs[i - 1], name = title + '_EP' + pad(i, w) + '.mp4', row = addRow(name + ' (' + clock(s.start) + ' → ' + clock(s.end) + ')');
       say('EP' + pad(i, w) + ' ဖြတ်နေသည်... (' + (i - from + 1) + '/' + total + ')');
@@ -399,10 +417,13 @@ if (typeof window !== 'undefined') window.Mp4Split = Mp4Split;
         rowState(row, 'ok', '✓ ' + (blob.size / 1048576).toFixed(0) + ' MB');
         addDl(row, blob, name);
         ok++;
-      } catch (e) { rowState(row, 'err', '✗ ' + msg(e)); if (blob) addDl(row, blob, name); }
+      } catch (e) {
+        rowState(row, 'err', '✗ ' + (notReadable(e) ? 'ဖိုင်ဖတ်မရ' : msg(e))); if (blob) addDl(row, blob, name);
+        if (notReadable(e)) { lost = true; stopFlag = true; }
+      }
       $('#epBar').style.width = Math.round((i - from + 1) / total * 100) + '%';
     }
-    say(stopFlag ? 'ရပ်လိုက်ပါပြီ — ' + ok + ' ပိုင်း ပြီးခဲ့သည်' : 'ပြီးပါပြီ ✓ ' + ok + ' ပိုင်း' + (auto ? ' (Download folder ထဲ ကြည့်ပါ — မရောက်ရင် အပိုင်းတစ်ခုချင်း Download ခလုတ်နှိပ်ပါ)' : ''));
+    say(lost ? READ_HINT : stopFlag ? 'ရပ်လိုက်ပါပြီ — ' + ok + ' ပိုင်း ပြီးခဲ့သည်' : 'ပြီးပါပြီ ✓ ' + ok + ' ပိုင်း' + (auto ? ' (Download folder ထဲ ကြည့်ပါ — မရောက်ရင် အပိုင်းတစ်ခုချင်း Download ခလုတ်နှိပ်ပါ)' : ''));
     running = false; $('#epStop').disabled = true; refresh();
   }
   $('#epGo').addEventListener('click', run);
