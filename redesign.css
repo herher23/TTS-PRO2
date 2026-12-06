@@ -466,4 +466,6 @@ html[data-theme] #appMenu button{display:flex;align-items:center;justify-content
 html[data-theme] #appMenu button:hover,html[data-theme] #appMenu button:active{background:var(--tint)!important}
 html[data-theme] #appMenu i{color:var(--b2)!important}
 html[data-theme] #appMenu button i{width:22px;text-align:center;font-size:17px}
+.nm-fab{touch-action:none;-webkit-user-select:none;user-select:none;cursor:grab}
+.nm-fab.nm-drag{cursor:grabbing;transform:scale(1.1);box-shadow:0 14px 30px rgba(229,50,45,.5);transition:none}
 @media(min-width:1024px){.nm-fab{right:28px;bottom:28px}.nm-menu{right:28px;bottom:96px}}

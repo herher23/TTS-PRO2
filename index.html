@@ -49,7 +49,7 @@
     </script>
 
     <link rel="stylesheet" href="style.css">
-    <link rel="stylesheet" href="redesign.css?v=26">
+    <link rel="stylesheet" href="redesign.css?v=27">
     <script>try{if(!localStorage.getItem('neoyangon_theme'))localStorage.setItem('neoyangon_theme','light')}catch(e){}</script>
 </head>
 
@@ -1222,6 +1222,8 @@
     (function () {
         var fab = document.getElementById('appMenuFab'), menu = document.getElementById('appMenu'), scrim = document.getElementById('appMenuScrim');
         if (!fab || !menu || !scrim) return;
+        var KEY = 'nm_fab_pos', drag = null, justDragged = false, tapAt = 0;
+
         function setOpen(on) {
             fab.classList.toggle('nm-open', on);
             menu.classList.toggle('nm-open', on);
@@ -1229,10 +1231,100 @@
             fab.setAttribute('aria-expanded', on ? 'true' : 'false');
             menu.setAttribute('aria-hidden', on ? 'false' : 'true');
         }
-        fab.addEventListener('click', function () { setOpen(!menu.classList.contains('nm-open')); });
+
+        // phone: the fixed bottom bar must stay reachable, so the button never goes below its top edge
+        function bottomLimit() {
+            var nav = document.querySelector('nav');
+            if (nav) {
+                var r = nav.getBoundingClientRect();
+                if (r.width > window.innerWidth * 0.6 && r.top > window.innerHeight * 0.5) return r.top;
+            }
+            return window.innerHeight;
+        }
+        function clampPos(x, y) {
+            var w = fab.offsetWidth, h = fab.offsetHeight, m = 8;
+            return {
+                x: Math.max(m, Math.min(x, window.innerWidth - w - m)),
+                y: Math.max(m, Math.min(y, bottomLimit() - h - m))
+            };
+        }
+        function applyPos(x, y) {
+            var p = clampPos(x, y);
+            fab.style.left = p.x + 'px'; fab.style.top = p.y + 'px';
+            fab.style.right = 'auto'; fab.style.bottom = 'auto';
+            return p;
+        }
+
+        // the popup opens next to wherever the button currently is
+        function placeMenu() {
+            var f = fab.getBoundingClientRect(), mw = menu.offsetWidth, mh = menu.offsetHeight, gap = 12, m = 8;
+            var rightHalf = (f.left + f.width / 2) > window.innerWidth / 2;
+            var left = Math.max(m, Math.min(rightHalf ? f.right - mw : f.left, window.innerWidth - mw - m));
+            var above = f.top - gap - mh >= m;
+            var top = above ? f.top - gap - mh : f.bottom + gap;
+            top = Math.max(m, Math.min(top, bottomLimit() - mh - m));
+            menu.style.left = left + 'px'; menu.style.top = top + 'px';
+            menu.style.right = 'auto'; menu.style.bottom = 'auto';
+            menu.style.transformOrigin = (above ? 'bottom' : 'top') + ' ' + (rightHalf ? 'right' : 'left');
+        }
+
+        // drag the button to move it; a plain tap still opens / closes the menu
+        fab.addEventListener('pointerdown', function (e) {
+            if (e.pointerType === 'mouse' && e.button !== 0) return;
+            var r = fab.getBoundingClientRect();
+            drag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, ox: r.left, oy: r.top, moved: false };
+            justDragged = false;
+            try { fab.setPointerCapture(e.pointerId); } catch (err) { /* capture not supported */ }
+        });
+        fab.addEventListener('pointermove', function (e) {
+            if (!drag || e.pointerId !== drag.id) return;
+            var dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+            if (!drag.moved) {
+                if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+                drag.moved = true; setOpen(false); fab.classList.add('nm-drag');
+            }
+            applyPos(drag.ox + dx, drag.oy + dy);
+            e.preventDefault();
+        });
+        function toggleMenu() {
+            var on = !menu.classList.contains('nm-open');
+            if (on) placeMenu();
+            setOpen(on);
+        }
+        function endDrag(e) {
+            if (!drag || (e && e.pointerId !== drag.id)) return;
+            var moved = drag.moved, isUp = !e || e.type === 'pointerup';
+            drag = null; fab.classList.remove('nm-drag');
+            if (moved) {
+                justDragged = true;
+                // saved from the inline style (not getBoundingClientRect, which is still scaled while the drag highlight fades)
+                try { localStorage.setItem(KEY, JSON.stringify({ x: Math.round(parseFloat(fab.style.left)), y: Math.round(parseFloat(fab.style.top)) })); } catch (err) { /* storage blocked */ }
+            } else if (isUp) {
+                tapAt = Date.now();
+                toggleMenu();   // a tap, detected from the pointer events themselves
+            }
+        }
+        fab.addEventListener('pointerup', endDrag);
+        fab.addEventListener('pointercancel', endDrag);
+
+        fab.addEventListener('click', function (e) {
+            if (justDragged) { justDragged = false; return; }                // this click is just the end of a drag
+            if (e.detail > 0 && Date.now() - tapAt < 600) return;           // mouse / touch: the pointerup above already handled this tap
+            toggleMenu();                                                    // keyboard (Enter / Space) activation has detail 0
+        });
         scrim.addEventListener('click', function () { setOpen(false); });
         menu.addEventListener('click', function (e) { if (e.target.closest('button')) setOpen(false); });
         document.addEventListener('keydown', function (e) { if (e.key === 'Escape') setOpen(false); });
+
+        // remembered position (re-clamped, so it can never end up off-screen or under the bottom bar)
+        try {
+            var saved = JSON.parse(localStorage.getItem(KEY) || 'null');
+            if (saved && isFinite(saved.x) && isFinite(saved.y)) applyPos(saved.x, saved.y);
+        } catch (err) { /* ignore bad data */ }
+        window.addEventListener('resize', function () {
+            if (fab.style.left) { var r = fab.getBoundingClientRect(); applyPos(r.left, r.top); }
+            if (menu.classList.contains('nm-open')) placeMenu();
+        });
     })();
     </script>
     <script>if('serviceWorker' in navigator){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));}</script>
