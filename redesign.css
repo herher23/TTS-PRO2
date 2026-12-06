@@ -469,3 +469,15 @@ html[data-theme] #appMenu button i{width:22px;text-align:center;font-size:17px}
 .nm-fab{touch-action:none;-webkit-user-select:none;user-select:none;cursor:grab}
 .nm-fab.nm-drag{cursor:grabbing;transform:scale(1.1);box-shadow:0 14px 30px rgba(229,50,45,.5);transition:none}
 @media(min-width:1024px){.nm-fab{right:28px;bottom:28px}.nm-menu{right:28px;bottom:96px}}
+
+/* ===== Tabs live in the floating menu: bottom bar / side rail hidden, shortcuts styled ===== */
+html[data-theme] body nav{display:none!important}
+html[data-theme] body{padding:10px 10px calc(24px + env(safe-area-inset-bottom))!important}
+@media(min-width:1024px){html[data-theme] body{padding:28px 32px 32px!important}}
+.nm-fab{bottom:calc(24px + env(safe-area-inset-bottom))}
+.nm-menu{bottom:calc(92px + env(safe-area-inset-bottom));max-height:calc(100vh - 24px);overflow-y:auto}
+.nm-tabs{display:flex;flex-direction:column;gap:2px}
+.nm-sep{height:1px;background:var(--line);margin:6px 8px}
+html[data-theme] #appMenu button.tab-active{background:var(--grad)!important;color:#fff!important;box-shadow:0 6px 16px rgba(229,50,45,.3)!important}
+html[data-theme] #appMenu button.tab-active i{color:#fff!important}
+@media(min-width:1024px){.nm-fab{right:28px;bottom:28px}.nm-menu{right:28px;bottom:96px}}

@@ -101,6 +101,15 @@
                 <span>MODEL: <strong id="modelBadge" class="text-white">-</strong></span>
             </div>
         </div>
+        <!-- Tool tabs inside the menu: each item clicks the original (hidden) tab button, so all existing tab logic keeps working -->
+        <div id="nmTabs" class="nm-tabs">
+            <button type="button" class="nm-tab" data-nm-tab="tabTranscribeBtn"><i class="fa-solid fa-microphone-lines"></i><span>မီဒီယာ → SRT</span></button>
+            <button type="button" class="nm-tab" data-nm-tab="tabTranslatorBtn"><i class="fa-solid fa-closed-captioning"></i><span>SRT ဘာသာပြန်</span></button>
+            <button type="button" class="nm-tab" data-nm-tab="tabTtsBtn"><i class="fa-solid fa-wave-square"></i><span>စာသား → အသံ</span></button>
+            <button type="button" class="nm-tab" data-nm-tab="tabRecapBtn"><i class="fa-solid fa-clapperboard"></i><span>AI Recap</span></button>
+            <button type="button" class="nm-tab" data-nm-tab="tabEpisodeBtn"><i class="fa-solid fa-scissors"></i><span>Episode</span></button>
+        </div>
+        <div class="nm-sep"></div>
         <button id="openKeysBtn" class="px-3 py-1.5 rounded-md bg-black/50 border border-pink-500/30 text-pink-300 flex items-center gap-2">
             <i class="fa-solid fa-key"></i><span>API KEYS</span>
         </button>
@@ -1325,6 +1334,29 @@
             if (fab.style.left) { var r = fab.getBoundingClientRect(); applyPos(r.left, r.top); }
             if (menu.classList.contains('nm-open')) placeMenu();
         });
+    })();
+    </script>
+    <script>
+    // Menu tab shortcuts: forward the tap to the original tab button and mirror its active state.
+    (function () {
+        var items = Array.prototype.slice.call(document.querySelectorAll('#nmTabs [data-nm-tab]'));
+        if (!items.length) return;
+        function sync() {
+            items.forEach(function (it) {
+                var src = document.getElementById(it.getAttribute('data-nm-tab'));
+                var on = !!(src && src.classList.contains('tab-active'));
+                it.classList.toggle('tab-active', on);
+                if (on) it.setAttribute('aria-current', 'page'); else it.removeAttribute('aria-current');
+            });
+        }
+        items.forEach(function (it) {
+            var src = document.getElementById(it.getAttribute('data-nm-tab'));
+            if (!src) return;
+            it.addEventListener('click', function () { src.click(); setTimeout(sync, 0); });
+            if (window.MutationObserver) new MutationObserver(sync).observe(src, { attributes: true, attributeFilter: ['class'] });
+        });
+        sync();
+        window.addEventListener('load', sync);
     })();
     </script>
     <script>if('serviceWorker' in navigator){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));}</script>
