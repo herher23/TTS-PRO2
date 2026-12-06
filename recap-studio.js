@@ -1137,7 +1137,8 @@
       + '.rsg-top{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline}.rsg-tag{font-size:12px;opacity:.8}'
       + '.rsg-pl{display:flex;align-items:center;gap:10px;margin:8px 0}'
       + '.rsg-play{width:42px;height:42px;border-radius:50%;border:0;flex:none;cursor:pointer;background:linear-gradient(135deg,#ef4023,#ff7a2f);color:#fff;font-size:15px}'
-      + '.rsg-seek{flex:1;min-width:0}.rsg-t{font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap;opacity:.85}.rsg-retry{width:100%}';
+      + '.rsg-seek{flex:1;min-width:0}.rsg-t{font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap;opacity:.85}.rsg-retry{width:100%}'
+      + '#rsGapList{resize:vertical;overflow:auto;box-sizing:border-box;min-height:120px;padding:10px 10px 14px;border:1px dashed rgba(128,128,128,.45);border-radius:16px}';
     document.head.appendChild(st);
   }
   const gapKey = () => (ST.file ? ST.file.name + '|' + ST.file.size + '|' + sigOf() : '');
