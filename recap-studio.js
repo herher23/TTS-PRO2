@@ -1138,7 +1138,8 @@
       + '.rsg-pl{display:flex;align-items:center;gap:10px;margin:8px 0}'
       + '.rsg-play{width:42px;height:42px;border-radius:50%;border:0;flex:none;cursor:pointer;background:linear-gradient(135deg,#ef4023,#ff7a2f);color:#fff;font-size:15px}'
       + '.rsg-seek{flex:1;min-width:0}.rsg-t{font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap;opacity:.85}.rsg-retry{width:100%}'
-      + '#rsGapList{resize:vertical;overflow:auto;box-sizing:border-box;min-height:120px;padding:10px 10px 14px;border:1px dashed rgba(128,128,128,.45);border-radius:16px}';
+      + '#rsGapList.rsg-on{resize:vertical;overflow:auto;box-sizing:border-box;min-height:120px;padding:10px 10px 14px;border:1px dashed rgba(128,128,128,.45);border-radius:16px}'
+      + '#rsGapList:not(.rsg-on){height:auto!important}';
     document.head.appendChild(st);
   }
   const gapKey = () => (ST.file ? ST.file.name + '|' + ST.file.size + '|' + sigOf() : '');
@@ -1297,6 +1298,10 @@
 
   (function gapWire() {
     const list = $('#rsGapList'), rowOf = t => { const row = t.closest && t.closest('.rsg-item'); return row ? { row, i: +row.dataset.i, ui: { btn: row.querySelector('.rsg-play'), seek: row.querySelector('.rsg-seek'), tt: row.querySelector('.rsg-t') } } : null; };
+    // box (မျဉ်းစက်ကွက် + ကြီးအသေးဆွဲတဲ့ လက်ကိုင်) ကို စစ်ပြီး card တွေ ပေါ်လာမှပဲ ပြမယ်
+    const rsgSync = () => list.classList.toggle('rsg-on', !!list.querySelector('.rsg-item'));
+    rsgSync();
+    new MutationObserver(rsgSync).observe(list, { childList: true });
     list.addEventListener('click', e => {
       const x = rowOf(e.target); if (!x) return;
       if (e.target.closest('.rsg-play')) gapPlay(x.i, x.ui);
