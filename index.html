@@ -49,7 +49,7 @@
     </script>
 
     <link rel="stylesheet" href="style.css">
-    <link rel="stylesheet" href="redesign.css?v=25">
+    <link rel="stylesheet" href="redesign.css?v=26">
     <script>try{if(!localStorage.getItem('neoyangon_theme'))localStorage.setItem('neoyangon_theme','light')}catch(e){}</script>
 </head>
 
@@ -84,32 +84,38 @@
                 </div>
             </div>
 
-            <!-- System Status Badges + Theme Toggle -->
-            <div class="flex items-center gap-3 font-mono text-xs flex-wrap justify-center">
-                <div class="px-3 py-1.5 rounded-md bg-black/50 border border-cyan-500/30 text-cyan-300 flex items-center gap-2">
-                    <i class="fa-solid fa-key text-emerald-400"></i>
-                    <span>KEYS: <strong id="keyCountBadge" class="text-white">0</strong></span>
-                </div>
-                <div class="px-3 py-1.5 rounded-md bg-black/50 border border-pink-500/30 text-pink-300 flex items-center gap-2">
-                    <i class="fa-solid fa-microchip text-pink-400"></i>
-                    <span>MODEL: <strong id="modelBadge" class="text-white">-</strong></span>
-                </div>
-                <button id="openKeysBtn" class="px-3 py-1.5 rounded-md bg-black/50 border border-pink-500/30 text-pink-300 flex items-center gap-2">
-                    <i class="fa-solid fa-key"></i><span>API KEYS</span>
-                </button>
-                <button id="openHistoryBtn" class="px-3 py-1.5 rounded-md bg-black/50 border border-pink-500/30 text-pink-300 flex items-center gap-2">
-                    <i class="fa-solid fa-clock-rotate-left"></i><span>HISTORY</span>
-                </button>
-                <button id="openStorageBtn" class="px-3 py-1.5 rounded-md bg-black/50 border border-pink-500/30 text-pink-300 flex items-center gap-2">
-                    <i class="fa-solid fa-hard-drive"></i><span>STORAGE</span>
-                </button>
-                <button id="themeToggleBtn" class="px-3 py-1.5 rounded-md bg-black/50 border border-purple-500/30 text-purple-300 flex items-center gap-2 hover:border-purple-400 transition-all" title="Theme ပြောင်းရန်">
-                    <i class="fa-solid fa-circle-half-stroke text-yellow-400"></i>
-                    <span id="themeLabel">DARK</span>
-                </button>
-            </div>
         </div>
     </header>
+
+    <!-- Floating menu (video style): API KEYS / HISTORY / STORAGE / THEME + status chips.
+         The controls keep their original ids, so their existing handlers still work. -->
+    <div id="appMenuScrim" class="nm-scrim" hidden></div>
+    <div id="appMenu" class="nm-menu" role="menu" aria-hidden="true">
+        <div class="nm-status font-mono">
+            <div class="px-3 py-1.5 rounded-md bg-black/50 border border-cyan-500/30 text-cyan-300 flex items-center gap-2">
+                <i class="fa-solid fa-key text-emerald-400"></i>
+                <span>KEYS: <strong id="keyCountBadge" class="text-white">0</strong></span>
+            </div>
+            <div class="px-3 py-1.5 rounded-md bg-black/50 border border-pink-500/30 text-pink-300 flex items-center gap-2">
+                <i class="fa-solid fa-microchip text-pink-400"></i>
+                <span>MODEL: <strong id="modelBadge" class="text-white">-</strong></span>
+            </div>
+        </div>
+        <button id="openKeysBtn" class="px-3 py-1.5 rounded-md bg-black/50 border border-pink-500/30 text-pink-300 flex items-center gap-2">
+            <i class="fa-solid fa-key"></i><span>API KEYS</span>
+        </button>
+        <button id="openHistoryBtn" class="px-3 py-1.5 rounded-md bg-black/50 border border-pink-500/30 text-pink-300 flex items-center gap-2">
+            <i class="fa-solid fa-clock-rotate-left"></i><span>HISTORY</span>
+        </button>
+        <button id="openStorageBtn" class="px-3 py-1.5 rounded-md bg-black/50 border border-pink-500/30 text-pink-300 flex items-center gap-2">
+            <i class="fa-solid fa-hard-drive"></i><span>STORAGE</span>
+        </button>
+        <button id="themeToggleBtn" class="px-3 py-1.5 rounded-md bg-black/50 border border-purple-500/30 text-purple-300 flex items-center gap-2 hover:border-purple-400 transition-all" title="Theme ပြောင်းရန်">
+            <i class="fa-solid fa-circle-half-stroke text-yellow-400"></i>
+            <span id="themeLabel">DARK</span>
+        </button>
+    </div>
+    <button id="appMenuFab" class="nm-fab" type="button" aria-label="Menu" aria-haspopup="true" aria-expanded="false" aria-controls="appMenu"><i class="fa-solid fa-bars"></i></button>
 
     <!-- Tool Mode Switcher -->
     <nav class="relative z-20 w-full max-w-7xl mx-auto mb-6">
@@ -1212,6 +1218,23 @@
     <script src="episode-maker.js?v=5"></script>
     <script src="autosave.js?v=1"></script>
     <script src="storage.js?v=1"></script>
+    <script>
+    (function () {
+        var fab = document.getElementById('appMenuFab'), menu = document.getElementById('appMenu'), scrim = document.getElementById('appMenuScrim');
+        if (!fab || !menu || !scrim) return;
+        function setOpen(on) {
+            fab.classList.toggle('nm-open', on);
+            menu.classList.toggle('nm-open', on);
+            scrim.hidden = !on;
+            fab.setAttribute('aria-expanded', on ? 'true' : 'false');
+            menu.setAttribute('aria-hidden', on ? 'false' : 'true');
+        }
+        fab.addEventListener('click', function () { setOpen(!menu.classList.contains('nm-open')); });
+        scrim.addEventListener('click', function () { setOpen(false); });
+        menu.addEventListener('click', function (e) { if (e.target.closest('button')) setOpen(false); });
+        document.addEventListener('keydown', function (e) { if (e.key === 'Escape') setOpen(false); });
+    })();
+    </script>
     <script>if('serviceWorker' in navigator){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));}</script>
 </body>
 </html>

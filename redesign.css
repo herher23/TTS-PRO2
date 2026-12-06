@@ -451,3 +451,19 @@ html[data-theme] main button.rs-ic{min-height:46px;width:46px;font-size:16px}
 .rs-role span.on[data-r="f"]{background:#e8478f;color:#fff;border-color:transparent}
 #rsRoleBar,#rsRoles{display:flex;flex-direction:column;gap:10px}
 #rsRoleBar textarea{min-height:64px}
+
+/* ===== Floating menu (Better-Ai style FAB): API KEYS / HISTORY / STORAGE / THEME ===== */
+.nm-fab{position:fixed;right:16px;bottom:calc(110px + env(safe-area-inset-bottom));z-index:45;width:56px;height:56px;padding:0;border:0;border-radius:50%;display:grid;place-items:center;background:var(--grad);color:#fff;font-size:21px;cursor:pointer;box-shadow:0 8px 22px rgba(229,50,45,.4);-webkit-tap-highlight-color:transparent;transition:transform .12s}
+.nm-fab:active{transform:scale(.94)}
+.nm-fab i{color:#fff;transition:transform .28s cubic-bezier(.2,.8,.2,1)}
+.nm-fab.nm-open i{transform:rotate(90deg)}
+.nm-scrim{position:fixed;inset:0;z-index:44;background:transparent}
+.nm-menu{position:fixed;right:16px;bottom:calc(178px + env(safe-area-inset-bottom));z-index:46;min-width:220px;max-width:calc(100vw - 32px);padding:8px;display:flex;flex-direction:column;gap:2px;border-radius:24px;background:var(--card);border:1px solid var(--line);box-shadow:0 14px 40px rgba(0,0,0,.35),0 3px 0 rgba(255,122,47,.35);transform-origin:bottom right;transform:scale(.6) translateY(8px);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .18s ease,transform .22s cubic-bezier(.2,.8,.2,1),visibility 0s linear .22s}
+.nm-menu.nm-open{transform:none;opacity:1;visibility:visible;pointer-events:auto;transition:opacity .18s ease,transform .22s cubic-bezier(.2,.8,.2,1),visibility 0s}
+.nm-status{display:flex;flex-wrap:wrap;gap:6px;padding:6px 6px 8px}
+html[data-theme] #appMenu .nm-status>div{display:flex;align-items:center;gap:6px;padding:5px 10px!important;border-radius:999px!important;background:var(--tint)!important;border:1px solid var(--line)!important;color:var(--mute)!important;font-size:12px}
+html[data-theme] #appMenu button{display:flex;align-items:center;justify-content:flex-start;gap:14px;width:100%;min-height:48px;padding:10px 16px!important;border:0!important;border-radius:16px!important;background:transparent!important;color:var(--ink)!important;box-shadow:none!important;font-size:15px;font-weight:600;text-align:left}
+html[data-theme] #appMenu button:hover,html[data-theme] #appMenu button:active{background:var(--tint)!important}
+html[data-theme] #appMenu i{color:var(--b2)!important}
+html[data-theme] #appMenu button i{width:22px;text-align:center;font-size:17px}
+@media(min-width:1024px){.nm-fab{right:28px;bottom:28px}.nm-menu{right:28px;bottom:96px}}
