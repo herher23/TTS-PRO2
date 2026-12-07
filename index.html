@@ -1359,6 +1359,16 @@
         window.addEventListener('load', sync);
     })();
     </script>
+    <script>
+    // Menu haptics: a short vibration when the menu button / a menu item is tapped (Android Chrome etc.; ignored where unsupported).
+    (function () {
+        var fab = document.getElementById('appMenuFab'), menu = document.getElementById('appMenu');
+        if (!fab || !menu) return;
+        function buzz(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { /* not supported */ } }
+        fab.addEventListener('click', function () { buzz(12); });
+        menu.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('button')) buzz(18); });
+    })();
+    </script>
     <script>if('serviceWorker' in navigator){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));}</script>
 </body>
 </html>
