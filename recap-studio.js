@@ -3272,7 +3272,7 @@
     if (!plan.length) throw new Error('plan မရှိပါ');
     const oVol = keep ? S.kBg / 100 : noV ? (S.orig > 0 ? S.orig : 1) : S.orig, srcLen = ST.srcDur || ST.dur || 0;
     // the sound is mixed in 60 s pieces now, so only the decoded ORIGINAL sound (if it is used) is held whole
-    if ((oVol > 0 ? srcLen : 0) * SR * 8 > 600e6) throw new Error('မူရင်းအသံသုံးမယ့် ဗီဒီယိုက ရှည်လွန်းလို့ (memory မလောက်နိုင်လို့) Fast render မသုံးနိုင်ပါ');
+    if ((oVol > 0 ? srcLen : 0) * SR * 8 > 1.2e9) throw new Error('မူရင်းအသံသုံးမယ့် ဗီဒီယိုက ရှည်လွန်းလို့ (memory မလောက်နိုင်လို့) Fast render မသုံးနိုင်ပါ');
     // the finished MP4 is kept in memory until it is saved (fastStart: 'in-memory') — too big a file would crash the tab instead of falling back
     const mp4Est = (BR + AB) / 8 * total; if (mp4Est > 1e9) throw new Error('ထွက်မယ့် MP4 ဖိုင်က ~' + Math.round(mp4Est / 1048576) + ' MB ရှိမယ် (memory မလောက်နိုင်လို့) Fast render မသုံးနိုင်ပါ — Quality / Size လျှော့ပါ');
     // sound sources are decoded first, so a failure falls back before any time is spent on the pictures
