@@ -272,7 +272,7 @@
       <div class="rs-note" id="rsRNote">ဗီဒီယိုကို အသံအလိုက် အမြန်/အနှေး ညှိထုတ်မှာမို့ အရှည်က အသံအရှည်အတိုင်း ဖြစ်ပါမယ်။ Render ပြီးတဲ့အထိ ဒီစာမျက်နှာကို ဖွင့်ထားပါ။</div>
       <h4 class="rs-h4">Output</h4><div id="rsOut"><div class="rs-note">Render ပြီးရင် ရလဒ်ဗီဒီယို ဒီမှာ ပေါ်မယ်။</div></div></section>
   </div>
-  <div class="rs-pg" id="rsPg" hidden><div class="rs-pgh"><b id="rsPgL">Progress</b><span id="rsPgN">0%</span><span id="rsPgX" role="button" tabindex="0" aria-label="ပိတ်">✕</span></div><div class="rs-bar"><i id="rsBar"></i></div><small id="rsPgD"></small><canvas id="rsPgT" style="display:none;margin:8px auto 0;max-width:100%;border-radius:8px"></canvas></div>
+  <div class="rs-pg" id="rsPg" hidden><div class="rs-pgh"><b id="rsPgL">Progress</b><span id="rsPgN">0%</span><span id="rsPgX" role="button" tabindex="0" aria-label="ပိတ်">✕</span></div><div class="rs-bar"><i id="rsBar"></i></div><small id="rsPgD"></small></div>
   <div id="rsWmSheet" class="rs-sheet" hidden><div class="rs-sbox">
     <div class="rs-handle"></div>
     <div class="rs-sh"><h3>Watermarks</h3><div id="rsWmX" class="rs-x" tabindex="0"><i class="fa-solid fa-xmark"></i></div></div>
@@ -321,8 +321,6 @@
     if (label != null) setTxt('#rsPgL', label); setTxt('#rsPgD', detail || '');
     if (p == null) { pgShow().classList.add('busy'); $('#rsBar').style.width = ''; setTxt('#rsPgN', '…'); } else bar(p);
   };
-  const pgThumb = cv => { try { const now = performance.now(); if (now - (pgThumb.t || 0) < 300) return; pgThumb.t = now; const c = $('#rsPgT'), k = 150 / Math.max(cv.width, cv.height), tw = Math.max(1, Math.round(cv.width * k)), th = Math.max(1, Math.round(cv.height * k)); if (c.width !== tw || c.height !== th) { c.width = tw; c.height = th; } c.getContext('2d').drawImage(cv, 0, 0, tw, th); c.style.display = 'block'; } catch (e) { /* the small picture is only a preview */ } };
-  const pgThumbOff = () => { try { $('#rsPgT').style.display = 'none'; } catch (e) { /* gone */ } };
   const failBar = () => { try { showPrev(); } catch (e) { /* preview helper not ready */ } const pg = pgShow(); pg.classList.remove('busy'); pg.classList.add('err'); setTxt('#rsPgD', 'မအောင်မြင်ပါ — အောက်က log ကို ကြည့်ပါ'); };
   const run = (id, fn) => $(id).addEventListener('click', async e => {
     const b = e.currentTarget, use = pgUse; b.disabled = true; pgBusy++;
@@ -331,7 +329,7 @@
       if (pgUse === use) { setTxt('#rsPgL', 'အလုပ် မပြီးပါ'); setTxt('#rsPgN', ''); $('#rsBar').style.width = '0%'; } // don't show the error under an older job's name
       failBar();
     } finally {
-      b.disabled = false; pgBusy--; pgThumbOff();
+      b.disabled = false; pgBusy--;
       const c = $('#rsPg').classList;
       // finished, stopped or ended early: hide soon. A job that never touched the card leaves a still-moving bar alone.
       if (!pgBusy && !$('#rsPg').hidden && !c.contains('err') && (pgUse !== use || !c.contains('busy'))) pgLater(c.contains('full') ? 2500 : 3500);
@@ -3183,7 +3181,7 @@
       if (og) { const gv = oVol * volAt(v.currentTime); if (Math.abs(og.gain.value - gv) > 0.001) og.gain.setTargetAtTime(gv, ac.currentTime, 0.02); }
       if (ot > total + (keep ? 0.02 : 0.3)) return finish();
       const cu = S.sub === '1' ? cues.find(x => ot >= x.a && ot < x.b) : null;
-      paint(g, W, H, v, { mirror: mirrorAt(Math.max(pi, 0)), text: cu ? cu.text : '', sel: false, t: Math.max(ot, 0), p: cu ? (ot - cu.a) / Math.max(cu.b - cu.a, 1e-6) : 0, fv, lav, la: 'live' }); pgThumb(cv); prog('Step 5 · Render', clamp(ot / total, 0, 1), fmtT(Math.max(ot, 0)) + ' / ' + fmtT(total) + ' · ကျန် ' + fmtT(Math.max(total - ot, 0))); requestAnimationFrame(frame);
+      paint(g, W, H, v, { mirror: mirrorAt(Math.max(pi, 0)), text: cu ? cu.text : '', sel: false, t: Math.max(ot, 0), p: cu ? (ot - cu.a) / Math.max(cu.b - cu.a, 1e-6) : 0, fv, lav, la: 'live' }); prog('Step 5 · Render', clamp(ot / total, 0, 1), fmtT(Math.max(ot, 0)) + ' / ' + fmtT(total) + ' · ကျန် ' + fmtT(Math.max(total - ot, 0))); requestAnimationFrame(frame);
     }
     log('Render စတင်ပြီ — စာမျက်နှာကို မပိတ်ပါနဲ့'); rec.start(1000);
     t0 = ac.currentTime + 0.15 + intro; if (ST.mixed) vs.start(t0); ms && ms.start(t0 - intro); // narration waits for the thumbnail; music starts with it
@@ -3318,7 +3316,7 @@
         lastO = o; noteSeg(m, o);
         const vol = volAt(m), talk = keep ? inSpan(spans, e) : false, key = vol + '|' + talk; if (key !== evKey) { evKey = key; ev.push({ o, vol, talk }); }
         await shoot(o);
-        const now = performance.now(); if (now - lastUi > 300) { lastUi = now; pgThumb(cv); const sp = o / Math.max((now - t00) / 1000, 0.1); prog('Fast render · Step 5', clamp(o / total, 0, 1), fmtT(Math.max(o, 0)) + ' / ' + fmtT(total) + ' · ×' + sp.toFixed(1) + ' အမြန်'); }
+        const now = performance.now(); if (now - lastUi > 300) { lastUi = now; const sp = o / Math.max((now - t00) / 1000, 0.1); prog('Fast render · Step 5', clamp(o / total, 0, 1), fmtT(Math.max(o, 0)) + ' / ' + fmtT(total) + ' · ×' + sp.toFixed(1) + ' အမြန်'); }
       };
       setRate(plan[0]); const s0 = e2s(plan[0].va);
       if (Math.abs(v.currentTime - s0) > 0.01) await new Promise(ok => { v.onseeked = () => { v.onseeked = null; ok(); }; v.currentTime = s0; });
