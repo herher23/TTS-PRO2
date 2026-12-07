@@ -1365,7 +1365,7 @@
         var fab = document.getElementById('appMenuFab'), menu = document.getElementById('appMenu');
         if (!fab || !menu) return;
         function buzz(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { /* not supported */ } }
-        fab.addEventListener('click', function () { buzz(12); });
+        fab.addEventListener('click', function () { buzz(18); });
         menu.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('button')) buzz(18); });
     })();
     </script>
