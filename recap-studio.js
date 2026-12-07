@@ -267,12 +267,12 @@
       </div>
       <div class="rs-tabs rs-ibar">${[['ratio', 'RATIO'], ['thumb', 'THUMBNAIL'], ['size', 'SIZE'], ['quality', 'QUALITY'], ['move', 'MOVE'], ['zoom', 'ZOOM'], ['rotate', 'ROTATE'], ['fill', 'FILL'], ['mirror', 'MIRROR'], ['frame', 'FRAME'], ['fairuse', 'FAIR USE'], ['look', 'LOOK'], ['overlay', 'OVERLAY'], ['music', 'MUSIC'], ['sub', 'SUBTITLE'], ['extras', 'EXTRAS']].map(([t, n]) => `<div class="rs-tab" data-t="${t}" tabindex="0"><i class="fa-solid ${({ ratio: 'fa-crop-simple', thumb: 'fa-photo-film', size: 'fa-image', quality: 'fa-gauge-high', move: 'fa-up-down-left-right', zoom: 'fa-magnifying-glass-plus', rotate: 'fa-rotate', fill: 'fa-border-all', mirror: 'fa-table-columns', frame: 'fa-vector-square', fairuse: 'fa-expand', look: 'fa-wand-magic-sparkles', overlay: 'fa-layer-group', music: 'fa-music', sub: 'fa-closed-captioning', extras: 'fa-sliders' })[t]}"></i><span>${n}</span></div>`).join('')}</div>
       <div class="rs-act2"><button id="rsRender" class="rs-btn rs-big"><i class="fa-solid fa-play"></i> Start render</button><button id="rsStopR" class="rs-btn rs-big rs-stop" disabled><i class="fa-solid fa-stop"></i> Stop</button></div>
-      <div class="rs-act2"><button id="rsFast" class="rs-btn rs-big" type="button"><i class="fa-solid fa-bolt"></i> Fast render (beta)</button></div>${[['fastBoost', 'Fast render speed', [['2', '×2'], ['3', '×3'], ['4', '×4'], ['6', '×6']]], ['fastFps', 'Fast render FPS', [['24', '24 fps'], ['30', '30 fps']]], ['fastSr', 'Fast render audio', [['44100', '44.1 kHz'], ['32000', '32 kHz'], ['22050', '22 kHz']]]].map(([k, label, vals]) => `<label>${label}<select class="rs-in" data-k="${k}">${vals.map(([v, t]) => `<option value="${v}"${S[k] === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`).join('')}<div class="rs-note">×2 = ပုံမှန်။ ဂဏန်းကြီးလေ ပိုမြန်ပါတယ်။ ဗီဒီယိုထွက်ပြီး ရွေ့လျားမှု မချောရင် ×2 ကို ပြန်ရွေးပါ။</div><div class="rs-note">fps နိမ့်ရင် ပိုမြန်ပေမယ့် ရွေ့လျားမှု မချောပါ။ kHz နိမ့်ရင် RAM သက်သာပေမယ့် အသံအရည်အသွေး ကျပါတယ်။</div>
+      <div class="rs-act2"><button id="rsFast" class="rs-btn rs-big" type="button"><i class="fa-solid fa-bolt"></i> Fast render (beta)</button></div><h4 class="rs-h4">FAST RENDER SPEED</h4>${tiles('fastBoost', [['2', '×2'], ['3', '×3'], ['4', '×4'], ['6', '×6']])}<div class="rs-note">×2 = ပုံမှန်။ ဂဏန်းကြီးလေ ပိုမြန်ပါတယ်။ ဗီဒီယိုထွက်ပြီး ရွေ့လျားမှု မချောရင် ×2 ကို ပြန်ရွေးပါ။</div><h4 class="rs-h4">FAST RENDER FPS</h4>${tiles('fastFps', [['24', '24 fps'], ['30', '30 fps']])}<h4 class="rs-h4">FAST RENDER AUDIO</h4>${tiles('fastSr', [['44100', '44.1 kHz'], ['32000', '32 kHz'], ['22050', '22 kHz']])}<div class="rs-note">fps နိမ့်ရင် ပိုမြန်ပေမယ့် ရွေ့လျားမှု မချောပါ။ kHz နိမ့်ရင် RAM သက်သာပေမယ့် အသံအရည်အသွေး ကျပါတယ်။</div>
       <div class="rs-note">Fast render (beta) = WebCodecs နဲ့ real-time မစောင့်ဘဲ ပိုမြန်မြန် ထုတ်တာပါ (.mp4)။ ဒီ browser/ဖုန်းမှာ မရရင် အရင်နည်း (Start render) နဲ့ အလိုအလျောက် ပြောင်းထုတ်ပေးပါမယ်။</div>
       <div class="rs-note" id="rsRNote">ဗီဒီယိုကို အသံအလိုက် အမြန်/အနှေး ညှိထုတ်မှာမို့ အရှည်က အသံအရှည်အတိုင်း ဖြစ်ပါမယ်။ Render ပြီးတဲ့အထိ ဒီစာမျက်နှာကို ဖွင့်ထားပါ။</div>
       <h4 class="rs-h4">Output</h4><div id="rsOut"><div class="rs-note">Render ပြီးရင် ရလဒ်ဗီဒီယို ဒီမှာ ပေါ်မယ်။</div></div></section>
   </div>
-  <div class="rs-pg" id="rsPg" hidden><div class="rs-pgh"><b id="rsPgL">Progress</b><span id="rsPgN">0%</span><span id="rsPgX" role="button" tabindex="0" aria-label="ပိတ်">✕</span></div><div class="rs-bar"><i id="rsBar"></i></div><small id="rsPgD"></small><canvas id="rsPgT" style="display:none;margin:8px auto 0;max-width:100%;border-radius:8px"></canvas></div>
+  <div class="rs-pg" id="rsPg" hidden><div class="rs-pgh"><b id="rsPgL">Progress</b><span id="rsPgN">0%</span><span id="rsPgX" role="button" tabindex="0" aria-label="ပိတ်">✕</span></div><div class="rs-bar"><i id="rsBar"></i></div><small id="rsPgD"></small></div>
   <div id="rsWmSheet" class="rs-sheet" hidden><div class="rs-sbox">
     <div class="rs-handle"></div>
     <div class="rs-sh"><h3>Watermarks</h3><div id="rsWmX" class="rs-x" tabindex="0"><i class="fa-solid fa-xmark"></i></div></div>
@@ -321,8 +321,6 @@
     if (label != null) setTxt('#rsPgL', label); setTxt('#rsPgD', detail || '');
     if (p == null) { pgShow().classList.add('busy'); $('#rsBar').style.width = ''; setTxt('#rsPgN', '…'); } else bar(p);
   };
-  const pgThumb = cv => { try { const now = performance.now(); if (now - (pgThumb.t || 0) < 300) return; pgThumb.t = now; const c = $('#rsPgT'), k = 150 / Math.max(cv.width, cv.height), tw = Math.max(1, Math.round(cv.width * k)), th = Math.max(1, Math.round(cv.height * k)); if (c.width !== tw || c.height !== th) { c.width = tw; c.height = th; } c.getContext('2d').drawImage(cv, 0, 0, tw, th); c.style.display = 'block'; } catch (e) { /* the small picture is only a preview */ } };
-  const pgThumbOff = () => { try { $('#rsPgT').style.display = 'none'; } catch (e) { /* gone */ } };
   const failBar = () => { try { showPrev(); } catch (e) { /* preview helper not ready */ } const pg = pgShow(); pg.classList.remove('busy'); pg.classList.add('err'); setTxt('#rsPgD', 'မအောင်မြင်ပါ — အောက်က log ကို ကြည့်ပါ'); };
   const run = (id, fn) => $(id).addEventListener('click', async e => {
     const b = e.currentTarget, use = pgUse; b.disabled = true; pgBusy++;
@@ -331,7 +329,7 @@
       if (pgUse === use) { setTxt('#rsPgL', 'အလုပ် မပြီးပါ'); setTxt('#rsPgN', ''); $('#rsBar').style.width = '0%'; } // don't show the error under an older job's name
       failBar();
     } finally {
-      b.disabled = false; pgBusy--; pgThumbOff();
+      b.disabled = false; pgBusy--;
       const c = $('#rsPg').classList;
       // finished, stopped or ended early: hide soon. A job that never touched the card leaves a still-moving bar alone.
       if (!pgBusy && !$('#rsPg').hidden && !c.contains('err') && (pgUse !== use || !c.contains('busy'))) pgLater(c.contains('full') ? 2500 : 3500);
@@ -2510,7 +2508,7 @@
   $$('.rs-panel[data-t="frame"], .rs-panel[data-t="fairuse"], .rs-panel[data-t="fill"]').forEach(p => ['click', 'input', 'keydown'].forEach(ev => p.addEventListener(ev, () => setTimeout(() => { fuUI(); saveFx(); }, 0))));
   $$('input[data-k]').forEach(i => { const k = i.dataset.k, lab = $('[data-o="' + k + '"]'), show = () => { if (lab) lab.textContent = i.value + i.dataset.u; };
     i.addEventListener('input', () => { S[k] = +i.value; show(); drawPrev(); }); show(); });
-  $$('select[data-k]').forEach(s => s.addEventListener('change', () => { S[s.dataset.k] = s.value; if (/^fast(Boost|Fps|Sr)$/.test(s.dataset.k)) safeLsSet('neoyangon_recap_' + s.dataset.k.toLowerCase(), s.value); drawPrev(); }));
+  $$('select[data-k]').forEach(s => s.addEventListener('change', () => { S[s.dataset.k] = s.value; drawPrev(); }));
   // ---- Step 4: "keep the original video length" switch + its settings (remembered on this phone) ----
   const KEEP_KEY = 'neoyangon_recap_keep', KEEP_KEYS = ['keepLen', 'kMode', 'kBg', 'kPad', 'kMax', 'smart', 'smSpd', 'smMin'], KEEP_NOTE = $('#rsRNote').textContent;
   const keepSave = () => safeLsSet(KEEP_KEY, JSON.stringify(Object.fromEntries(KEEP_KEYS.map(k => [k, S[k]]))));
@@ -3183,7 +3181,7 @@
       if (og) { const gv = oVol * volAt(v.currentTime); if (Math.abs(og.gain.value - gv) > 0.001) og.gain.setTargetAtTime(gv, ac.currentTime, 0.02); }
       if (ot > total + (keep ? 0.02 : 0.3)) return finish();
       const cu = S.sub === '1' ? cues.find(x => ot >= x.a && ot < x.b) : null;
-      paint(g, W, H, v, { mirror: mirrorAt(Math.max(pi, 0)), text: cu ? cu.text : '', sel: false, t: Math.max(ot, 0), p: cu ? (ot - cu.a) / Math.max(cu.b - cu.a, 1e-6) : 0, fv, lav, la: 'live' }); pgThumb(cv); prog('Step 5 · Render', clamp(ot / total, 0, 1), fmtT(Math.max(ot, 0)) + ' / ' + fmtT(total) + ' · ကျန် ' + fmtT(Math.max(total - ot, 0))); requestAnimationFrame(frame);
+      paint(g, W, H, v, { mirror: mirrorAt(Math.max(pi, 0)), text: cu ? cu.text : '', sel: false, t: Math.max(ot, 0), p: cu ? (ot - cu.a) / Math.max(cu.b - cu.a, 1e-6) : 0, fv, lav, la: 'live' }); prog('Step 5 · Render', clamp(ot / total, 0, 1), fmtT(Math.max(ot, 0)) + ' / ' + fmtT(total) + ' · ကျန် ' + fmtT(Math.max(total - ot, 0))); requestAnimationFrame(frame);
     }
     log('Render စတင်ပြီ — စာမျက်နှာကို မပိတ်ပါနဲ့'); rec.start(1000);
     t0 = ac.currentTime + 0.15 + intro; if (ST.mixed) vs.start(t0); ms && ms.start(t0 - intro); // narration waits for the thumbnail; music starts with it
@@ -3318,7 +3316,7 @@
         lastO = o; noteSeg(m, o);
         const vol = volAt(m), talk = keep ? inSpan(spans, e) : false, key = vol + '|' + talk; if (key !== evKey) { evKey = key; ev.push({ o, vol, talk }); }
         await shoot(o);
-        const now = performance.now(); if (now - lastUi > 300) { lastUi = now; pgThumb(cv); const sp = o / Math.max((now - t00) / 1000, 0.1); prog('Fast render · Step 5', clamp(o / total, 0, 1), fmtT(Math.max(o, 0)) + ' / ' + fmtT(total) + ' · ×' + sp.toFixed(1) + ' အမြန်'); }
+        const now = performance.now(); if (now - lastUi > 300) { lastUi = now; const sp = o / Math.max((now - t00) / 1000, 0.1); prog('Fast render · Step 5', clamp(o / total, 0, 1), fmtT(Math.max(o, 0)) + ' / ' + fmtT(total) + ' · ×' + sp.toFixed(1) + ' အမြန်'); }
       };
       setRate(plan[0]); const s0 = e2s(plan[0].va);
       if (Math.abs(v.currentTime - s0) > 0.01) await new Promise(ok => { v.onseeked = () => { v.onseeked = null; ok(); }; v.currentTime = s0; });
