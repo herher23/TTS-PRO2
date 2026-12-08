@@ -249,6 +249,7 @@
           <h4 class="rs-h4">ပြေးစာ (RUNNING TEXT) SETTING</h4>
           <label>ပြေးနှုန်း (Speed) <b id="rsTkSpeedV">12</b><input id="rsTkSpeed" type="range" min="3" max="40" step="1" value="12"></label>
           <label>ပြေးတဲ့ဘက်<select id="rsTkDir" class="rs-in"><option value="l">ညာ → ဘယ်</option><option value="r">ဘယ် → ညာ</option></select></label>
+          <label>ပြေးပုံစံ<select id="rsTkMode" class="rs-in"><option value="s">တစ်ကြောင်းတည်း (ထွက်သွားမှ ပြန်ဝင်)</option><option value="m">ဆက်တိုက် (စာထပ်ပြီး ပြေး)</option></select></label>
           <div class="rs-note">စာအောက် နောက်ခံ အရောင် (ပထမတစ်ခု = နောက်ခံ မထည့်)</div>${tkdots}
           <label>နောက်ခံ အထူ (Opacity) <b id="rsTkBgOpV">70%</b><input id="rsTkBgOp" type="range" min="10" max="100" step="5" value="70"></label>
           <label>Photo ပုံစံ<select id="rsShape" class="rs-in">${opt('circle', 'လုံး (Circle)')}${opt('rounded', 'ထောင့်ဝိုင်း (Rounded)')}${opt('rect', 'မူရင်းအတိုင်း')}</select></label>
@@ -2160,8 +2161,13 @@
     const fs = H * 0.045 * it.size, y = it.y * H, bh = fs * 1.7, op = it.op == null ? 1 : it.op;
     if (it.tkBg && it.tkBg !== 'none') { g.save(); g.globalAlpha = op * (it.tkBgOp == null ? 0.7 : it.tkBgOp); g.fillStyle = it.tkBg; g.fillRect(0, y - bh / 2, W, bh); g.restore(); }
     g.save(); g.font = itemFont(it, fs); const tw = Math.max(1, g.measureText(String(it.text)).width); g.restore();
-    const period = tw + fs * 3, spd = W * (+it.runSpeed || 12) / 100, ph = ((t * spd) % period + period) % period, base = it.runDir === 'r' ? ph - period : -ph, bb = { y1: y + fs * 0.65 };
-    for (let L = base; L < W; L += period) { if (L + tw < 0) continue; drawTextAnim(g, W, H, Object.assign({}, it, { x: (L + tw / 2) / W, anim: 'none', run: 0 }), bb, t, false); }
+    const spd = W * (+it.runSpeed || 12) / 100, bb = { y1: y + fs * 0.65 }, right = it.runDir === 'r', one = it.runMode !== 'm';
+    const draw = L => drawTextAnim(g, W, H, Object.assign({}, it, { x: (L + tw / 2) / W, anim: 'none', run: 0 }), bb, t, false);
+    if (one) { // single line: one copy runs edge to edge, then comes in again from the start side
+      const period = W + tw, ph = ((t * spd) % period + period) % period; draw(right ? ph - tw : W - ph); return;
+    }
+    const period = tw + fs * 3, ph = ((t * spd) % period + period) % period, base = right ? ph - period : -ph; // repeat mode: copies follow each other
+    for (let L = base; L < W; L += period) { if (L + tw < 0) continue; draw(L); }
   }
   function paint(g, W, H, v, o) {
     const fz = fzSource(v, o.t); if (fz) v = fz.src; // Auto Freeze: during a freeze the held picture is drawn instead of the moving video
@@ -2875,18 +2881,18 @@
   $('#rsAddTxt').addEventListener('click', async () => { const t = $('#rsTxt').value.trim(); if (t) { add({ type: 'text', text: t, color: S.color, y: 0.1, font: S.txtFont, anim: S.anim || 'none', fx: S.fx || 'none', animLoop: S.animLoop == null ? 4 : S.animLoop }); $('#rsTxt').value = ''; await loadFont(S.txtFont); drawPrev(); } });
   $('#rsAddBlur').addEventListener('click', () => add({ type: 'blur', y: 0.9 }));
   // ---- Step 5 · Overlay: RUNNING TEXT controls (changes the selected running text; new ones start with the last chosen look) ----
-  Object.assign(S, { tkBg: '#000000', tkBgOp: 70, tkSpeed: 12, tkDir: 'l' });
+  Object.assign(S, { tkBg: '#000000', tkBgOp: 70, tkSpeed: 12, tkDir: 'l', tkMode: 's' });
   (() => { const st = document.createElement('style'); st.textContent = '.tk-cd{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:6px 0}.tk-cd span{width:30px;height:30px;border-radius:50%;border:2px solid var(--line,#555);cursor:pointer;box-sizing:border-box}.tk-cd span[data-c="none"]{background:repeating-linear-gradient(45deg,#9aa 0 4px,#445 4px 8px)}.tk-cd span.on{outline:3px solid var(--b2,#4da3ff);outline-offset:2px}.tk-cd input[type=color]{width:38px;height:34px;padding:0;border:1px solid var(--line,#555);border-radius:10px;background:none;cursor:pointer}'; document.head.appendChild(st); })();
   const tkItem = () => { const it = S.items[S.sel]; return it && it.type === 'text' && it.run ? it : null; };
-  function tkUi(bg, op, spd, dir) {
+  function tkUi(bg, op, spd, dir, mode) {
     $$('#rsTkBg span').forEach(x => x.classList.toggle('on', x.dataset.c === bg)); if (/^#[0-9a-f]{6}$/i.test(bg)) $('#rsTkBg input').value = bg;
-    $('#rsTkBgOp').value = op; $('#rsTkBgOpV').textContent = op + '%'; $('#rsTkSpeed').value = spd; $('#rsTkSpeedV').textContent = spd; $('#rsTkDir').value = dir;
+    $('#rsTkBgOp').value = op; $('#rsTkBgOpV').textContent = op + '%'; $('#rsTkSpeed').value = spd; $('#rsTkSpeedV').textContent = spd; $('#rsTkDir').value = dir; $('#rsTkMode').value = mode;
   }
-  function tkSync(it) { if (it && it.run) tkUi(it.tkBg || 'none', Math.round((it.tkBgOp == null ? 0.7 : it.tkBgOp) * 100), it.runSpeed || 12, it.runDir || 'l'); else tkUi(S.tkBg, S.tkBgOp, S.tkSpeed, S.tkDir); }
+  function tkSync(it) { if (it && it.run) tkUi(it.tkBg || 'none', Math.round((it.tkBgOp == null ? 0.7 : it.tkBgOp) * 100), it.runSpeed || 12, it.runDir || 'l', it.runMode || 's'); else tkUi(S.tkBg, S.tkBgOp, S.tkSpeed, S.tkDir, S.tkMode); }
   tkSync(null);
   $('#rsAddTicker').addEventListener('click', async () => {
     const t = $('#rsTxt').value.trim(); if (!t) { log('ပြေးစာ — စာသားကို အပေါ်က Enter text အကွက်မှာ အရင်ရိုက်ပါ'); return; }
-    add({ type: 'text', run: 1, text: t, color: S.color, y: 0.955, font: S.txtFont, anim: 'none', fx: S.fx || 'none', animLoop: 4, tkBg: S.tkBg, tkBgOp: S.tkBgOp / 100, runSpeed: S.tkSpeed, runDir: S.tkDir });
+    add({ type: 'text', run: 1, text: t, color: S.color, y: 0.955, font: S.txtFont, anim: 'none', fx: S.fx || 'none', animLoop: 4, tkBg: S.tkBg, tkBgOp: S.tkBgOp / 100, runSpeed: S.tkSpeed, runDir: S.tkDir, runMode: S.tkMode });
     $('#rsTxt').value = ''; await loadFont(S.txtFont); drawPrev();
   });
   const tkSetBg = c => { S.tkBg = c; const it = tkItem(); if (it) it.tkBg = c; tkSync(it); drawPrev(); };
@@ -2895,6 +2901,7 @@
   $('#rsTkBgOp').addEventListener('input', e => { S.tkBgOp = +e.target.value; const it = tkItem(); if (it) it.tkBgOp = S.tkBgOp / 100; tkSync(it); drawPrev(); });
   $('#rsTkSpeed').addEventListener('input', e => { S.tkSpeed = +e.target.value; const it = tkItem(); if (it) it.runSpeed = S.tkSpeed; tkSync(it); drawPrev(); });
   $('#rsTkDir').addEventListener('change', e => { S.tkDir = e.target.value; const it = tkItem(); if (it) it.runDir = S.tkDir; drawPrev(); });
+  $('#rsTkMode').addEventListener('change', e => { S.tkMode = e.target.value; const it = tkItem(); if (it) it.runMode = S.tkMode; drawPrev(); });
   $('#rsImg').addEventListener('change', e => { const f = e.target.files[0]; if (!f) return; const img = new Image(); img.onload = () => add({ type: 'img', img, size: 0.8, shape: S.imgShape }); img.src = URL.createObjectURL(f); });
   $('#rsItSize').addEventListener('input', e => { if (S.items[S.sel]) { S.items[S.sel].size = +e.target.value; drawPrev(); } });
   $('#rsItOp').addEventListener('input', e => { if (S.items[S.sel]) { S.items[S.sel].op = +e.target.value; drawPrev(); } });
