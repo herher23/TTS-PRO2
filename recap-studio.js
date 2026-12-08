@@ -34,6 +34,7 @@
   const tiles = (k, vals) => `<div class="rs-tiles" data-k="${k}">${vals.map(([v, t]) => `<div class="rs-tile" data-v="${v}" tabindex="0">${t}</div>`).join('')}</div>`;
   const rng = (k, label, min, max, step, val, u) => `<label>${label} <b data-o="${k}"></b><input type="range" data-k="${k}" data-u="${u || ''}" min="${min}" max="${max}" step="${step}" value="${val}"></label>`;
   const cdots = k => `<div class="rs-cd" data-k="${k}">${['#ffffff', '#ffd34d', '#ff9f1c', '#ff5b5b', '#59d46a', '#22d3ee', '#4da3ff', '#e879f9', '#000000'].map(c => `<span data-c="${c}" style="background:${c}" tabindex="0"></span>`).join('')}<input type="color" aria-label="Custom colour"></div>`;
+  const tkdots = `<div class="tk-cd" id="rsTkBg"><span data-c="none" title="မထည့်" tabindex="0"></span>${['#000000', '#1f2937', '#b91c1c', '#c2410c', '#ca8a04', '#15803d', '#0e7490', '#1d4ed8', '#6d28d9', '#be185d', '#ffffff'].map(c => `<span data-c="${c}" style="background:${c}" tabindex="0"></span>`).join('')}<input type="color" value="#000000" aria-label="Custom colour"></div>`;
   // ---- render quality presets: video bits per pixel per frame at 30 fps (the old fixed 720p value was ~4 Mbps = 182 MB for 6:14) ----
   const QUAL = { small: { bpp: 0.04, ab: 96e3 }, balanced: { bpp: 0.065, ab: 96e3 }, high: { bpp: 0.11, ab: 128e3 } };
   const qOf = () => QUAL[S.quality] || QUAL.balanced;
@@ -240,10 +241,16 @@
         <div class="rs-panel" data-t="overlay" hidden><h4 class="rs-h4">OVERLAY</h4>
           <label>Text Font<select id="rsTxtFont" class="rs-in"></select></label>
           <div class="rs-row"><input id="rsTxt" class="rs-in" type="text" placeholder="Enter text..."><button id="rsAddTxt" class="rs-btn">+ Text</button></div>
+          <button id="rsAddTicker" class="rs-btn" type="button" style="width:100%;margin:6px 0">+ ပြေးစာ (Running Text)</button>
           <div class="rs-dots">${['#ffffff', '#ffd34d', '#ff5b5b', '#59d46a', '#4da3ff', '#000000'].map(c => `<span class="rs-dot" data-c="${c}" style="background:${c}"></span>`).join('')}</div>
           <label>Text Color Effect<select id="rsFx" class="rs-in"></select></label>
           <label>Text Animation<select id="rsAnim" class="rs-in"></select></label>
           <label>Animation ထပ်ကျော့ပုံ<select id="rsAnimLoop" class="rs-in"><option value="4">၄ စက္ကန့်တစ်ခါ</option><option value="8">၈ စက္ကန့်တစ်ခါ</option><option value="15">၁၅ စက္ကန့်တစ်ခါ</option><option value="0">တစ်ခါပဲ (အစမှာ)</option></select></label>
+          <h4 class="rs-h4">ပြေးစာ (RUNNING TEXT) SETTING</h4>
+          <label>ပြေးနှုန်း (Speed) <b id="rsTkSpeedV">12</b><input id="rsTkSpeed" type="range" min="3" max="40" step="1" value="12"></label>
+          <label>ပြေးတဲ့ဘက်<select id="rsTkDir" class="rs-in"><option value="l">ညာ → ဘယ်</option><option value="r">ဘယ် → ညာ</option></select></label>
+          <div class="rs-note">စာအောက် နောက်ခံ အရောင် (ပထမတစ်ခု = နောက်ခံ မထည့်)</div>${tkdots}
+          <label>နောက်ခံ အထူ (Opacity) <b id="rsTkBgOpV">70%</b><input id="rsTkBgOp" type="range" min="10" max="100" step="5" value="70"></label>
           <label>Photo ပုံစံ<select id="rsShape" class="rs-in">${opt('circle', 'လုံး (Circle)')}${opt('rounded', 'ထောင့်ဝိုင်း (Rounded)')}${opt('rect', 'မူရင်းအတိုင်း')}</select></label>
           <div class="rs-row"><label>Photo<input id="rsImg" class="rs-in" type="file" accept="image/*"></label><button id="rsAddBlur" class="rs-btn">+ Blur box</button></div>
           <div id="rsSelBox" hidden><b id="rsSelName"></b><div class="rs-row"><label>Size <input id="rsItSize" type="range" min="0.2" max="3" step="0.05" value="1"></label><label>Opacity <input id="rsItOp" type="range" min="0.1" max="1" step="0.05" value="1"></label></div><button id="rsItDel" class="rs-btn">Delete</button></div>
@@ -1810,10 +1817,11 @@
   }
   function bounds(it, W, H, g) {
     let w, h;
-    if (it.type === 'text') { const fs = H * 0.045 * it.size; g.font = itemFont(it, fs); w = g.measureText(it.text).width; h = fs * 1.3; }
+    if (it.type === 'text' && it.run) { const fs = H * 0.045 * it.size; w = W; h = fs * 1.7; } // running text (ticker): the whole width of the picture
+    else if (it.type === 'text') { const fs = H * 0.045 * it.size; g.font = itemFont(it, fs); w = g.measureText(it.text).width; h = fs * 1.3; }
     else if (it.type === 'img') { w = W * 0.25 * it.size; h = it.shape === 'circle' ? w : w * it.img.naturalHeight / (it.img.naturalWidth || 1); }
     else { w = W * (it.bw || 0.6) * it.size; h = H * (it.bh || 0.12) * it.size; } // blur box: bw / bh = free width / height (fractions of the frame); Size slider still scales both
-    return { x0: it.x * W - w / 2, y0: it.y * H - h / 2, x1: it.x * W + w / 2, y1: it.y * H + h / 2, w, h };
+    const bx = it.run ? W / 2 : it.x * W; return { x0: bx - w / 2, y0: it.y * H - h / 2, x1: bx + w / 2, y1: it.y * H + h / 2, w, h };
   }
   // Blur box resize handles (4 corners): positions + on-canvas radius
   const blurCorners = b => [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]];
@@ -2144,6 +2152,17 @@
     }
     g.restore();
   }
+  // ---- Step 5 · Overlay: RUNNING TEXT (ticker) ----
+  // A text line that keeps scrolling across the picture (like a news ticker), with an optional background bar behind it.
+  // It reuses drawTextAnim() for every letter, so the chosen Text Font and Text Color Effect (gold / neon / fire ...) work on it too.
+  // Time based (t = output time in seconds): the preview, Render and Fast render all draw exactly the same position.
+  function drawTicker(g, W, H, it, t) {
+    const fs = H * 0.045 * it.size, y = it.y * H, bh = fs * 1.7, op = it.op == null ? 1 : it.op;
+    if (it.tkBg && it.tkBg !== 'none') { g.save(); g.globalAlpha = op * (it.tkBgOp == null ? 0.7 : it.tkBgOp); g.fillStyle = it.tkBg; g.fillRect(0, y - bh / 2, W, bh); g.restore(); }
+    g.save(); g.font = itemFont(it, fs); const tw = Math.max(1, g.measureText(String(it.text)).width); g.restore();
+    const period = tw + fs * 3, spd = W * (+it.runSpeed || 12) / 100, ph = ((t * spd) % period + period) % period, base = it.runDir === 'r' ? ph - period : -ph, bb = { y1: y + fs * 0.65 };
+    for (let L = base; L < W; L += period) { if (L + tw < 0) continue; drawTextAnim(g, W, H, Object.assign({}, it, { x: (L + tw / 2) / W, anim: 'none', run: 0 }), bb, t, false); }
+  }
   function paint(g, W, H, v, o) {
     const fz = fzSource(v, o.t); if (fz) v = fz.src; // Auto Freeze: during a freeze the held picture is drawn instead of the moving video
     const vw = v.videoWidth, vh = v.videoHeight; if (!vw) return;
@@ -2172,6 +2191,7 @@
         else g.drawImage(it.img, b.x0, b.y0, b.w, b.h);
         g.restore();
       }
+      else if (it.run) drawTicker(g, W, H, it, o.t || 0);
       else if ((it.anim && it.anim !== 'none') || (it.fx && it.fx !== 'none')) drawTextAnim(g, W, H, it, b, o.t || 0, !!o.sel && pv.paused && S.items[S.sel] === it);
       else { const fs = H * 0.045 * it.size; g.font = itemFont(it, fs); g.lineWidth = fs / 5; g.strokeStyle = it.color === '#000000' ? '#fff' : '#000'; g.fillStyle = it.color; g.strokeText(it.text, it.x * W, b.y1 - fs * 0.3); g.fillText(it.text, it.x * W, b.y1 - fs * 0.3); }
       g.globalAlpha = 1;
@@ -2460,7 +2480,7 @@
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && isOpen) closeFs(); });
   }
   // </rsfs>
-  const select = i => { S.sel = i; const it = S.items[i]; $('#rsSelBox').hidden = !it; if (it) { $('#rsSelName').textContent = it.type === 'text' ? '“' + it.text + '”' : it.type === 'img' ? 'Photo' : 'Blur box'; $('#rsItSize').value = it.size; $('#rsItOp').value = it.op; $('#rsItOp').disabled = false; if (it.type === 'text') { txtFontSel.value = it.font || 'def'; $('#rsAnim').value = it.anim || 'none'; $('#rsFx').value = it.fx || 'none'; $('#rsAnimLoop').value = String(it.animLoop == null ? 4 : it.animLoop); } if (it.type === 'img') $('#rsShape').value = it.shape || 'rect'; } drawPrev(); };
+  const select = i => { S.sel = i; const it = S.items[i]; $('#rsSelBox').hidden = !it; if (it) { $('#rsSelName').textContent = it.type === 'text' ? (it.run ? 'ပြေးစာ ▶ ' : '') + '“' + it.text + '”' : it.type === 'img' ? 'Photo' : 'Blur box'; $('#rsItSize').value = it.size; $('#rsItOp').value = it.op; $('#rsItOp').disabled = false; if (it.type === 'text') { txtFontSel.value = it.font || 'def'; $('#rsAnim').value = it.anim || 'none'; $('#rsFx').value = it.fx || 'none'; $('#rsAnimLoop').value = String(it.animLoop == null ? 4 : it.animLoop); tkSync(it); } if (it.type === 'img') $('#rsShape').value = it.shape || 'rect'; } drawPrev(); };
   const pos = e => { const r = pc.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * pc.width, (e.clientY - r.top) / r.height * pc.height]; };
   pc.addEventListener('pointerdown', e => {
     if (coverOnScreen()) { // drag the thumbnail texts
@@ -2854,6 +2874,27 @@
   });
   $('#rsAddTxt').addEventListener('click', async () => { const t = $('#rsTxt').value.trim(); if (t) { add({ type: 'text', text: t, color: S.color, y: 0.1, font: S.txtFont, anim: S.anim || 'none', fx: S.fx || 'none', animLoop: S.animLoop == null ? 4 : S.animLoop }); $('#rsTxt').value = ''; await loadFont(S.txtFont); drawPrev(); } });
   $('#rsAddBlur').addEventListener('click', () => add({ type: 'blur', y: 0.9 }));
+  // ---- Step 5 · Overlay: RUNNING TEXT controls (changes the selected running text; new ones start with the last chosen look) ----
+  Object.assign(S, { tkBg: '#000000', tkBgOp: 70, tkSpeed: 12, tkDir: 'l' });
+  (() => { const st = document.createElement('style'); st.textContent = '.tk-cd{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:6px 0}.tk-cd span{width:30px;height:30px;border-radius:50%;border:2px solid var(--line,#555);cursor:pointer;box-sizing:border-box}.tk-cd span[data-c="none"]{background:repeating-linear-gradient(45deg,#9aa 0 4px,#445 4px 8px)}.tk-cd span.on{outline:3px solid var(--b2,#4da3ff);outline-offset:2px}.tk-cd input[type=color]{width:38px;height:34px;padding:0;border:1px solid var(--line,#555);border-radius:10px;background:none;cursor:pointer}'; document.head.appendChild(st); })();
+  const tkItem = () => { const it = S.items[S.sel]; return it && it.type === 'text' && it.run ? it : null; };
+  function tkUi(bg, op, spd, dir) {
+    $$('#rsTkBg span').forEach(x => x.classList.toggle('on', x.dataset.c === bg)); if (/^#[0-9a-f]{6}$/i.test(bg)) $('#rsTkBg input').value = bg;
+    $('#rsTkBgOp').value = op; $('#rsTkBgOpV').textContent = op + '%'; $('#rsTkSpeed').value = spd; $('#rsTkSpeedV').textContent = spd; $('#rsTkDir').value = dir;
+  }
+  function tkSync(it) { if (it && it.run) tkUi(it.tkBg || 'none', Math.round((it.tkBgOp == null ? 0.7 : it.tkBgOp) * 100), it.runSpeed || 12, it.runDir || 'l'); else tkUi(S.tkBg, S.tkBgOp, S.tkSpeed, S.tkDir); }
+  tkSync(null);
+  $('#rsAddTicker').addEventListener('click', async () => {
+    const t = $('#rsTxt').value.trim(); if (!t) { log('ပြေးစာ — စာသားကို အပေါ်က Enter text အကွက်မှာ အရင်ရိုက်ပါ'); return; }
+    add({ type: 'text', run: 1, text: t, color: S.color, y: 0.955, font: S.txtFont, anim: 'none', fx: S.fx || 'none', animLoop: 4, tkBg: S.tkBg, tkBgOp: S.tkBgOp / 100, runSpeed: S.tkSpeed, runDir: S.tkDir });
+    $('#rsTxt').value = ''; await loadFont(S.txtFont); drawPrev();
+  });
+  const tkSetBg = c => { S.tkBg = c; const it = tkItem(); if (it) it.tkBg = c; tkSync(it); drawPrev(); };
+  $$('#rsTkBg span').forEach(x => click(x, () => tkSetBg(x.dataset.c)));
+  $('#rsTkBg input').addEventListener('input', e => tkSetBg(e.target.value));
+  $('#rsTkBgOp').addEventListener('input', e => { S.tkBgOp = +e.target.value; const it = tkItem(); if (it) it.tkBgOp = S.tkBgOp / 100; tkSync(it); drawPrev(); });
+  $('#rsTkSpeed').addEventListener('input', e => { S.tkSpeed = +e.target.value; const it = tkItem(); if (it) it.runSpeed = S.tkSpeed; tkSync(it); drawPrev(); });
+  $('#rsTkDir').addEventListener('change', e => { S.tkDir = e.target.value; const it = tkItem(); if (it) it.runDir = S.tkDir; drawPrev(); });
   $('#rsImg').addEventListener('change', e => { const f = e.target.files[0]; if (!f) return; const img = new Image(); img.onload = () => add({ type: 'img', img, size: 0.8, shape: S.imgShape }); img.src = URL.createObjectURL(f); });
   $('#rsItSize').addEventListener('input', e => { if (S.items[S.sel]) { S.items[S.sel].size = +e.target.value; drawPrev(); } });
   $('#rsItOp').addEventListener('input', e => { if (S.items[S.sel]) { S.items[S.sel].op = +e.target.value; drawPrev(); } });
