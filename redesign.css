@@ -490,3 +490,9 @@ html[data-theme] header h1{display:none!important}
 
 /* ===== Header (logo icon + title) hidden ===== */
 html[data-theme] header{display:none!important}
+
+/* ===== Step 5 (Render) clean screen — ADDED, nothing above was changed =====
+   Hides the long static help paragraphs under every Render panel (ratio, thumbnail, quality, fill, frame, fair use, overlay, subtitle, Fast render ...).
+   Notes that have an id are kept visible because script writes live status into them (estimated size, keep-length info, Smart info, HDR / photo errors).
+   Controls, buttons and all JS are untouched. */
+section[data-p="5"] .rs-note:not([id]){display:none}
