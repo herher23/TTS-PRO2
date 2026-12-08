@@ -496,3 +496,18 @@ html[data-theme] header{display:none!important}
    Notes that have an id are kept visible because script writes live status into them (estimated size, keep-length info, Smart info, HDR / photo errors).
    Controls, buttons and all JS are untouched. */
 section[data-p="5"] .rs-note:not([id]){display:none}
+
+/* ===== Step 5 (Render) one-screen layout — ADDED, nothing above was changed =====
+   Problem: the settings panel could be taller than the screen and the tab bar + Start render sat far below it,
+   so after using a button you had to scroll back up (the script then scrolls the page again to bring the panel into view).
+   Fix: on phones the settings panel gets a fixed height and scrolls INSIDE itself, so the pinned preview, the settings panel,
+   the icon tab bar and Start render / Stop are all visible together without moving the page.
+   To undo: delete this block. */
+@media (max-width:1023px){
+  .rs .rs-dock .rs-prev canvas{max-height:30vh}
+  section[data-p="5"] .rs-panels{
+    height:clamp(220px,calc(100vh - 550px),300px);
+    height:clamp(220px,calc(100svh - 550px),300px);
+    overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch
+  }
+}
