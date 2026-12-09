@@ -320,8 +320,7 @@
 
                 <!-- Voice Select Dropdown -->
                 <div class="mb-4">
-<label class="block font-mono text-xs text-cyan-300 tracking-widest font-semibold mb-2">Edge TTS Worker URL (Thiha / Nilar အတွက်)</label>
-<input id="ttsEdgeUrl" type="text" placeholder="https://xxxx.workers.dev" class="w-full mt-1 p-2.5 rounded bg-black/60 border border-cyan-500/40 text-cyan-200 font-mono text-sm">
+<p class="font-mono text-xs text-cyan-300/80 mb-2">Edge TTS Worker URL (Thiha / Nilar) ကို API KEYS ထဲမှာ ထည့်ပါ</p>
 <div class="grid grid-cols-2 gap-3 mt-3">
 <label class="block font-mono text-xs text-cyan-300 tracking-widest font-semibold">Chunk Size (စာလုံး)<input id="ttsChunkSize" type="number" min="200" step="100" value="1200" class="w-full mt-1 p-2.5 rounded bg-black/60 border border-cyan-500/40 text-cyan-200 font-mono text-sm"></label>
 <label class="block font-mono text-xs text-cyan-300 tracking-widest font-semibold">Workers<input id="ttsWorkers" type="number" min="1" max="8" value="3" class="w-full mt-1 p-2.5 rounded bg-black/60 border border-cyan-500/40 text-cyan-200 font-mono text-sm"></label>
@@ -1212,6 +1211,8 @@
             <div class="sheet-head"><button id="closeKeysBtn" aria-label="ပြန်ထွက်ရန်"><i class="fa-solid fa-arrow-left"></i></button><h2 id="keyModalTitle">API keys</h2></div>
             <div id="keyRows" class="kcard"></div>
             <p class="note" style="margin:10px 4px">Add နှိပ်ပြီး key ထည့်၊ အောက်က SAVE နှိပ်ပါ။</p>
+            <h3>Edge TTS · Worker URL (Thiha / Nilar)</h3>
+            <input id="ttsEdgeUrl" type="text" placeholder="https://xxxx.workers.dev" autocomplete="off" autocapitalize="off" spellcheck="false" style="width:100%;box-sizing:border-box;padding:12px 14px;border-radius:14px;border:1px solid var(--line,#e8d9cf);background:var(--tint,#fff4ee);color:var(--ink,#222);font:inherit">
             <h3>Gemini · Models &amp; Save</h3>
             <div id="keyModalGemini"></div>
             <h3>Transcribe · Models &amp; Save</h3>

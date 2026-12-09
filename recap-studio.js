@@ -523,7 +523,7 @@
   const fillSet = (box, list) => list.forEach(([id, l]) => { const m = mirror(id, l); if (m) $(box).appendChild(m); });
   fillSet('#rsTrSet', [['transcribeLangSelect', 'Language'], ['transcribeProviderOrder', 'Provider'], ['transcribeChunkSize', 'Chunk Size'], ['transcribeWorkerCount', 'Workers'], ['transcribeTimeoutSec', 'Timeout (s)'], ['transcribeMaxRetries', 'Max Retries']]);
   fillSet('#rsTlSet', [['targetLang', 'Target language'], ['chunkSize', 'Chunk Size'], ['workerCount', 'Workers'], ['timeoutSec', 'Timeout (s)'], ['maxRetries', 'Max Retries'], ['proofreadPassChk', 'Proofread']]);
-  fillSet('#rsVoSet', [['voiceSelect', 'Voice (Thiha / Nilar / Gemini)'], ['speedSlider', 'Speed'], ['ttsEdgeUrl', 'Edge Worker URL'], ['ttsWorkers', 'Workers'], ['ttsTimeout', 'Timeout (s)'], ['ttsRetries', 'Max Retries']]);
+  fillSet('#rsVoSet', [['voiceSelect', 'Voice (Thiha / Nilar / Gemini)'], ['speedSlider', 'Speed'], ['ttsWorkers', 'Workers'], ['ttsTimeout', 'Timeout (s)'], ['ttsRetries', 'Max Retries']]);
   const syncAll = () => mirrors.forEach(f => f());
   window.addEventListener('DOMContentLoaded', () => setTimeout(syncAll, 0));
   const CUE_KEY = 'neoyangon_recap_cue_len', cueEl = $('#rsTrLen');
@@ -1465,7 +1465,7 @@
     const famOf = v => /^nara:/.test(v) ? 'nara' : String(v).startsWith('edge:') ? 'edge' : 'gemini';
     const fams = new Set([famOf(rv.n)]); if (rolesOn) { fams.add(famOf(rv.m)); fams.add(famOf(rv.f)); }
     if (fams.has('nara') && !window.NaraTTS) return log('⚠ nara.js မတွေ့ပါ'); // free in-browser voice: no key / worker needed
-    if (fams.has('edge') && !/^https?:\/\//.test(safeLsGet(LS_EDGE_URL) || '')) return log('⚠ Edge Worker URL ထည့်ပါ (အပေါ်ကနေရာမှာ)');
+    if (fams.has('edge') && !/^https?:\/\//.test(safeLsGet(LS_EDGE_URL) || '')) return log('⚠ Edge Worker URL ထည့်ပါ (API KEYS ထဲမှာ)');
     if (fams.has('gemini') && !getKeys().length) return log('⚠ Gemini key မရှိပါ');
     const edge = fams.size === 1 && fams.has('edge'), allNara = fams.size === 1 && fams.has('nara'), anyNara = fams.has('nara'); // Edge speed / pitch only when EVERY voice is Edge, otherwise one speed for all (like Gemini)
     ttsAborted = false; const speed = +speedSlider.value || 1, pause = +$('[data-k="pause"]').value;
