@@ -12,7 +12,7 @@
   const fmtT = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
   const STEPS = ['Video Import', 'Transcription', 'Translation', 'Voice Over', 'Render'];
   const ST = { file: null, url: '', dur: 0, w: 0, h: 0, subs: [], mixed: null, cues: [], plan: [], done: {}, srcDur: 0, clips: [], subSig: null, keep: false, keepInfo: null };
-  const S = { ratio: '16:9', rot: '0', rotf: 0, size: '720', quality: (['small', 'balanced', 'high'].includes(safeLsGet('neoyangon_recap_quality')) ? safeLsGet('neoyangon_recap_quality') : 'balanced'), mx: 0, my: 0, zoom: 100, fill: 'blur', fillOp: 100, fillBlur: 50, fillBg: '#000000', fillImg: null, mirror: 'off', fb: '0', fbColor: '#ffd34d', fbW: 0.7, fbGap: 1.6, fbV: 'none', fastBoost: (['2', '3', '4', '6'].includes(safeLsGet('neoyangon_recap_fastboost')) ? safeLsGet('neoyangon_recap_fastboost') : '3'), fastFps: (['24', '30'].includes(safeLsGet('neoyangon_recap_fastfps')) ? safeLsGet('neoyangon_recap_fastfps') : '30'), fastSr: (['44100', '32000', '22050'].includes(safeLsGet('neoyangon_recap_fastsr')) ? safeLsGet('neoyangon_recap_fastsr') : '32000'), fbVOp: 100, fu: '0', fuMir: '1', fuZoom: '1', fuSmart: '0', fuN: 3, fuInt: 4, fuDur: 2, fuPow: 1.15, fuSub: '0', fuSubStyle: 'yt', fuSubAt: 7.5, fuSubStay: 4.5, fuSubEvery: 0, fuSubSize: 100, fuSubX: 8.7, fuSubY: 92, fz: '0', fzEvery: 10, fzDur: 1, fzPow: 1.15, grain: 0, hue: 0, look: 'none', sub: '1', subSize: 100, subY: 92, subX: 50, subFont: 'def', subColor: '#ffffff', subStroke: '#000000', subStrokeW: 4, subBg: 'none', subBgColor: '#000000', subBgOp: 70, subKaraoke: '0', subHi: '#ffd34d',
+  const S = { ratio: '16:9', rot: '0', rotf: 0, size: '720', quality: (['small', 'balanced', 'high'].includes(safeLsGet('neoyangon_recap_quality')) ? safeLsGet('neoyangon_recap_quality') : 'balanced'), mx: 0, my: 0, zoom: 100, fill: 'blur', fillOp: 100, fillBlur: 50, fillBg: '#000000', fillImg: null, mirror: 'off', fb: '0', fbColor: '#ffd34d', fbW: 0.7, fbGap: 1.6, fbV: 'none', fastBoost: (['2', '3', '4', '6'].includes(safeLsGet('neoyangon_recap_fastboost')) ? safeLsGet('neoyangon_recap_fastboost') : '3'), fastFps: (['24', '30'].includes(safeLsGet('neoyangon_recap_fastfps')) ? safeLsGet('neoyangon_recap_fastfps') : '30'), fastSr: (['44100', '32000', '22050'].includes(safeLsGet('neoyangon_recap_fastsr')) ? safeLsGet('neoyangon_recap_fastsr') : '32000'), fbVOp: 100, fu: '0', fuMir: '1', fuZoom: '1', fuSmart: '0', fuN: 3, fuInt: 4, fuDur: 2, fuPow: 1.15, fuSub: '0', fuSubStyle: 'yt', fuSubAt: 7.5, fuSubStay: 4.5, fuSubEvery: 0, fuSubSize: 100, fuSubX: 8.7, fuSubY: 92, fz: '0', fzEvery: 10, fzDur: 1, fzPow: 1.15, fzGr: 'out', fzBf: '0', fzBfLen: 1, fzBfPow: 1, grain: 0, hue: 0, look: 'none', sub: '1', subSize: 100, subY: 92, subX: 50, subFont: 'def', subColor: '#ffffff', subStroke: '#000000', subStrokeW: 4, subBg: 'none', subBgColor: '#000000', subBgOp: 70, subKaraoke: '0', subHi: '#ffd34d',
               keepLen: '0', kMode: 'mute', kBg: 100, kPad: 0.15, kMax: '1.5', orig: 0, musicVol: 0.15, autoSrt: '1', items: [], sel: -1, color: '#ffffff', txtFont: 'def', imgShape: 'circle', wm: '0', wmText: '', wmOp: 55, wmSpeed: 100, wmSize: 100, wmLogo: '0', wmLogoImg: null, la: '0', laFile: null, laAt: 3, laEvery: 0, laFrom: 0, laLen: 5, laSize: 100, laX: 50, laY: 25, laKey: 50, cover: null, coverDur: '0.5', coverFit: 'crop', coverTexts: [], cvSel: -1,
               cvStyle: { font: 'def', color: '#ffd34d', stroke: '#000000', strokeW: 5, size: 100, bg: 'none' } };
   Object.assign(S, { smart: '0', smSpd: 2, smMin: 1 }); // Step 4 · Smart Speed Recap (off by default)
@@ -216,9 +216,15 @@
           </div>
           <h4 class="rs-h4">AUTO FREEZE (1s · Ease Out)</h4>${tiles('fz', [['0', 'Off'], ['1', 'On']])}
           <div id="rsFzBox" hidden>
-            ${rng('fzEvery', 'Freeze every', 3, 120, 1, 10, 's')}
+            ${rng('fzEvery', 'Freeze every', 1, 120, 1, 10, 's')}
             ${rng('fzDur', 'Freeze length', 0.5, 3, 0.1, 1, 's')}
             ${rng('fzPow', 'Zoom Power (Ease Out)', 1, 1.5, 0.01, 1.15, 'x')}
+            <h4 class="rs-h4">GRAPHS</h4>${tiles('fzGr', [['out', 'Ease Out'], ['in', 'Ease In'], ['linear', 'Linear'], ['qout', 'Quad Out'], ['cout', 'Cubic Out']])}
+            <h4 class="rs-h4">BLACK FADE</h4>${tiles('fzBf', [['0', 'Off'], ['1', 'On']])}
+            <div id="rsFzBfBox" hidden>
+              ${rng('fzBfLen', 'Black Fade length', 0.1, 1.5, 0.1, 1, 's')}
+              ${rng('fzBfPow', 'Black Fade strength', 0.1, 1, 0.05, 1, 'x')}
+            </div>
             <p class="rs-note">Auto Freeze = On လုပ်လိုက်တာနဲ့ Freeze every စက္ကန့်တိုင်း ပုံကို Freeze length (default 1 စက္ကန့်) ရပ်ထားပြီး Graphs ထဲက Ease Out အတိုင်း (အစမှာ မြန်မြန် ချဲ့ပြီး အဆုံးမှာ ဖြည်းဖြည်း ရပ်) Zoom ဝင်ပေးပါမယ် — CapCut မှာ Freeze + Graphs → Ease Out ကို လက်နဲ့ လုပ်တာနဲ့ အတူတူပါပဲ။ အသံနဲ့ စာတန်းက ဆက်သွားပါမယ် (ဗီဒီယိုအရှည် မပြောင်းပါ)။ Fair Use ကို On မလုပ်ဘဲလည်း သုံးလို့ရပါတယ်။ Preview မှာ Play နှိပ်ကြည့်နိုင်ပြီး Render နဲ့ Fast render နှစ်ခုလုံးမှာ တူတူပါပါမယ်။</p>
           </div>
           <h4 class="rs-h4">SUBSCRIBE BUTTON</h4>${tiles('fuSub', [['0', 'Off'], ['1', 'On']])}
@@ -1901,6 +1907,18 @@
     for (let i = 0; i < 24; i++) { const q = (lo + hi) / 2, x = 1.74 * q * q * (1 - q) + q * q * q; if (x < u) lo = q; else hi = q; }
     const q = (lo + hi) / 2; return 3 * q * q * (1 - q) + q * q * q;
   };
+  const fzBez = (x1, y1, x2, y2, u) => { // cubic-bezier(x1, y1, x2, y2) like the CapCut Graphs curves
+    if (!(u > 0)) return 0; if (u >= 1) return 1;
+    let lo = 0, hi = 1;
+    for (let i = 0; i < 24; i++) { const q = (lo + hi) / 2, x = 3 * q * (1 - q) * (1 - q) * x1 + 3 * q * q * (1 - q) * x2 + q * q * q; if (x < u) lo = q; else hi = q; }
+    const q = (lo + hi) / 2; return 3 * q * (1 - q) * (1 - q) * y1 + 3 * q * q * (1 - q) * y2 + q * q * q;
+  };
+  const fzGraph = u => { // the Graphs choice for the held picture's zoom: Ease Out (default), Ease In, Linear, Quad Out, Cubic Out
+    const g = S.fzGr; if (!(u > 0)) return 0; if (u >= 1) return 1;
+    if (g === 'linear') return u; if (g === 'in') return fzBez(0.42, 0, 1, 1, u);
+    if (g === 'qout') return 1 - (1 - u) * (1 - u); if (g === 'cout') return 1 - Math.pow(1 - u, 3);
+    return fzEase(u);
+  };
   function fzWin(t) { // the freeze window that holds output time t: { k, d, u (0..1 inside the window) } or null
     if (S.fz !== '1' || t === undefined || !(t >= 0)) return null;
     const every = Math.max(1, +S.fzEvery || 10), d = clamp(+S.fzDur || 1, 0.2, 5), cyc = Math.max(every, d + 0.5);
@@ -1920,7 +1938,13 @@
       c.videoWidth = vw; c.videoHeight = vh; FZ.k = w.k;
     }
     FZ.last = t;
-    return { src: c, z: 1 + (Math.max(1, +S.fzPow || 1) - 1) * fzEase(w.u) };
+    return { src: c, z: 1 + (Math.max(1, +S.fzPow || 1) - 1) * fzGraph(w.u) };
+  }
+  function fzBlack(t) { // Black Fade: how black the picture is at output time t (0..1) - a dip to black centred on the end of every freeze, like CapCut's Black Fade transition
+    if (S.fz !== '1' || S.fzBf !== '1' || t === undefined || !(t >= 0)) return 0;
+    const every = Math.max(1, +S.fzEvery || 10), d = clamp(+S.fzDur || 1, 0.2, 5), cyc = Math.max(every, d + 0.5), half = clamp(+S.fzBfLen || 1, 0.1, 1.5) / 2, k = Math.floor(t / cyc);
+    let a = 0; for (let j = Math.max(1, k - 1); j <= k + 1; j++) a = Math.max(a, 1 - Math.abs(t - (j * cyc + d)) / half);
+    return clamp(a, 0, 1) * clamp(+S.fzBfPow || 1, 0, 1);
   }
   // ---- Fair Use: SUBSCRIBE button (same look + timing as the reference recap: red YouTube-icon box + white SUBSCRIBE box, bottom-left) ----
   // Time based (t = output time in seconds), so the preview, Start render and Fast render all draw the same picture.
@@ -2213,6 +2237,7 @@
     const fm = fuMotion(o.t), s2 = (S.fill === 'crop' ? Math.max(W / sw, H / sh) : Math.min(W / sw, H / sh)) * S.zoom / 100 * fm.z * (fz ? fz.z : 1);
     const flip = o.mirror || (S.fu === '1' && S.fuMir === '1');
     g.save(); if (flip) { g.translate(W, 0); g.scale(-1, 1); } putRot(W / 2 + S.mx / 100 * W + fm.px * W, H / 2 + S.my / 100 * H + fm.py * H, s2); g.restore(); g.filter = 'none';
+    const bfa = fzBlack(o.t); if (bfa > 0) { g.save(); g.globalAlpha = bfa; g.fillStyle = '#000'; g.fillRect(0, 0, W, H); g.restore(); } // Black Fade
     if (S.grain > 0) drawGrain(g, W, H);
     if (S.fb === '1') drawFrameBorder(g, W, H);
     if (S.fbV !== 'none') drawFrameVideo(g, W, H, 'fv' in o ? o.fv : fbPrevVideo());
@@ -2553,11 +2578,11 @@
     box._paint = paintOn; box.querySelectorAll('.rs-tile').forEach(x => click(x, () => { S[k] = x.dataset.v; paintOn(); if (k === 'subBg') { $('#rsSubBgOpt').hidden = S.subBg === 'none'; saveStyle(); } if (k === 'subKaraoke') { $('#rsKaraokeOpt').hidden = S.subKaraoke !== '1'; saveStyle(); } drawPrev(); if (k === 'quality') safeLsSet('neoyangon_recap_quality', S.quality); if (k === 'fastBoost') safeLsSet('neoyangon_recap_fastboost', S.fastBoost); if (k === 'fastFps') safeLsSet('neoyangon_recap_fastfps', S.fastFps); if (k === 'fastSr') safeLsSet('neoyangon_recap_fastsr', S.fastSr); if (k === 'quality' || k === 'size' || k === 'ratio') showQEst(); })); paintOn(); });
   showQEst();
   // ---- Frame border + Fair Use: show/hide sub options, remember on this phone ----
-  const FX_KEYS = ['fb', 'fbColor', 'fbW', 'fbGap', 'fbV', 'fbVOp', 'fu', 'fuMir', 'fuZoom', 'fuSmart', 'fuN', 'fuInt', 'fuDur', 'fuPow', 'fuSub', 'fuSubStyle', 'fuSubAt', 'fuSubStay', 'fuSubEvery', 'fuSubSize', 'fuSubX', 'fuSubY', 'fz', 'fzEvery', 'fzDur', 'fzPow', 'fillOp', 'fillBlur', 'fillBg'], FX_KEY = 'neoyangon_recap_fx';
+  const FX_KEYS = ['fb', 'fbColor', 'fbW', 'fbGap', 'fbV', 'fbVOp', 'fu', 'fuMir', 'fuZoom', 'fuSmart', 'fuN', 'fuInt', 'fuDur', 'fuPow', 'fuSub', 'fuSubStyle', 'fuSubAt', 'fuSubStay', 'fuSubEvery', 'fuSubSize', 'fuSubX', 'fuSubY', 'fz', 'fzEvery', 'fzDur', 'fzPow', 'fzGr', 'fzBf', 'fzBfLen', 'fzBfPow', 'fillOp', 'fillBlur', 'fillBg'], FX_KEY = 'neoyangon_recap_fx';
   let fxBoot = true;
   const fuUI = () => {
     const on = S.fu === '1', z = on && S.fuZoom === '1', sm = z && S.fuSmart === '1';
-    $('#rsFuBox').hidden = !on; $('#rsFuZ').hidden = !z; $('#rsFuN').hidden = !sm; $('#rsFuDurW').hidden = sm; $('#rsFuSubBox').hidden = S.fuSub !== '1'; $('#rsFzBox').hidden = S.fz !== '1';
+    $('#rsFuBox').hidden = !on; $('#rsFuZ').hidden = !z; $('#rsFuN').hidden = !sm; $('#rsFuDurW').hidden = sm; $('#rsFuSubBox').hidden = S.fuSub !== '1'; $('#rsFzBox').hidden = S.fz !== '1'; $('#rsFzBfBox').hidden = S.fz !== '1' || S.fzBf !== '1';
     $('#rsFuInfo').textContent = 'Smart: ' + S.fuN + ' step × 2s = ' + S.fuN * 2 + 's (Duration အလိုအလျောက်)';
     drawPrev();
   };
@@ -2618,12 +2643,13 @@
   $$('[data-reset]').forEach(b => b.addEventListener('click', () => b.dataset.reset.split(',').forEach(k => { const i = $('input[data-k="' + k + '"]'); i.value = k === 'zoom' ? 100 : 0; i.dispatchEvent(new Event('input')); })));
   (() => { // restore Frame border + Fair Use settings
     let saved = {}; try { saved = JSON.parse(safeLsGet(FX_KEY) || '{}') || {}; } catch (err) { /* ignore */ }
-    ['fb', 'fu', 'fuMir', 'fuZoom', 'fuSmart', 'fuSub', 'fz'].forEach(k => { if (saved[k] === '0' || saved[k] === '1') S[k] = saved[k]; $('.rs-tiles[data-k="' + k + '"]')._paint(); });
+    ['fb', 'fu', 'fuMir', 'fuZoom', 'fuSmart', 'fuSub', 'fz', 'fzBf'].forEach(k => { if (saved[k] === '0' || saved[k] === '1') S[k] = saved[k]; $('.rs-tiles[data-k="' + k + '"]')._paint(); });
     if (saved.fbV === 'none' || FBV[saved.fbV]) S.fbV = saved.fbV; $('.rs-tiles[data-k="fbV"]')._paint();
     if (['yt', 'tt', 'fb'].includes(saved.fuSubStyle)) S.fuSubStyle = saved.fuSubStyle; $('.rs-tiles[data-k="fuSubStyle"]')._paint();
+    if (['out', 'in', 'linear', 'qout', 'cout'].includes(saved.fzGr)) S.fzGr = saved.fzGr; $('.rs-tiles[data-k="fzGr"]')._paint();
     if (typeof saved.fbColor === 'string' && /^#[0-9a-f]{6}$/i.test(saved.fbColor)) S.fbColor = saved.fbColor; // the colour dots are painted by the .rs-cd block further down
     if (typeof saved.fillBg === 'string' && /^#[0-9a-f]{6}$/i.test(saved.fillBg)) S.fillBg = saved.fillBg;
-    ['fbW', 'fbGap', 'fbVOp', 'fuN', 'fuInt', 'fuDur', 'fuPow', 'fuSubAt', 'fuSubStay', 'fuSubEvery', 'fuSubSize', 'fuSubX', 'fuSubY', 'fzEvery', 'fzDur', 'fzPow', 'fillOp', 'fillBlur'].forEach(k => { const i = $('input[data-k="' + k + '"]'); if (saved[k] !== undefined && Number.isFinite(+saved[k])) { i.value = saved[k]; i.dispatchEvent(new Event('input')); } });
+    ['fbW', 'fbGap', 'fbVOp', 'fuN', 'fuInt', 'fuDur', 'fuPow', 'fuSubAt', 'fuSubStay', 'fuSubEvery', 'fuSubSize', 'fuSubX', 'fuSubY', 'fzEvery', 'fzDur', 'fzPow', 'fzBfLen', 'fzBfPow', 'fillOp', 'fillBlur'].forEach(k => { const i = $('input[data-k="' + k + '"]'); if (saved[k] !== undefined && Number.isFinite(+saved[k])) { i.value = saved[k]; i.dispatchEvent(new Event('input')); } });
     fxBoot = false; fuUI();
   })();
   // ---- FILL: Blur Opacity (Blur only) + My Photo (own picture from the phone as the background) ----
