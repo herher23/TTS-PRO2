@@ -108,7 +108,7 @@
       <div class="rs-wcard" id="rsRoleBar">
         <div class="rs-wt"><div><b>ယောက်ျား / မိန်းမ အသံ ခွဲရန်</b><small id="rsRoleCnt">Narrator 0 · ♂ ယောက်ျား 0 · ♀ မိန်းမ 0</small></div></div>
         <p class="rs-note">အောက်က စာကြောင်းတစ်ကြောင်းစီမှာ Narrator / ♂ ယောက်ျား / ♀ မိန်းမ ကို နှိပ်ရွေးပါ။ ဇာတ်ကောင် စကားပြောတာကို ကျား/မ ခွဲရင် Step 4 မှာ အသံ အသီးသီး ရွေးလို့ရပါတယ်။ တစ်ခါတည်း AI နဲ့လည်း ခွဲခိုင်းလို့ရတယ်။</p>
-        <label>Chunk Size<input id="rsRoleChunk" type="number" min="1" step="1" inputmode="numeric" class="rs-in" placeholder="Auto"></label>
+        <div class="rs-grid"><label>Chunk Size<input id="rsRoleChunk" type="number" min="1" step="1" inputmode="numeric" class="rs-in" placeholder="Auto"></label><label id="rsRolePartBox" hidden>Part<select id="rsRolePart" class="rs-in"></select></label></div>
         <div class="rs-links"><button id="rsRoleAi" class="rs-btn" type="button">AI နဲ့ ခွဲမယ်</button><button id="rsRoleCp" class="rs-btn" type="button">Prompt copy</button><button id="rsRoleClr" class="rs-btn" type="button">အားလုံး Narrator</button></div>
         <textarea class="rs-in" data-rolepaste rows="3" placeholder='Manual: ပြင်ပ AI ကပေးတဲ့ ["N","M","F", ...] ကို ဒီမှာ paste လုပ်ပါ'></textarea>
         <button id="rsRoleImp" class="rs-btn" type="button">Import roles</button>
@@ -560,7 +560,7 @@
   const mark = n => { ST.done[n] = true; refreshList(); if (window.History2) History2.recapDirty(); };
   function go(n) {
     pgTidy(); $('#rsList').hidden = true; $('#rsPage').hidden = false; $('#rsPT').textContent = `Step ${n} · ${STEPS[n - 1]}`;
-    $$('#rsPage section').forEach(s => { s.hidden = +s.dataset.p !== n; }); syncAll(); if (n === 1) edShow(); else edV.pause(); if (n === 3 && !$('#rsTlManual').hidden) refreshParts(); if (n === 5) drawPrev(); xPage(n);
+    $$('#rsPage section').forEach(s => { s.hidden = +s.dataset.p !== n; }); syncAll(); if (n === 1) edShow(); else edV.pause(); if (n === 3 && !$('#rsTlManual').hidden) refreshParts(); if (n === 3) { try { refreshRoleParts(); } catch (e) { /* role card not ready yet */ } } if (n === 5) drawPrev(); xPage(n);
   }
   $$('.rs-step').forEach(d => click(d, () => go(+d.dataset.s)));
   // "Next" button at the bottom of every step page: 1→2, 2→3, 3→4, 4→5; the last page goes back to the step list
@@ -1431,22 +1431,32 @@
   const needTr = () => { if (!ST.subs.length || !ST.subs.some(x => (x.translatedText || '').trim())) { log('⚠ ဘာသာပြန်အရင်လုပ်ပါ (Step 3)'); return true; } return false; };
   // chunk size for the AI male/female split: the Chunk Size box if a number is typed, otherwise Auto = picked from the number of lines (at most 50 per request, split evenly, no tiny last chunk)
   const roleChunkSize = n => { const v = parseInt(($('#rsRoleChunk') || {}).value, 10); return v >= 1 ? v : (n <= 50 ? Math.max(n, 1) : Math.ceil(n / Math.ceil(n / 50))); };
+  // Part for the male/female split (same idea as Part at the top of Step 3): "Auto" = every line (AI goes through all chunks by itself); Part k = only that chunk, for Prompt copy / AI / Import roles
+  function refreshRoleParts() {
+    const sel = $('#rsRolePart'); if (!sel) return;
+    const n = ST.subs.length, sz = Math.max(roleChunkSize(n), 1), parts = Math.max(Math.ceil(n / sz), 1), keep = sel.value;
+    sel.innerHTML = ''; const all = document.createElement('option'); all.value = 'all'; all.textContent = 'Auto · အားလုံး'; sel.appendChild(all);
+    for (let k = 0; k < parts; k++) { const o = document.createElement('option'); o.value = k; o.textContent = `Part ${k + 1}/${parts} · #${k * sz + 1}–${Math.min((k + 1) * sz, n)}`; sel.appendChild(o); }
+    sel.value = [...sel.options].some(o => o.value === keep) && parts > 1 ? keep : 'all'; $('#rsRolePartBox').hidden = parts < 2;
+  }
+  const rolePartRange = () => { const sel = $('#rsRolePart'), n = ST.subs.length, sz = Math.max(roleChunkSize(n), 1); if (!sel || sel.value === 'all' || sel.value === '' || $('#rsRolePartBox').hidden) return [0, n]; const k = +sel.value || 0; return [Math.min(k * sz, n), Math.min((k + 1) * sz, n)]; };
+  ['#rsRoleChunk'].forEach(id => $(id).addEventListener('input', refreshRoleParts)); rsChunkIn.addEventListener('input', refreshRoleParts);
   run('#rsRoleAi', async () => {
     if (needTr()) return;
-    const n = ST.subs.length, size = roleChunkSize(n); prog('Step 3 · ကျား/မ ခွဲနေသည်', 0, '0 / ' + n + ' စာကြောင်း');
-    for (let a = 0; a < n; a += size) {
-      const b = Math.min(a + size, n), roles = await askRoles(buildRolePrompt(a, b), b - a);
-      roles.forEach((r, i) => { ST.subs[a + i].role = r; }); prog('Step 3 · ကျား/မ ခွဲနေသည်', b / n, b + ' / ' + n + ' စာကြောင်း');
+    const n = ST.subs.length, size = roleChunkSize(n), [from, to] = rolePartRange(), tot = to - from; prog('Step 3 · ကျား/မ ခွဲနေသည်', 0, '0 / ' + tot + ' စာကြောင်း');
+    for (let a = from; a < to; a += size) {
+      const b = Math.min(a + size, to), roles = await askRoles(buildRolePrompt(a, b), b - a);
+      roles.forEach((r, i) => { ST.subs[a + i].role = r; }); prog('Step 3 · ကျား/မ ခွဲနေသည်', (b - from) / tot, (b - from) + ' / ' + tot + ' စာကြောင်း');
     }
-    prog('Step 3 · ကျား/မ ခွဲပြီး ✓', 1, n + ' စာကြောင်း'); rolesApplied('AI က ခွဲပြီး');
+    prog('Step 3 · ကျား/မ ခွဲပြီး ✓', 1, tot + ' စာကြောင်း'); rolesApplied('AI က ခွဲပြီး');
   });
   run('#rsRoleCp', async () => {
-    if (needTr()) return; const p = buildRolePrompt(0, ST.subs.length), ok = await copyText(p);
+    if (needTr()) return; const p = buildRolePrompt(...rolePartRange()), ok = await copyText(p);
     log(ok ? '✓ Prompt copy လုပ်ပြီး (' + p.length + ' စာလုံး) — ChatGPT / Gemini မှာ paste လုပ်ပြီး ထွက်လာတဲ့ JSON ကို အောက်မှာ paste လုပ်ပါ' : '⚠ Auto copy မရပါ — ကိုယ်တိုင် copy လုပ်ပါ');
   });
   run('#rsRoleImp', async () => {
-    if (needTr()) return; const box = $('[data-rolepaste]'), roles = parseRoles(box.value, ST.subs.length);
-    roles.forEach((r, i) => { ST.subs[i].role = r; }); box.value = ''; rolesApplied('Import ပြီး');
+    if (needTr()) return; const box = $('[data-rolepaste]'), [from] = rolePartRange(), to = rolePartRange()[1], roles = parseRoles(box.value, to - from);
+    roles.forEach((r, i) => { ST.subs[from + i].role = r; }); box.value = ''; rolesApplied('Import ပြီး');
   });
   $('#rsRoleClr').addEventListener('click', () => { ST.subs.forEach(s => { s.role = 'n'; }); roleRefresh(); roleChanged(); log('အားလုံး Narrator ပြန်ထားပြီး'); });
 
