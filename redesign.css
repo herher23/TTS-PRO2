@@ -451,6 +451,8 @@ html[data-theme] main button.rs-ic{min-height:46px;width:46px;font-size:16px}
 .rs-role span.on[data-r="f"]{background:#e8478f;color:#fff;border-color:transparent}
 #rsRoleBar,#rsRoles{display:flex;flex-direction:column;gap:10px}
 #rsRoleBar textarea{min-height:64px}
+/* Step 3: the Chunk Size in the ယောက်ျား / မိန်းမ card is as wide as the Chunk Size at the top (half a row) */
+#rsRoleBar>label{width:calc(50% - 5px)}
 
 /* ===== Floating menu (Better-Ai style FAB): API KEYS / HISTORY / STORAGE / THEME ===== */
 .nm-fab{position:fixed;right:16px;bottom:calc(110px + env(safe-area-inset-bottom));z-index:45;width:56px;height:56px;padding:0;border:0;border-radius:50%;display:grid;place-items:center;background:var(--grad);color:#fff;font-size:21px;cursor:pointer;box-shadow:0 8px 22px rgba(229,50,45,.4);-webkit-tap-highlight-color:transparent;transition:transform .12s}

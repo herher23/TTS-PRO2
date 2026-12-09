@@ -531,6 +531,12 @@
     c.addEventListener('input', () => { const v = parseInt(c.value, 10); if (v >= 1 && chunkSizeInput) { chunkSizeInput.value = String(v); chunkSizeInput.dispatchEvent(new Event('input', { bubbles: true })); } });
     return c;
   })();
+  // Chunk Size at the top of Step 3 and the Chunk Size in the ယောက်ျား / မိန်းမ card are ONE value: typing in either box fills the other (empty = Auto in both)
+  const rsRoleChunkIn = $('#rsRoleChunk');
+  if (rsRoleChunkIn) {
+    rsChunkIn.addEventListener('input', () => { if (rsRoleChunkIn.value !== rsChunkIn.value) rsRoleChunkIn.value = rsChunkIn.value; });
+    rsRoleChunkIn.addEventListener('input', () => { if (rsChunkIn.value !== rsRoleChunkIn.value) rsChunkIn.value = rsRoleChunkIn.value; rsChunkIn.dispatchEvent(new Event('input', { bubbles: true })); });
+  }
   const chunkAutoSize = n => n <= 300 ? Math.max(n, 1) : Math.ceil(n / Math.ceil(n / 300));
   const chunkNow = n => { const v = parseInt(rsChunkIn.value, 10); return v >= 1 ? v : chunkAutoSize(n); };
   fillSet('#rsTlSet', [['workerCount', 'Workers'], ['timeoutSec', 'Timeout (s)'], ['maxRetries', 'Max Retries'], ['proofreadPassChk', 'Proofread']]);
