@@ -522,7 +522,17 @@
   }
   const fillSet = (box, list) => list.forEach(([id, l]) => { const m = mirror(id, l); if (m) $(box).appendChild(m); });
   fillSet('#rsTrSet', [['transcribeLangSelect', 'Language'], ['transcribeProviderOrder', 'Provider'], ['transcribeChunkSize', 'Chunk Size'], ['transcribeWorkerCount', 'Workers'], ['transcribeTimeoutSec', 'Timeout (s)'], ['transcribeMaxRetries', 'Max Retries']]);
-  fillSet('#rsTlSet', [['targetLang', 'Target language'], ['chunkSize', 'Chunk Size'], ['workerCount', 'Workers'], ['timeoutSec', 'Timeout (s)'], ['maxRetries', 'Max Retries'], ['proofreadPassChk', 'Proofread']]);
+  fillSet('#rsTlSet', [['targetLang', 'Target language']]);
+  // Step 3 Chunk Size: empty = Auto (the app picks the size from the number of lines, at most 300 per chunk, split evenly); type a number to set it yourself
+  const rsChunkIn = (() => {
+    const w = document.createElement('label'), c = document.createElement('input'); w.append('Chunk Size');
+    c.type = 'number'; c.min = '1'; c.step = '1'; c.placeholder = 'Auto'; c.className = 'rs-in'; c.setAttribute('inputmode', 'numeric'); w.appendChild(c); $('#rsTlSet').appendChild(w);
+    c.addEventListener('input', () => { const v = parseInt(c.value, 10); if (v >= 1 && chunkSizeInput) { chunkSizeInput.value = String(v); chunkSizeInput.dispatchEvent(new Event('input', { bubbles: true })); } });
+    return c;
+  })();
+  const chunkAutoSize = n => n <= 300 ? Math.max(n, 1) : Math.ceil(n / Math.ceil(n / 300));
+  const chunkNow = n => { const v = parseInt(rsChunkIn.value, 10); return v >= 1 ? v : chunkAutoSize(n); };
+  fillSet('#rsTlSet', [['workerCount', 'Workers'], ['timeoutSec', 'Timeout (s)'], ['maxRetries', 'Max Retries'], ['proofreadPassChk', 'Proofread']]);
   fillSet('#rsVoSet', [['voiceSelect', 'Voice (Thiha / Nilar / Gemini)'], ['speedSlider', 'Speed'], ['ttsWorkers', 'Workers'], ['ttsTimeout', 'Timeout (s)'], ['ttsRetries', 'Max Retries']]);
   const syncAll = () => mirrors.forEach(f => f());
   window.addEventListener('DOMContentLoaded', () => setTimeout(syncAll, 0));
@@ -843,7 +853,7 @@
     const keepTr = window.updateTransProgress; let obs = null; // script.js reports finished chunks here -> mirror them on the card
     window.updateTransProgress = (d, t) => { if (keepTr) keepTr(d, t); prog('Step 3 · ဘာသာပြန်နေသည်', t ? d / t : 0, d + ' / ' + t + ' အပိုင်း'); };
     try {
-      ST.subs = await translateSrtWithWorkers(ST.subs, g(chunkSizeInput, 30, 1), lang, g(workerCountInput, 3, 1), g(maxRetriesInput, 3, 1), to);
+      ST.subs = await translateSrtWithWorkers(ST.subs, chunkNow(ST.subs.length), lang, g(workerCountInput, 3, 1), g(maxRetriesInput, 3, 1), to);
       if (!translationAborted && isProofreadEnabled()) {
         log('Proofread လုပ်နေသည်...'); prog('Step 3 · Proofread', null, 'စစ်နေသည်');
         obs = new MutationObserver(() => { const m = [...transLogBox.textContent.matchAll(/Proofread (\d+)\/(\d+)/g)].pop(); if (m) prog('Step 3 · Proofread', +m[1] / +m[2], m[1] + ' / ' + m[2] + ' အပိုင်း'); });
@@ -863,7 +873,7 @@
     if (m === 'manual') refreshParts();
   };
   $$('#rsMode span').forEach(x => click(x, () => setMode(x.dataset.m)));
-  const partSize = () => Math.max(parseInt(chunkSizeInput.value, 10) || 30, 1);
+  const partSize = () => Math.max(chunkNow(ST.subs.length), 1);
   const partRange = () => { const n = ST.subs.length, sz = partSize(), k = +$('#rsPart').value || 0; return [Math.min(k * sz, n), Math.min((k + 1) * sz, n)]; };
   function refreshParts() {
     const n = ST.subs.length, sz = partSize(), parts = Math.max(Math.ceil(n / sz), 1), sel = $('#rsPart'), keep = +sel.value || 0;
@@ -871,6 +881,7 @@
     sel.value = Math.min(keep, parts - 1); $('#rsPartBox').hidden = parts < 2; $('#rsImport').disabled = !n;
   }
   chunkSizeInput.addEventListener('input', () => { if (!$('#rsTlManual').hidden) refreshParts(); });
+  rsChunkIn.addEventListener('input', () => { if (!$('#rsTlManual').hidden) refreshParts(); });
   $('#rsPaste').addEventListener('input', () => { $('#rsImport').disabled = !ST.subs.length || !$('#rsPaste').value.trim(); });
 
   const copyText = async text => {
