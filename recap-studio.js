@@ -108,6 +108,7 @@
       <div class="rs-wcard" id="rsRoleBar">
         <div class="rs-wt"><div><b>ယောက်ျား / မိန်းမ အသံ ခွဲရန်</b><small id="rsRoleCnt">Narrator 0 · ♂ ယောက်ျား 0 · ♀ မိန်းမ 0</small></div></div>
         <p class="rs-note">အောက်က စာကြောင်းတစ်ကြောင်းစီမှာ Narrator / ♂ ယောက်ျား / ♀ မိန်းမ ကို နှိပ်ရွေးပါ။ ဇာတ်ကောင် စကားပြောတာကို ကျား/မ ခွဲရင် Step 4 မှာ အသံ အသီးသီး ရွေးလို့ရပါတယ်။ တစ်ခါတည်း AI နဲ့လည်း ခွဲခိုင်းလို့ရတယ်။</p>
+        <label>Chunk Size<input id="rsRoleChunk" type="number" min="1" step="1" inputmode="numeric" class="rs-in" placeholder="Auto"></label>
         <div class="rs-links"><button id="rsRoleAi" class="rs-btn" type="button">AI နဲ့ ခွဲမယ်</button><button id="rsRoleCp" class="rs-btn" type="button">Prompt copy</button><button id="rsRoleClr" class="rs-btn" type="button">အားလုံး Narrator</button></div>
         <textarea class="rs-in" data-rolepaste rows="3" placeholder='Manual: ပြင်ပ AI ကပေးတဲ့ ["N","M","F", ...] ကို ဒီမှာ paste လုပ်ပါ'></textarea>
         <button id="rsRoleImp" class="rs-btn" type="button">Import roles</button>
@@ -1422,9 +1423,11 @@
     log('✓ ' + src + ' — Narrator ' + c.n + ' · ♂ ' + c.m + ' · ♀ ' + c.f + (c.m + c.f ? ' · Step 4 မှာ ယောက်ျား/မိန်းမ အသံ ရွေးပါ' : ' (ကျား/မ မတွေ့ပါ)'));
   }
   const needTr = () => { if (!ST.subs.length || !ST.subs.some(x => (x.translatedText || '').trim())) { log('⚠ ဘာသာပြန်အရင်လုပ်ပါ (Step 3)'); return true; } return false; };
+  // chunk size for the AI male/female split: the Chunk Size box if a number is typed, otherwise Auto = picked from the number of lines (at most 50 per request, split evenly, no tiny last chunk)
+  const roleChunkSize = n => { const v = parseInt(($('#rsRoleChunk') || {}).value, 10); return v >= 1 ? v : (n <= 50 ? Math.max(n, 1) : Math.ceil(n / Math.ceil(n / 50))); };
   run('#rsRoleAi', async () => {
     if (needTr()) return;
-    const n = ST.subs.length, size = 50; prog('Step 3 · ကျား/မ ခွဲနေသည်', 0, '0 / ' + n + ' စာကြောင်း');
+    const n = ST.subs.length, size = roleChunkSize(n); prog('Step 3 · ကျား/မ ခွဲနေသည်', 0, '0 / ' + n + ' စာကြောင်း');
     for (let a = 0; a < n; a += size) {
       const b = Math.min(a + size, n), roles = await askRoles(buildRolePrompt(a, b), b - a);
       roles.forEach((r, i) => { ST.subs[a + i].role = r; }); prog('Step 3 · ကျား/မ ခွဲနေသည်', b / n, b + ' / ' + n + ' စာကြောင်း');
