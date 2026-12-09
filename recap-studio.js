@@ -1431,24 +1431,24 @@
   const needTr = () => { if (!ST.subs.length || !ST.subs.some(x => (x.translatedText || '').trim())) { log('⚠ ဘာသာပြန်အရင်လုပ်ပါ (Step 3)'); return true; } return false; };
   // chunk size for the AI male/female split: the Chunk Size box if a number is typed, otherwise Auto = picked from the number of lines (at most 50 per request, split evenly, no tiny last chunk)
   const roleChunkSize = n => { const v = parseInt(($('#rsRoleChunk') || {}).value, 10); return v >= 1 ? v : (n <= 50 ? Math.max(n, 1) : Math.ceil(n / Math.ceil(n / 50))); };
-  // Part for the male/female split (same idea as Part at the top of Step 3): "Auto" = every line (AI goes through all chunks by itself); Part k = only that chunk, for Prompt copy / AI / Import roles
+  // Part for the male/female split works like Part at the top of Step 3: type a Chunk Size and the Part list appears (Auto = no Part, every line). Part k is used by Prompt copy and Import roles; AI နဲ့ ခွဲမယ် still goes through all chunks by itself
+  const roleTyped = () => { const v = parseInt(($('#rsRoleChunk') || {}).value, 10); return v >= 1 ? v : 0; };
   function refreshRoleParts() {
     const sel = $('#rsRolePart'); if (!sel) return;
-    const n = ST.subs.length, sz = Math.max(roleChunkSize(n), 1), parts = Math.max(Math.ceil(n / sz), 1), keep = sel.value;
-    sel.innerHTML = ''; const all = document.createElement('option'); all.value = 'all'; all.textContent = 'Auto · အားလုံး'; sel.appendChild(all);
-    for (let k = 0; k < parts; k++) { const o = document.createElement('option'); o.value = k; o.textContent = `Part ${k + 1}/${parts} · #${k * sz + 1}–${Math.min((k + 1) * sz, n)}`; sel.appendChild(o); }
-    sel.value = [...sel.options].some(o => o.value === keep) && parts > 1 ? keep : 'all'; $('#rsRolePartBox').hidden = parts < 2;
+    const n = ST.subs.length, sz = roleTyped(), parts = sz ? Math.max(Math.ceil(n / sz), 1) : 1, keep = +sel.value || 0;
+    sel.innerHTML = ''; if (sz) for (let k = 0; k < parts; k++) { const o = document.createElement('option'); o.value = k; o.textContent = `Part ${k + 1}/${parts} · #${k * sz + 1}–${Math.min((k + 1) * sz, n)}`; sel.appendChild(o); }
+    if (sz) sel.value = Math.min(keep, parts - 1); $('#rsRolePartBox').hidden = !sz || parts < 2;
   }
-  const rolePartRange = () => { const sel = $('#rsRolePart'), n = ST.subs.length, sz = Math.max(roleChunkSize(n), 1); if (!sel || sel.value === 'all' || sel.value === '' || $('#rsRolePartBox').hidden) return [0, n]; const k = +sel.value || 0; return [Math.min(k * sz, n), Math.min((k + 1) * sz, n)]; };
+  const rolePartRange = () => { const sel = $('#rsRolePart'), n = ST.subs.length, sz = roleTyped(); if (!sel || !sz || $('#rsRolePartBox').hidden) return [0, n]; const k = +sel.value || 0; return [Math.min(k * sz, n), Math.min((k + 1) * sz, n)]; };
   ['#rsRoleChunk'].forEach(id => $(id).addEventListener('input', refreshRoleParts)); rsChunkIn.addEventListener('input', refreshRoleParts);
   run('#rsRoleAi', async () => {
     if (needTr()) return;
-    const n = ST.subs.length, size = roleChunkSize(n), [from, to] = rolePartRange(), tot = to - from; prog('Step 3 · ကျား/မ ခွဲနေသည်', 0, '0 / ' + tot + ' စာကြောင်း');
-    for (let a = from; a < to; a += size) {
-      const b = Math.min(a + size, to), roles = await askRoles(buildRolePrompt(a, b), b - a);
-      roles.forEach((r, i) => { ST.subs[a + i].role = r; }); prog('Step 3 · ကျား/မ ခွဲနေသည်', (b - from) / tot, (b - from) + ' / ' + tot + ' စာကြောင်း');
+    const n = ST.subs.length, size = roleChunkSize(n); prog('Step 3 · ကျား/မ ခွဲနေသည်', 0, '0 / ' + n + ' စာကြောင်း');
+    for (let a = 0; a < n; a += size) {
+      const b = Math.min(a + size, n), roles = await askRoles(buildRolePrompt(a, b), b - a);
+      roles.forEach((r, i) => { ST.subs[a + i].role = r; }); prog('Step 3 · ကျား/မ ခွဲနေသည်', b / n, b + ' / ' + n + ' စာကြောင်း');
     }
-    prog('Step 3 · ကျား/မ ခွဲပြီး ✓', 1, tot + ' စာကြောင်း'); rolesApplied('AI က ခွဲပြီး');
+    prog('Step 3 · ကျား/မ ခွဲပြီး ✓', 1, n + ' စာကြောင်း'); rolesApplied('AI က ခွဲပြီး');
   });
   run('#rsRoleCp', async () => {
     if (needTr()) return; const p = buildRolePrompt(...rolePartRange()), ok = await copyText(p);
