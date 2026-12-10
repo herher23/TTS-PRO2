@@ -253,7 +253,11 @@ if (typeof window !== 'undefined') window.Mp4Split = Mp4Split;
     const spots = [0, 0.25, 0.5, 0.75, 1], mark = [];
     for (const p of spots) {
       const len = p === 0.5 ? 8 * 1048576 : 65536, a = Math.max(0, Math.min(Math.floor(f.size * p), f.size - len));
-      try { await f.slice(a, a + len).arrayBuffer(); mark.push('✓'); } catch (e) { mark.push('✗'); }
+      let good = false;
+      for (let t = 0; t < 3 && !good; t++) { // a short-lived read error is retried (0.4 s, 0.8 s) before the spot is marked bad
+        try { await f.slice(a, a + len).arrayBuffer(); good = true; } catch (e) { if (t < 2) await new Promise(r => setTimeout(r, 400 * (t + 1))); }
+      }
+      mark.push(good ? '✓' : '✗');
     }
     return { bad: mark.indexOf('✗') >= 0, line: spots.map((p, i) => Math.round(p * 100) + '% ' + mark[i]).join(' · ') };
   }
@@ -329,7 +333,11 @@ if (typeof window !== 'undefined') window.Mp4Split = Mp4Split;
 
 
   // ---------- state ----------
-  let file = null, model = null, objUrl = '', running = false, stopFlag = false, parsing = false, segCache = null;
+  let file = null, model = null, objUrl = '', running = false, stopFlag = false, parsing = false, segCache = null, pendingRun = 0;
+  // The preview <video> keeps its own reader open on the (multi-GB) source file. It is detached while the file is being
+  // parsed / cut so that the page only has one reader on it, and attached again afterwards.
+  const releasePreview = () => { const v = $('#epVideo'); try { v.pause(); } catch (e) {} v.removeAttribute('src'); try { v.load(); } catch (e) {} };
+  const restorePreview = () => { const v = $('#epVideo'); if (objUrl && !v.getAttribute('src')) v.src = objUrl; };
 
   const minutes = () => Math.max(1, Math.min(120, Math.floor(Number($('#epMin').value) || 0)));
   const plan = () => {
@@ -354,7 +362,7 @@ if (typeof window !== 'undefined') window.Mp4Split = Mp4Split;
     if (objUrl) URL.revokeObjectURL(objUrl);
     file = f; model = null; segCache = null; $('#epList').innerHTML = ''; $('#epProg').hidden = true;
     objUrl = URL.createObjectURL(f);
-    $('#epVideo').src = objUrl;
+    releasePreview();
     $('#epDrop').hidden = true; $('#epPreview').hidden = false;
     $('#epName').textContent = f.name; $('#epSize').textContent = f.size >= 1073741824 ? (f.size / 1073741824).toFixed(2) + ' GB' : (f.size / 1048576).toFixed(0) + ' MB';
     $('#epDur').textContent = '...';
@@ -363,11 +371,18 @@ if (typeof window !== 'undefined') window.Mp4Split = Mp4Split;
     try { model = await Mp4Split.parse(f); $('#epDur').textContent = clock(model.duration); }
     catch (e) { $('#epDur').textContent = 'မဖတ်နိုင်'; $('#epPlan').innerHTML = '<b style="color:#dc2626">' + esc(msg(e)) + '</b>'; }
     parsing = false; refresh();
+    if (file === f) restorePreview();
   }
   $('#epDrop').addEventListener('click', () => $('#epFile').click());
   $('#epDrop').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') $('#epFile').click(); });
   $('#epChange').addEventListener('click', () => { if (!running) $('#epFile').click(); });
-  $('#epFile').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; setFile(f); });
+  $('#epFile').addEventListener('change', async e => {
+    const f = e.target.files[0]; e.target.value = '';
+    await setFile(f);
+    const want = pendingRun && Date.now() - pendingRun < 120000; pendingRun = 0;
+    if (f && want && model && !running) run(); // the file had become unreadable and was re-picked: continue the cut straight away
+  });
+  $('#epFile').addEventListener('cancel', () => { pendingRun = 0; });
   $('#epChips').addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (b) { $('#epMin').value = b.dataset.m; refresh(); } });
   ['#epMin', '#epFrom', '#epTo'].forEach(s => $(s).addEventListener('input', refresh));
   $('#epMerge').addEventListener('change', refresh);
@@ -392,6 +407,7 @@ if (typeof window !== 'undefined') window.Mp4Split = Mp4Split;
 
   async function run() {
     if (running || !file || !model) return;
+    pendingRun = 0; releasePreview();
     running = true; stopFlag = false; $('#epStop').disabled = false; $('#epList').innerHTML = ''; $('#epProg').hidden = false; $('#epBar').style.width = '0';
     refresh();
     const say = t => { $('#epStatus').textContent = t; };
@@ -401,8 +417,9 @@ if (typeof window !== 'undefined') window.Mp4Split = Mp4Split;
     say('Video ဖိုင်ကို ဖတ်လို့ရမရ စစ်နေသည်...');
     const pr = await probeFile(file);
     if (pr.bad) {
-      say(READ_HINT + '\nစစ်ချက်: ' + pr.line);
+      say(READ_HINT + '\nစစ်ချက်: ' + pr.line + '\n(ဖိုင်ရွေးစာမျက်နှာ ပွင့်လာရင် Video ကို ပြန်ရွေးပါ — ရွေးပြီးတာနဲ့ အလိုအလျောက် ဆက်ဖြတ်ပေးပါမယ်)');
       running = false; $('#epStop').disabled = true; refresh();
+      pendingRun = Date.now(); try { $('#epFile').click(); } catch (e) { pendingRun = 0; }
       return;
     }
     for (let i = from; i <= to && !stopFlag; i++) {
@@ -428,7 +445,7 @@ if (typeof window !== 'undefined') window.Mp4Split = Mp4Split;
       $('#epBar').style.width = Math.round((i - from + 1) / total * 100) + '%';
     }
     say(lost ? READ_HINT : stopFlag ? 'ရပ်လိုက်ပါပြီ — ' + ok + ' ပိုင်း ပြီးခဲ့သည်' : 'ပြီးပါပြီ ✓ ' + ok + ' ပိုင်း' + (auto ? ' (Download folder ထဲ ကြည့်ပါ — မရောက်ရင် အပိုင်းတစ်ခုချင်း Download ခလုတ်နှိပ်ပါ)' : ''));
-    running = false; $('#epStop').disabled = true; refresh();
+    running = false; $('#epStop').disabled = true; refresh(); restorePreview();
   }
   $('#epGo').addEventListener('click', run);
   $('#epStop').addEventListener('click', () => { stopFlag = true; $('#epStatus').textContent = 'ရပ်နေသည်...'; });
