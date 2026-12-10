@@ -287,10 +287,10 @@ if (typeof window !== 'undefined') window.Mp4Split = Mp4Split;
     #episodeView .ep-item{display:flex;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:12px;background:var(--tint)}
     #episodeView .ep-item.ok em{color:#16a34a}#episodeView .ep-item.err em{color:#dc2626}#episodeView .ep-item em{font-style:normal;font-weight:600}
     #episodeView .ep-note{font-size:12.5px;color:var(--mute);text-align:center}
-    html[data-theme] #episodeView #epGo,html[data-theme] #episodeView #epStop,html[data-theme] #episodeView #epChange,html[data-theme] #episodeView .ep-item button{display:flex;align-items:center;justify-content:center;gap:8px;font-weight:700;border:0!important;color:#fff!important;cursor:pointer}
+    html[data-theme] #episodeView #epGo,html[data-theme] #episodeView #epStop,html[data-theme] #episodeView #epChange,html[data-theme] #episodeView #epPickFiles,html[data-theme] #episodeView .ep-item button{display:flex;align-items:center;justify-content:center;gap:8px;font-weight:700;border:0!important;color:#fff!important;cursor:pointer}
     html[data-theme] #episodeView #epGo{background:var(--grad)!important;min-height:54px;border-radius:999px!important;font-size:17px;box-shadow:0 8px 22px rgba(229,50,45,.35)!important}
     html[data-theme] #episodeView #epStop{background:linear-gradient(135deg,#7f1d1d,#dc2626)!important;min-height:54px;border-radius:999px!important;box-shadow:0 8px 22px rgba(220,38,38,.3)!important}
-    html[data-theme] #episodeView #epChange{background:transparent!important;color:var(--b2)!important;border:1.5px solid var(--b2)!important;border-radius:999px!important;padding:0 18px;min-height:38px}
+    html[data-theme] #episodeView #epChange,html[data-theme] #episodeView #epPickFiles{background:transparent!important;color:var(--b2)!important;border:1.5px solid var(--b2)!important;border-radius:999px!important;padding:0 18px;min-height:38px}
     html[data-theme] #episodeView .ep-item button{background:var(--grad)!important;border-radius:999px!important;padding:0 14px}
     html[data-theme] #episodeView #epGo:disabled,html[data-theme] #episodeView #epStop:disabled{opacity:.4;box-shadow:none!important;cursor:not-allowed}
     #episodeView .ep-chk{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--ink)}
@@ -300,6 +300,8 @@ if (typeof window !== 'undefined') window.Mp4Split = Mp4Split;
       <h3><i class="fa-solid fa-film"></i> Video</h3>
       <div id="epDrop" class="ep-drop" tabindex="0"><i class="fa-solid fa-circle-plus"></i><b>Video ရွေးရန် (နှိပ်ပါ)</b><div style="font-size:12.5px;margin-top:4px">MP4 / MOV / M4V · ၉ နာရီလောက် ရှည်တာလည်း ရပါတယ်</div></div>
       <input id="epFile" type="file" accept="video/mp4,video/quicktime,.mp4,.mov,.m4v" hidden>
+      <input id="epFile2" type="file" accept="*/*" hidden>
+      <button id="epPickFiles" type="button" style="align-self:flex-start">Files app နဲ့ ရွေးမယ် (Photo picker နဲ့ မရရင်)</button>
       <div id="epPreview" hidden>
         <video id="epVideo" controls playsinline preload="metadata"></video>
         <div class="ep-info" style="margin-top:8px"><b id="epName"></b><br>ကြာချိန် <b id="epDur">-</b> · <span id="epSize"></span></div>
@@ -377,13 +379,14 @@ if (typeof window !== 'undefined') window.Mp4Split = Mp4Split;
   $('#epDrop').addEventListener('click', () => $('#epFile').click());
   $('#epDrop').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') $('#epFile').click(); });
   $('#epChange').addEventListener('click', () => { if (!running) $('#epFile').click(); });
-  $('#epFile').addEventListener('change', async e => {
+  const onPick = async e => {
     const f = e.target.files[0]; e.target.value = '';
     await setFile(f);
     const want = pendingRun && Date.now() - pendingRun < 120000; pendingRun = 0;
     if (f && want && model && !running) run(); // the file had become unreadable and was re-picked: continue the cut straight away
-  });
-  $('#epFile').addEventListener('cancel', () => { pendingRun = 0; });
+  };
+  ['#epFile', '#epFile2'].forEach(sel => { $(sel).addEventListener('change', onPick); $(sel).addEventListener('cancel', () => { pendingRun = 0; }); });
+  $('#epPickFiles').addEventListener('click', () => { if (!running) $('#epFile2').click(); });
   $('#epChips').addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (b) { $('#epMin').value = b.dataset.m; refresh(); } });
   ['#epMin', '#epFrom', '#epTo'].forEach(s => $(s).addEventListener('input', refresh));
   $('#epMerge').addEventListener('change', refresh);
