@@ -12,7 +12,7 @@
 //  * Download retries 3 times, shows one overall progress (MB + %), and removes half-written files.
 //
 // v3 changes (speed / memory, based on how SagaPyaw's own page loads the model)
-//  * Threads: min(4, CPU cores) instead of a fixed 4 (override: localStorage.setItem('neoyangon_nara_threads', '3')).
+//  * Threads: min(4, CPU cores) instead of a fixed 4 (override: add  &threads=3  to the page address after #naradebug, or localStorage.setItem('neoyangon_nara_threads', '3')).
 //  * The two model graphs are loaded ONE AT A TIME and their bytes are dropped right after each session is created
 //    (a phone no longer holds ~190 MB of bytes + both ORT heaps at once). Falls back to the old way if the engine is older.
 //  * Session options are explicit: executionProviders ['wasm'], graphOptimizationLevel 'all'.
@@ -154,7 +154,10 @@
           const [ort, saga] = await Promise.all([imp(s.ort), imp(s.saga)]);
           if (!ort || !ort.env || !saga || !saga.SagaSynthesizer) throw new Error('engine ဖိုင်ပုံစံ မမှန်ပါ');
           ort.env.wasm.wasmPaths = s.wasm;
-          const hw = (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 2, forced = Number(lsGet('neoyangon_nara_threads'));
+          // test without a console: open the site with  #naradebug&threads=3  (any number 1-8); otherwise the saved value, otherwise automatic
+          const hw = (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 2;
+          const hashT = (() => { try { const m = /threads=(\d+)/.exec(location.hash); return m ? Number(m[1]) : 0; } catch (e) { return 0; } })();
+          const forced = hashT > 0 ? hashT : Number(lsGet('neoyangon_nara_threads'));
           ort.env.wasm.numThreads = self.crossOriginIsolated ? (forced > 0 ? Math.min(forced, 8) : Math.min(4, hw)) : 1; // multi-thread only when the page is cross-origin isolated
           ort.env.wasm.proxy = true;                                  // run in a worker so the page does not freeze
           eng = { ort, saga, src: s.name };
