@@ -10,6 +10,12 @@
 //      3. jsDelivr npm onnxruntime-web (only if the repo's vendor/ files cannot be reached)
 //    A custom location can be set in the console:  localStorage.setItem('neoyangon_nara_engine', 'https://your-host/nara/')
 //  * Download retries 3 times, shows one overall progress (MB + %), and removes half-written files.
+//
+// v3 changes (speed / memory, based on how SagaPyaw's own page loads the model)
+//  * Threads: min(4, CPU cores) instead of a fixed 4 (override: localStorage.setItem('neoyangon_nara_threads', '3')).
+//  * The two model graphs are loaded ONE AT A TIME and their bytes are dropped right after each session is created
+//    (a phone no longer holds ~190 MB of bytes + both ORT heaps at once). Falls back to the old way if the engine is older.
+//  * Session options are explicit: executionProviders ['wasm'], graphOptimizationLevel 'all'.
 (function () {
   'use strict';
   const VOICES = [['shoon', 'Shoon'], ['thazin', 'Thazin'], ['ko-banyar', 'Ko Banyar'], ['htet-myat', 'Htet Myat']];
@@ -148,7 +154,8 @@
           const [ort, saga] = await Promise.all([imp(s.ort), imp(s.saga)]);
           if (!ort || !ort.env || !saga || !saga.SagaSynthesizer) throw new Error('engine ဖိုင်ပုံစံ မမှန်ပါ');
           ort.env.wasm.wasmPaths = s.wasm;
-          ort.env.wasm.numThreads = self.crossOriginIsolated ? 4 : 1; // multi-thread only when the page is cross-origin isolated
+          const hw = (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 2, forced = Number(lsGet('neoyangon_nara_threads'));
+          ort.env.wasm.numThreads = self.crossOriginIsolated ? (forced > 0 ? Math.min(forced, 8) : Math.min(4, hw)) : 1; // multi-thread only when the page is cross-origin isolated
           ort.env.wasm.proxy = true;                                  // run in a worker so the page does not freeze
           eng = { ort, saga, src: s.name };
           dbg('engine: ' + s.name + ' · import ' + Math.round(now() - tEng) + ' ms · threads ' + ort.env.wasm.numThreads + ' · isolated ' + !!self.crossOriginIsolated + ' · proxy ' + ort.env.wasm.proxy);
@@ -161,19 +168,39 @@
   }
 
   let cur = null, chain = Promise.resolve();
+  const SESSION_OPTS = { executionProviders: ['wasm'], graphOptimizationLevel: 'all' };
+  // Builds the synthesizer. New engines: encoder and decoder are created one after the other and each one's bytes are
+  // released before the next file is read (low peak memory). Old engines without fromSessions: previous behaviour.
+  async function buildSynth(ort, saga, id, metadata) {
+    const S = saga.SagaSynthesizer;
+    if (typeof S.fromSessions !== 'function') {
+      const encoder = await load(urlOf(id, FILES[0]), noop, true);
+      const decoder = await load(urlOf(id, FILES[1]), noop, true);
+      return S.create(ort, { encoder, decoder, metadata }, SESSION_OPTS);
+    }
+    const made = [];
+    try {
+      let encBytes = await load(urlOf(id, FILES[0]), noop, true);
+      const encoder = await ort.InferenceSession.create(encBytes, SESSION_OPTS); made.push(encoder); encBytes = null;
+      let decBytes = await load(urlOf(id, FILES[1]), noop, true);
+      const decoder = await ort.InferenceSession.create(decBytes, SESSION_OPTS); made.push(decoder); decBytes = null;
+      return S.fromSessions(ort, encoder, decoder, metadata);
+    } catch (e) {
+      made.forEach(x => { try { x.release && x.release(); } catch (r) { /* already released */ } });
+      throw e;
+    }
+  }
   async function useVoice(id, say) {
     say = say || noop;
     if (cur && cur.id === id) { dbg('voice ' + id + ' already loaded (no reload)'); return cur.synth; }
     const tV = now();
     // 1) the voice files first (downloads them when they are not on the phone yet)
-    let encoder, decoder, metadata;
+    let metadata;
     try {
       say('Nara ' + nameOf(id) + ' ဖိုင်စစ်နေသည်...');
       if (!(await isCached(id))) await download(id, say);
-      encoder = await load(urlOf(id, FILES[0]), noop, true);
-      decoder = await load(urlOf(id, FILES[1]), noop, true);
       metadata = JSON.parse(new TextDecoder().decode(await load(urlOf(id, FILES[2]), noop, true)));
-      dbg('voice files read from cache: ' + Math.round(now() - tV) + ' ms');
+      dbg('voice.json read from cache: ' + Math.round(now() - tV) + ' ms');
     } catch (e) { throw new Error(msg(e)); }
     // 2) then the engine
     const tE2 = now();
@@ -183,11 +210,11 @@
     say('Nara ' + nameOf(id) + ' ပြင်ဆင်နေသည်... (ခဏစောင့်ပါ)');
     let synth;
     const tS = now();
-    try { synth = await saga.SagaSynthesizer.create(ort, { encoder, decoder, metadata }); }
+    try { synth = await buildSynth(ort, saga, id, metadata); }
     catch (e) {
       if (!ort.env.wasm.proxy) throw new Error('Model load မရပါ: ' + msg(e));
       ort.env.wasm.proxy = false; // some browsers refuse the worker for a CDN script: retry on the main thread
-      try { synth = await saga.SagaSynthesizer.create(ort, { encoder, decoder, metadata }); }
+      try { synth = await buildSynth(ort, saga, id, metadata); }
       catch (e2) { throw new Error('Model load မရပါ: ' + msg(e2)); }
     }
     dbg('model session created: ' + Math.round(now() - tS) + ' ms · total voice load ' + Math.round(now() - tV) + ' ms');
