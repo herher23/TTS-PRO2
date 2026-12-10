@@ -224,9 +224,9 @@ const Mp4Split = (function () {
       let buf = null;
       for (let t = 0; ; t++) { // a short-lived NotReadableError is retried (0.5 s, 2 s, 4.5 s) before giving up
         try { buf = await blob.slice(o, Math.min(o + STEP, blob.size)).arrayBuffer(); break; }
-        catch (e) { if (t >= 3 || !e || e.name !== 'NotReadableError') { try { e.at = o; } catch (x) {} throw e; } await new Promise(r => setTimeout(r, 500 * (t + 1) * (t + 1))); }
+        catch (e) { if (t >= 3 || !e || e.name !== 'NotReadableError') throw e; await new Promise(r => setTimeout(r, 500 * (t + 1) * (t + 1))); }
       }
-      got += buf.byteLength; parts.push(new Blob([buf])); buf = null; // the raw ArrayBuffer is released right away, so a long episode never piles up in the page's own memory
+      parts.push(buf); got += buf.byteLength;
     }
     if (got !== blob.size) throw new Error('ဖတ်ရသည့် byte မညီပါ (' + got + ' / ' + blob.size + ')');
     return new Blob(parts, { type: blob.type || 'video/mp4' });
@@ -247,18 +247,13 @@ if (typeof window !== 'undefined') window.Mp4Split = Mp4Split;
   const $ = s => root.querySelector(s);
   const msg = e => String((e && e.message) || e);
   const notReadable = e => !!e && e.name === 'NotReadableError';
-  const where = e => (e && typeof e.at === 'number' ? ' @' + Math.round(e.at / 1048576) + 'MB' : '');
   const READ_HINT = 'Video ဖိုင်ကို ပြန်မဖတ်နိုင်တော့ပါ (Android က ခွင့်ပြုချက် ပိတ်လိုက်တာ၊ ဒါမှမဟုတ် ဖိုင် ပြောင်းသွားတာ ဖြစ်နိုင်ပါတယ်)။ "Change video" နှိပ်ပြီး ဖိုင်ကို ပြန်ရွေးပါ၊ ကြာချိန်ပေါ်လာတာနဲ့ ချက်ချင်း Cutter နှိပ်ပါ။';
   // test-read the source file at 0 / 25 / 50 / 75 / 100 % (the 50 % spot reads 8 MB like a real cut does)
   async function probeFile(f) {
     const spots = [0, 0.25, 0.5, 0.75, 1], mark = [];
     for (const p of spots) {
       const len = p === 0.5 ? 8 * 1048576 : 65536, a = Math.max(0, Math.min(Math.floor(f.size * p), f.size - len));
-      let good = false;
-      for (let t = 0; t < 3 && !good; t++) { // a short-lived read error is retried (0.4 s, 0.8 s) before the spot is marked bad
-        try { await f.slice(a, a + len).arrayBuffer(); good = true; } catch (e) { if (t < 2) await new Promise(r => setTimeout(r, 400 * (t + 1))); }
-      }
-      mark.push(good ? '✓' : '✗');
+      try { await f.slice(a, a + len).arrayBuffer(); mark.push('✓'); } catch (e) { mark.push('✗'); }
     }
     return { bad: mark.indexOf('✗') >= 0, line: spots.map((p, i) => Math.round(p * 100) + '% ' + mark[i]).join(' · ') };
   }
@@ -287,10 +282,10 @@ if (typeof window !== 'undefined') window.Mp4Split = Mp4Split;
     #episodeView .ep-item{display:flex;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:12px;background:var(--tint)}
     #episodeView .ep-item.ok em{color:#16a34a}#episodeView .ep-item.err em{color:#dc2626}#episodeView .ep-item em{font-style:normal;font-weight:600}
     #episodeView .ep-note{font-size:12.5px;color:var(--mute);text-align:center}
-    html[data-theme] #episodeView #epGo,html[data-theme] #episodeView #epStop,html[data-theme] #episodeView #epChange,html[data-theme] #episodeView #epPickFiles,html[data-theme] #episodeView .ep-item button{display:flex;align-items:center;justify-content:center;gap:8px;font-weight:700;border:0!important;color:#fff!important;cursor:pointer}
+    html[data-theme] #episodeView #epGo,html[data-theme] #episodeView #epStop,html[data-theme] #episodeView #epChange,html[data-theme] #episodeView .ep-item button{display:flex;align-items:center;justify-content:center;gap:8px;font-weight:700;border:0!important;color:#fff!important;cursor:pointer}
     html[data-theme] #episodeView #epGo{background:var(--grad)!important;min-height:54px;border-radius:999px!important;font-size:17px;box-shadow:0 8px 22px rgba(229,50,45,.35)!important}
     html[data-theme] #episodeView #epStop{background:linear-gradient(135deg,#7f1d1d,#dc2626)!important;min-height:54px;border-radius:999px!important;box-shadow:0 8px 22px rgba(220,38,38,.3)!important}
-    html[data-theme] #episodeView #epChange,html[data-theme] #episodeView #epPickFiles{background:transparent!important;color:var(--b2)!important;border:1.5px solid var(--b2)!important;border-radius:999px!important;padding:0 18px;min-height:38px}
+    html[data-theme] #episodeView #epChange{background:transparent!important;color:var(--b2)!important;border:1.5px solid var(--b2)!important;border-radius:999px!important;padding:0 18px;min-height:38px}
     html[data-theme] #episodeView .ep-item button{background:var(--grad)!important;border-radius:999px!important;padding:0 14px}
     html[data-theme] #episodeView #epGo:disabled,html[data-theme] #episodeView #epStop:disabled{opacity:.4;box-shadow:none!important;cursor:not-allowed}
     #episodeView .ep-chk{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--ink)}
@@ -300,8 +295,6 @@ if (typeof window !== 'undefined') window.Mp4Split = Mp4Split;
       <h3><i class="fa-solid fa-film"></i> Video</h3>
       <div id="epDrop" class="ep-drop" tabindex="0"><i class="fa-solid fa-circle-plus"></i><b>Video ရွေးရန် (နှိပ်ပါ)</b><div style="font-size:12.5px;margin-top:4px">MP4 / MOV / M4V · ၉ နာရီလောက် ရှည်တာလည်း ရပါတယ်</div></div>
       <input id="epFile" type="file" accept="video/mp4,video/quicktime,.mp4,.mov,.m4v" hidden>
-      <input id="epFile2" type="file" accept="*/*" hidden>
-      <button id="epPickFiles" type="button" style="align-self:flex-start">Files app နဲ့ ရွေးမယ် (Photo picker နဲ့ မရရင်)</button>
       <div id="epPreview" hidden>
         <video id="epVideo" controls playsinline preload="metadata"></video>
         <div class="ep-info" style="margin-top:8px"><b id="epName"></b><br>ကြာချိန် <b id="epDur">-</b> · <span id="epSize"></span></div>
@@ -336,11 +329,7 @@ if (typeof window !== 'undefined') window.Mp4Split = Mp4Split;
 
 
   // ---------- state ----------
-  let file = null, model = null, objUrl = '', running = false, stopFlag = false, parsing = false, segCache = null, pendingRun = 0;
-  // The preview <video> keeps its own reader open on the (multi-GB) source file. It is detached while the file is being
-  // parsed / cut so that the page only has one reader on it, and attached again afterwards.
-  const releasePreview = () => { const v = $('#epVideo'); try { v.pause(); } catch (e) {} v.removeAttribute('src'); try { v.load(); } catch (e) {} };
-  const restorePreview = () => { const v = $('#epVideo'); if (objUrl && !v.getAttribute('src')) v.src = objUrl; };
+  let file = null, model = null, objUrl = '', running = false, stopFlag = false, parsing = false, segCache = null;
 
   const minutes = () => Math.max(1, Math.min(120, Math.floor(Number($('#epMin').value) || 0)));
   const plan = () => {
@@ -365,7 +354,7 @@ if (typeof window !== 'undefined') window.Mp4Split = Mp4Split;
     if (objUrl) URL.revokeObjectURL(objUrl);
     file = f; model = null; segCache = null; $('#epList').innerHTML = ''; $('#epProg').hidden = true;
     objUrl = URL.createObjectURL(f);
-    releasePreview();
+    $('#epVideo').src = objUrl;
     $('#epDrop').hidden = true; $('#epPreview').hidden = false;
     $('#epName').textContent = f.name; $('#epSize').textContent = f.size >= 1073741824 ? (f.size / 1073741824).toFixed(2) + ' GB' : (f.size / 1048576).toFixed(0) + ' MB';
     $('#epDur').textContent = '...';
@@ -374,19 +363,11 @@ if (typeof window !== 'undefined') window.Mp4Split = Mp4Split;
     try { model = await Mp4Split.parse(f); $('#epDur').textContent = clock(model.duration); }
     catch (e) { $('#epDur').textContent = 'မဖတ်နိုင်'; $('#epPlan').innerHTML = '<b style="color:#dc2626">' + esc(msg(e)) + '</b>'; }
     parsing = false; refresh();
-    if (file === f) restorePreview();
   }
   $('#epDrop').addEventListener('click', () => $('#epFile').click());
   $('#epDrop').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') $('#epFile').click(); });
   $('#epChange').addEventListener('click', () => { if (!running) $('#epFile').click(); });
-  const onPick = async e => {
-    const f = e.target.files[0]; e.target.value = '';
-    await setFile(f);
-    const want = pendingRun && Date.now() - pendingRun < 120000; pendingRun = 0;
-    if (f && want && model && !running) run(); // the file had become unreadable and was re-picked: continue the cut straight away
-  };
-  ['#epFile', '#epFile2'].forEach(sel => { $(sel).addEventListener('change', onPick); $(sel).addEventListener('cancel', () => { pendingRun = 0; }); });
-  $('#epPickFiles').addEventListener('click', () => { if (!running) $('#epFile2').click(); });
+  $('#epFile').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; setFile(f); });
   $('#epChips').addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (b) { $('#epMin').value = b.dataset.m; refresh(); } });
   ['#epMin', '#epFrom', '#epTo'].forEach(s => $(s).addEventListener('input', refresh));
   $('#epMerge').addEventListener('change', refresh);
@@ -400,7 +381,7 @@ if (typeof window !== 'undefined') window.Mp4Split = Mp4Split;
     b.onclick = async () => {
       if (b.disabled) return; b.disabled = true; b.textContent = '...';
       try { save(await Mp4Split.materialize(blob), name); rowState(row, 'ok', '✓ ' + (blob.size / 1048576).toFixed(0) + ' MB'); }
-      catch (e) { rowState(row, 'err', '✗ ' + (notReadable(e) ? 'ဖိုင်ဖတ်မရ' + where(e) : msg(e))); if (notReadable(e)) { $('#epProg').hidden = false; $('#epStatus').textContent = READ_HINT + '\n(' + e.name + ': ' + msg(e) + where(e) + ')'; } }
+      catch (e) { rowState(row, 'err', '✗ ' + (notReadable(e) ? 'ဖိုင်ဖတ်မရ' : msg(e))); if (notReadable(e)) { $('#epProg').hidden = false; $('#epStatus').textContent = READ_HINT; } }
       b.disabled = false; b.textContent = 'Download';
     };
     row.appendChild(b);
@@ -411,19 +392,17 @@ if (typeof window !== 'undefined') window.Mp4Split = Mp4Split;
 
   async function run() {
     if (running || !file || !model) return;
-    pendingRun = 0; releasePreview();
     running = true; stopFlag = false; $('#epStop').disabled = false; $('#epList').innerHTML = ''; $('#epProg').hidden = false; $('#epBar').style.width = '0';
     refresh();
     const say = t => { $('#epStatus').textContent = t; };
     const segs = plan(), [from, to] = range(segs), total = to - from + 1;
     const title = ($('#epTitle').value.trim() || 'Episode').replace(/[\\/:*?"<>|]+/g, '_'), auto = $('#epAuto').checked, w = segs.length > 99 ? 3 : 2;
-    let ok = 0, lost = false, lostInfo = '';
+    let ok = 0, lost = false;
     say('Video ဖိုင်ကို ဖတ်လို့ရမရ စစ်နေသည်...');
     const pr = await probeFile(file);
     if (pr.bad) {
-      say(READ_HINT + '\nစစ်ချက်: ' + pr.line + '\n(ဖိုင်ရွေးစာမျက်နှာ ပွင့်လာရင် Video ကို ပြန်ရွေးပါ — ရွေးပြီးတာနဲ့ အလိုအလျောက် ဆက်ဖြတ်ပေးပါမယ်)');
+      say(READ_HINT + '\nစစ်ချက်: ' + pr.line);
       running = false; $('#epStop').disabled = true; refresh();
-      pendingRun = Date.now(); try { $('#epFile').click(); } catch (e) { pendingRun = 0; }
       return;
     }
     for (let i = from; i <= to && !stopFlag; i++) {
@@ -443,13 +422,13 @@ if (typeof window !== 'undefined') window.Mp4Split = Mp4Split;
         addDl(row, blob, name);
         ok++;
       } catch (e) {
-        rowState(row, 'err', '✗ ' + (notReadable(e) ? 'ဖိုင်ဖတ်မရ' + where(e) : msg(e))); if (blob) addDl(row, blob, name);
-        if (notReadable(e)) { lost = true; stopFlag = true; lostInfo = '\n(' + e.name + ': ' + msg(e) + where(e) + (blob ? ' · EP ' + (blob.size / 1048576).toFixed(0) + ' MB' : '') + ')\nပြန်ရွေးလည်း မရသေးရင် Minutes ကို လျှော့ကြည့်ပါ (ဥပမာ 5 – 10 မိနစ်) — အပိုင်းကြီးလေ ဖုန်း memory ပိုသုံးပါတယ်။'; }
+        rowState(row, 'err', '✗ ' + (notReadable(e) ? 'ဖိုင်ဖတ်မရ' : msg(e))); if (blob) addDl(row, blob, name);
+        if (notReadable(e)) { lost = true; stopFlag = true; }
       }
       $('#epBar').style.width = Math.round((i - from + 1) / total * 100) + '%';
     }
-    say(lost ? READ_HINT + lostInfo : stopFlag ? 'ရပ်လိုက်ပါပြီ — ' + ok + ' ပိုင်း ပြီးခဲ့သည်' : 'ပြီးပါပြီ ✓ ' + ok + ' ပိုင်း' + (auto ? ' (Download folder ထဲ ကြည့်ပါ — မရောက်ရင် အပိုင်းတစ်ခုချင်း Download ခလုတ်နှိပ်ပါ)' : ''));
-    running = false; $('#epStop').disabled = true; refresh(); restorePreview();
+    say(lost ? READ_HINT : stopFlag ? 'ရပ်လိုက်ပါပြီ — ' + ok + ' ပိုင်း ပြီးခဲ့သည်' : 'ပြီးပါပြီ ✓ ' + ok + ' ပိုင်း' + (auto ? ' (Download folder ထဲ ကြည့်ပါ — မရောက်ရင် အပိုင်းတစ်ခုချင်း Download ခလုတ်နှိပ်ပါ)' : ''));
+    running = false; $('#epStop').disabled = true; refresh();
   }
   $('#epGo').addEventListener('click', run);
   $('#epStop').addEventListener('click', () => { stopFlag = true; $('#epStatus').textContent = 'ရပ်နေသည်...'; });
