@@ -224,9 +224,9 @@ const Mp4Split = (function () {
       let buf = null;
       for (let t = 0; ; t++) { // a short-lived NotReadableError is retried (0.5 s, 2 s, 4.5 s) before giving up
         try { buf = await blob.slice(o, Math.min(o + STEP, blob.size)).arrayBuffer(); break; }
-        catch (e) { if (t >= 3 || !e || e.name !== 'NotReadableError') throw e; await new Promise(r => setTimeout(r, 500 * (t + 1) * (t + 1))); }
+        catch (e) { if (t >= 3 || !e || e.name !== 'NotReadableError') { try { e.at = o; } catch (x) {} throw e; } await new Promise(r => setTimeout(r, 500 * (t + 1) * (t + 1))); }
       }
-      parts.push(buf); got += buf.byteLength;
+      got += buf.byteLength; parts.push(new Blob([buf])); buf = null; // the raw ArrayBuffer is released right away, so a long episode never piles up in the page's own memory
     }
     if (got !== blob.size) throw new Error('ဖတ်ရသည့် byte မညီပါ (' + got + ' / ' + blob.size + ')');
     return new Blob(parts, { type: blob.type || 'video/mp4' });
@@ -247,6 +247,7 @@ if (typeof window !== 'undefined') window.Mp4Split = Mp4Split;
   const $ = s => root.querySelector(s);
   const msg = e => String((e && e.message) || e);
   const notReadable = e => !!e && e.name === 'NotReadableError';
+  const where = e => (e && typeof e.at === 'number' ? ' @' + Math.round(e.at / 1048576) + 'MB' : '');
   const READ_HINT = 'Video ဖိုင်ကို ပြန်မဖတ်နိုင်တော့ပါ (Android က ခွင့်ပြုချက် ပိတ်လိုက်တာ၊ ဒါမှမဟုတ် ဖိုင် ပြောင်းသွားတာ ဖြစ်နိုင်ပါတယ်)။ "Change video" နှိပ်ပြီး ဖိုင်ကို ပြန်ရွေးပါ၊ ကြာချိန်ပေါ်လာတာနဲ့ ချက်ချင်း Cutter နှိပ်ပါ။';
   // test-read the source file at 0 / 25 / 50 / 75 / 100 % (the 50 % spot reads 8 MB like a real cut does)
   async function probeFile(f) {
@@ -396,7 +397,7 @@ if (typeof window !== 'undefined') window.Mp4Split = Mp4Split;
     b.onclick = async () => {
       if (b.disabled) return; b.disabled = true; b.textContent = '...';
       try { save(await Mp4Split.materialize(blob), name); rowState(row, 'ok', '✓ ' + (blob.size / 1048576).toFixed(0) + ' MB'); }
-      catch (e) { rowState(row, 'err', '✗ ' + (notReadable(e) ? 'ဖိုင်ဖတ်မရ' : msg(e))); if (notReadable(e)) { $('#epProg').hidden = false; $('#epStatus').textContent = READ_HINT; } }
+      catch (e) { rowState(row, 'err', '✗ ' + (notReadable(e) ? 'ဖိုင်ဖတ်မရ' + where(e) : msg(e))); if (notReadable(e)) { $('#epProg').hidden = false; $('#epStatus').textContent = READ_HINT + '\n(' + e.name + ': ' + msg(e) + where(e) + ')'; } }
       b.disabled = false; b.textContent = 'Download';
     };
     row.appendChild(b);
@@ -413,7 +414,7 @@ if (typeof window !== 'undefined') window.Mp4Split = Mp4Split;
     const say = t => { $('#epStatus').textContent = t; };
     const segs = plan(), [from, to] = range(segs), total = to - from + 1;
     const title = ($('#epTitle').value.trim() || 'Episode').replace(/[\\/:*?"<>|]+/g, '_'), auto = $('#epAuto').checked, w = segs.length > 99 ? 3 : 2;
-    let ok = 0, lost = false;
+    let ok = 0, lost = false, lostInfo = '';
     say('Video ဖိုင်ကို ဖတ်လို့ရမရ စစ်နေသည်...');
     const pr = await probeFile(file);
     if (pr.bad) {
@@ -439,12 +440,12 @@ if (typeof window !== 'undefined') window.Mp4Split = Mp4Split;
         addDl(row, blob, name);
         ok++;
       } catch (e) {
-        rowState(row, 'err', '✗ ' + (notReadable(e) ? 'ဖိုင်ဖတ်မရ' : msg(e))); if (blob) addDl(row, blob, name);
-        if (notReadable(e)) { lost = true; stopFlag = true; }
+        rowState(row, 'err', '✗ ' + (notReadable(e) ? 'ဖိုင်ဖတ်မရ' + where(e) : msg(e))); if (blob) addDl(row, blob, name);
+        if (notReadable(e)) { lost = true; stopFlag = true; lostInfo = '\n(' + e.name + ': ' + msg(e) + where(e) + (blob ? ' · EP ' + (blob.size / 1048576).toFixed(0) + ' MB' : '') + ')\nပြန်ရွေးလည်း မရသေးရင် Minutes ကို လျှော့ကြည့်ပါ (ဥပမာ 5 – 10 မိနစ်) — အပိုင်းကြီးလေ ဖုန်း memory ပိုသုံးပါတယ်။'; }
       }
       $('#epBar').style.width = Math.round((i - from + 1) / total * 100) + '%';
     }
-    say(lost ? READ_HINT : stopFlag ? 'ရပ်လိုက်ပါပြီ — ' + ok + ' ပိုင်း ပြီးခဲ့သည်' : 'ပြီးပါပြီ ✓ ' + ok + ' ပိုင်း' + (auto ? ' (Download folder ထဲ ကြည့်ပါ — မရောက်ရင် အပိုင်းတစ်ခုချင်း Download ခလုတ်နှိပ်ပါ)' : ''));
+    say(lost ? READ_HINT + lostInfo : stopFlag ? 'ရပ်လိုက်ပါပြီ — ' + ok + ' ပိုင်း ပြီးခဲ့သည်' : 'ပြီးပါပြီ ✓ ' + ok + ' ပိုင်း' + (auto ? ' (Download folder ထဲ ကြည့်ပါ — မရောက်ရင် အပိုင်းတစ်ခုချင်း Download ခလုတ်နှိပ်ပါ)' : ''));
     running = false; $('#epStop').disabled = true; refresh(); restorePreview();
   }
   $('#epGo').addEventListener('click', run);
