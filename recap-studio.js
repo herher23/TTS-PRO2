@@ -115,7 +115,8 @@
       </div>
       <div class="rs-wcard" id="rsCastBar">
         <div class="rs-wt"><div><b>ဇာတ်ကောင် ၈ မျိုး ခွဲရန် (ဇာတ်ကြောင်း / လူကြီး / ကလေး / ဇာတ်ကောင်)</b><small id="rsCastCnt">ဇာတ်ကြောင်း ♂ 0 · ဇာတ်ကြောင်း ♀ 0 · လူကြီး ♂ 0 · လူကြီး ♀ 0 · ၇ နှစ်ကလေး ♂ 0 · ၇ နှစ်ကလေး ♀ 0 · ဇာတ်ကောင် ♂ 0 · ဇာတ်ကောင် ♀ 0</small></div></div>
-        <p class="rs-note">အပေါ်က ကျား/မ ခွဲတာနဲ့ သီးသန့်ပါ။ စာကြောင်းတစ်ကြောင်းစီအောက်က ရွေးချယ်စရာ box ထဲမှာ ဇာတ်ကြောင်း / လူကြီး / ၇ နှစ်ကလေး / ဇာတ်ကောင် (ကျား၊ မ) ကို ရွေးပါ။ AI နဲ့ တစ်ခါတည်း ခွဲခိုင်းလို့လည်း ရတယ်။ မခွဲထားတဲ့ စာကြောင်းတွေကို Step 4 မှာ ပင်မအသံနဲ့ ဖတ်ပါမယ်။ (Chunk Size / Part က အပေါ်က ကျား/မ ခွဲတဲ့ box နဲ့ တူတူသုံးပါတယ်)</p>
+        <p class="rs-note">အပေါ်က ကျား/မ ခွဲတာနဲ့ သီးသန့်ပါ။ စာကြောင်းတစ်ကြောင်းစီအောက်က ရွေးချယ်စရာ box ထဲမှာ ဇာတ်ကြောင်း / လူကြီး / ၇ နှစ်ကလေး / ဇာတ်ကောင် (ကျား၊ မ) ကို ရွေးပါ။ AI နဲ့ တစ်ခါတည်း ခွဲခိုင်းလို့လည်း ရတယ်။ မခွဲထားတဲ့ စာကြောင်းတွေကို Step 4 မှာ ပင်မအသံနဲ့ ဖတ်ပါမယ်။ (Chunk Size ကို ဂဏန်းရိုက်ရင် Part စာရင်း ပေါ်လာပါမယ်၊ Prompt copy / Import က ရွေးထားတဲ့ Part ကိုပဲ သုံးပါတယ်။ Auto = ကြိုက်သလောက် တစ်ခါတည်း)</p>
+        <div class="rs-grid"><label>Chunk Size<input id="rsCastChunk" type="number" min="1" step="1" inputmode="numeric" class="rs-in" placeholder="Auto"></label><label id="rsCastPartBox" hidden>Part<select id="rsCastPart" class="rs-in"></select></label></div>
         <div class="rs-links"><button id="rsCastAi" class="rs-btn" type="button">AI နဲ့ ၈ မျိုး ခွဲမယ်</button><button id="rsCastCp" class="rs-btn" type="button">Prompt copy</button><button id="rsCastClr" class="rs-btn" type="button">ဇာတ်ကောင် ခွဲထားတာ ရှင်းမယ်</button></div>
         <textarea class="rs-in" data-castpaste rows="3" placeholder='Manual: ပြင်ပ AI ကပေးတဲ့ ["NM","AF","KM","CF", ...] ကို ဒီမှာ paste လုပ်ပါ'></textarea>
         <button id="rsCastImp" class="rs-btn" type="button">Import ဇာတ်ကောင်</button>
@@ -626,7 +627,7 @@
   const mark = n => { ST.done[n] = true; tmDone(n); refreshList(); if (window.History2) History2.recapDirty(); };
   function go(n) {
     pgTidy(); $('#rsList').hidden = true; $('#rsPage').hidden = false; $('#rsPT').textContent = `Step ${n} · ${STEPS[n - 1]}`;
-    $$('#rsPage section').forEach(s => { s.hidden = +s.dataset.p !== n; }); syncAll(); if (n === 1) edShow(); else edV.pause(); if (n === 3 && !$('#rsTlManual').hidden) refreshParts(); if (n === 3) { try { refreshRoleParts(); } catch (e) { /* role card not ready yet */ } } if (n === 5) drawPrev(); xPage(n);
+    $$('#rsPage section').forEach(s => { s.hidden = +s.dataset.p !== n; }); syncAll(); if (n === 1) edShow(); else edV.pause(); if (n === 3 && !$('#rsTlManual').hidden) refreshParts(); if (n === 3) { try { refreshRoleParts(); } catch (e) { /* role card not ready yet */ } try { refreshCastParts(); } catch (e) { /* cast card not ready yet */ } } if (n === 5) drawPrev(); xPage(n);
   }
   $$('.rs-step').forEach(d => click(d, () => go(+d.dataset.s)));
   // "Next" button at the bottom of every step page: 1→2, 2→3, 3→4, 4→5; the last page goes back to the step list
@@ -1585,6 +1586,21 @@
     if (sel.value) s.cast = sel.value; else delete s.cast; castChanged();
   });
 
+  // Chunk Size + Part for the 8-kind split: same idea as the ♂ / ♀ card (a typed Chunk Size is shared with Step 3's own Chunk Size box; Auto = by the number of lines, at most 50 per request)
+  const castTyped = () => { const v = parseInt(($('#rsCastChunk') || {}).value, 10); return v >= 1 ? v : 0; };
+  const castChunkSize = n => castTyped() || (n <= 50 ? Math.max(n, 1) : Math.ceil(n / Math.ceil(n / 50)));
+  function refreshCastParts() {
+    const sel = $('#rsCastPart'); if (!sel) return;
+    const n = ST.subs.length, sz = castTyped(), parts = sz ? Math.max(Math.ceil(n / sz), 1) : 1, keep = +sel.value || 0;
+    sel.innerHTML = ''; if (sz) for (let k = 0; k < parts; k++) { const o = document.createElement('option'); o.value = k; o.textContent = `Part ${k + 1}/${parts} · #${k * sz + 1}–${Math.min((k + 1) * sz, n)}`; sel.appendChild(o); }
+    if (sz) sel.value = Math.min(keep, parts - 1); $('#rsCastPartBox').hidden = !sz || parts < 2;
+  }
+  const castPartRange = () => { const sel = $('#rsCastPart'), n = ST.subs.length, sz = castTyped(); if (!sel || !sz || $('#rsCastPartBox').hidden) return [0, n]; const k = +sel.value || 0; return [Math.min(k * sz, n), Math.min((k + 1) * sz, n)]; };
+  const castChunkIn = $('#rsCastChunk');
+  castChunkIn.value = rsChunkIn.value;
+  rsChunkIn.addEventListener('input', () => { if (castChunkIn.value !== rsChunkIn.value) castChunkIn.value = rsChunkIn.value; refreshCastParts(); });
+  castChunkIn.addEventListener('input', () => { if (rsChunkIn.value !== castChunkIn.value) { rsChunkIn.value = castChunkIn.value; rsChunkIn.dispatchEvent(new Event('input', { bubbles: true })); } refreshCastParts(); });
+
   function buildCastPrompt(a, b) {
     const part = ST.subs.slice(a, b), prev = ST.subs.slice(Math.max(0, a - 4), a);
     return 'You label the lines of a movie / drama recap so that every line can be read by the right voice actor.\n' +
@@ -1617,7 +1633,7 @@
   }
   run('#rsCastAi', async () => {
     if (needTr()) return;
-    const n = ST.subs.length, size = roleChunkSize(n); prog('Step 3 · ဇာတ်ကောင် ၈ မျိုး ခွဲနေသည်', 0, '0 / ' + n + ' စာကြောင်း');
+    const n = ST.subs.length, size = castChunkSize(n); prog('Step 3 · ဇာတ်ကောင် ၈ မျိုး ခွဲနေသည်', 0, '0 / ' + n + ' စာကြောင်း');
     for (let a = 0; a < n; a += size) {
       const b = Math.min(a + size, n), cs = await askRoles(buildCastPrompt(a, b), b - a, parseCast);
       cs.forEach((c, i) => { ST.subs[a + i].cast = c; }); prog('Step 3 · ဇာတ်ကောင် ၈ မျိုး ခွဲနေသည်', b / n, b + ' / ' + n + ' စာကြောင်း');
@@ -1625,11 +1641,11 @@
     prog('Step 3 · ဇာတ်ကောင် ခွဲပြီး ✓', 1, n + ' စာကြောင်း'); castApplied('AI က ခွဲပြီး');
   });
   run('#rsCastCp', async () => {
-    if (needTr()) return; const p = buildCastPrompt(...rolePartRange()), ok = await copyText(p);
+    if (needTr()) return; const p = buildCastPrompt(...castPartRange()), ok = await copyText(p);
     log(ok ? '✓ Prompt copy လုပ်ပြီး (' + p.length + ' စာလုံး) — ChatGPT / Gemini မှာ paste လုပ်ပြီး ထွက်လာတဲ့ JSON ကို အောက်မှာ paste လုပ်ပါ' : '⚠ Auto copy မရပါ — ကိုယ်တိုင် copy လုပ်ပါ');
   });
   run('#rsCastImp', async () => {
-    if (needTr()) return; const box = $('[data-castpaste]'), [from, to] = rolePartRange(), cs = parseCast(box.value, to - from);
+    if (needTr()) return; const box = $('[data-castpaste]'), [from, to] = castPartRange(), cs = parseCast(box.value, to - from);
     cs.forEach((c, i) => { ST.subs[from + i].cast = c; }); box.value = ''; castApplied('Import ပြီး');
   });
   $('#rsCastClr').addEventListener('click', () => { ST.subs.forEach(s => { delete s.cast; }); castRefresh(); castChanged(); log('ဇာတ်ကောင် ခွဲထားတာ အားလုံး ရှင်းပြီး'); });
