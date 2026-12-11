@@ -1651,23 +1651,23 @@
   $('#rsCastClr').addEventListener('click', () => { ST.subs.forEach(s => { delete s.cast; }); castRefresh(); castChanged(); log('ဇာတ်ကောင် ခွဲထားတာ အားလုံး ရှင်းပြီး'); });
 
   // Step 4: a voice + a pitch for each of the 8 kinds
-  const castVoice = k => { const n = $('[data-cv="' + k + '"]'); return n ? n.value : ''; };
-  const castPitch = k => { const n = $('[data-cp="' + k + '"]'); return n ? (+n.value || 0) : 0; };
+  const castVoice = k => { const n = $('[data-cast-v="' + k + '"]'); return n ? n.value : ''; };
+  const castPitch = k => { const n = $('[data-cast-p="' + k + '"]'); return n ? (+n.value || 0) : 0; };
   const castActive = subs => { const on = $('#rsCastOn'); return !!on && on.checked && subs.some(x => castOf(x)); };
   function buildCastRows() {
     const box = $('#rsCastRows'); if (!box || box.children.length) return;
     box.innerHTML = CAST.map(([k, t, , p0]) => {
       const p = castSaved.p && isFinite(castSaved.p[k]) ? +castSaved.p[k] : p0;
-      return `<div class="rs-crow" data-c="${k}"><label>${t} အသံ<select class="rs-in" data-cv="${k}"></select></label><label>${t} Pitch <b data-co="${k}"></b> semitone<input type="range" data-cp="${k}" min="-8" max="10" step="0.5" value="${p}"></label></div>`;
+      return `<div class="rs-crow" data-cast-k="${k}"><label>${t} အသံ<select class="rs-in" data-cast-v="${k}"></select></label><label>${t} Pitch <b data-cast-o="${k}"></b> semitone<input type="range" data-cast-p="${k}" min="-8" max="10" step="0.5" value="${p}"></label></div>`;
     }).join('');
     castPaintPitch();
   }
-  function castPaintPitch() { CAST_KEYS.forEach(k => { const o = $('[data-co="' + k + '"]'); if (o) { const p = castPitch(k); o.textContent = (p > 0 ? '+' : '') + p; } }); }
+  function castPaintPitch() { CAST_KEYS.forEach(k => { const o = $('[data-cast-o="' + k + '"]'); if (o) { const p = castPitch(k); o.textContent = (p > 0 ? '+' : '') + p; } }); }
   function fillCastVoices() {
     buildCastRows();
     const list = roleList(), sig = list.map(x => x.join('=')).join('|');
     CAST.forEach(([k, , dv]) => {
-      const sel = $('[data-cv="' + k + '"]'); if (!sel || sel.dataset.sig === sig) return;
+      const sel = $('[data-cast-v="' + k + '"]'); if (!sel || sel.dataset.sig === sig) return;
       const keep = sel.value || (castSaved.v && castSaved.v[k]) || '';
       sel.innerHTML = list.map(([v, t]) => opt(v, t)).join(''); sel.dataset.sig = sig;
       const want = [keep, dv].find(v => v && [...sel.options].some(o => o.value === v));
@@ -1677,10 +1677,10 @@
   function castSave() { const v = {}, p = {}; CAST_KEYS.forEach(k => { v[k] = castVoice(k); p[k] = castPitch(k); }); castSaved = { v, p }; safeLsSet(CAST_LS, JSON.stringify(castSaved)); }
   const castUI = () => { $('#rsCastBox').hidden = !$('#rsCastOn').checked; fillCastVoices(); castStat(); };
   $('#rsCastOn').addEventListener('change', castUI);
-  $('#rsCastRows').addEventListener('input', e => { if (e.target.matches && e.target.matches('[data-cp]')) castPaintPitch(); castSave(); });
+  $('#rsCastRows').addEventListener('input', e => { if (e.target.matches && e.target.matches('[data-cast-p]')) castPaintPitch(); castSave(); });
   $('#rsCastRows').addEventListener('change', () => { castSave(); });
   $('#rsCastReset').addEventListener('click', () => {
-    CAST.forEach(([k, , dv, p0]) => { const s = $('[data-cv="' + k + '"]'), p = $('[data-cp="' + k + '"]'); if (s && [...s.options].some(o => o.value === dv)) s.value = dv; if (p) p.value = p0; });
+    CAST.forEach(([k, , dv, p0]) => { const s = $('[data-cast-v="' + k + '"]'), p = $('[data-cast-p="' + k + '"]'); if (s && [...s.options].some(o => o.value === dv)) s.value = dv; if (p) p.value = p0; });
     castPaintPitch(); castSave();
   });
   document.addEventListener('click', e => { if (e.target.closest && (e.target.closest('#nvSeg') || e.target.closest('.rs-step') || e.target.closest('#nvList'))) setTimeout(castUI, 80); });
