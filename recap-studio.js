@@ -362,6 +362,11 @@
     document.head.appendChild(st);
   }
   const fmtD = ms => { const s = Math.max(0, Math.round(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), p = x => String(x).padStart(2, '0'); return (h ? h + ':' + p(m) : p(m)) + ':' + p(s % 60); };
+  const tmTotal = () => {
+    const now = Date.now(); let sum = 0;
+    Object.keys(TM_KEY).forEach(n => { const ms = TM.t0[n] ? now - TM.t0[n] : TM.v[TM_KEY[n]]; if (ms != null) sum += ms; });
+    return TM.t0[5] || TM.v.rn != null ? 'စုစုပေါင်းကြာချိန် ' + fmtD(sum) : '';
+  };
   const tmPaint = () => {
     const now = Date.now();
     Object.keys(TM_KEY).forEach(n => {
@@ -369,6 +374,7 @@
       const card = el.querySelector('.rs-step[data-s="' + n + '"] .rs-tp'); // the clock pill on the step card
       if (card) { card.hidden = ms == null; card.classList.toggle('live', cur != null); card.querySelector('em').textContent = ms != null ? fmtD(ms) : ''; }
     });
+    const sm = el.querySelector('.rs-step[data-s="5"] small'); if (sm) sm.textContent = tmTotal(); // total time, written under the Render title
   };
   const tmTick = () => { tmPaint(); if (!Object.keys(TM.t0).length) { clearInterval(TM.iv); TM.iv = 0; } };
   const tmStart = n => { TM.t0[n] = Date.now(); if (!TM.iv) TM.iv = setInterval(tmTick, 1000); tmPaint(); };
@@ -599,7 +605,7 @@
   // ---- step list / pages ----
   function refreshList(extra) {
     showQEst(); keepUI();
-    const info = Object.assign({ 1: ST.file ? `${fmtT(ST.dur)} · ${ST.w}×${ST.h}` : 'ဗီဒီယို မရွေးရသေးပါ', 2: ST.subs.length ? ST.subs.length + ' segments' : '', 3: ST.subs.some(s => s.translatedText) ? targetLangSelect.value : '', 4: ST.mixed ? fmtT(ST.mixed.duration) : '', 5: '' }, extra);
+    const info = Object.assign({ 1: ST.file ? `${fmtT(ST.dur)} · ${ST.w}×${ST.h}` : 'ဗီဒီယို မရွေးရသေးပါ', 2: ST.subs.length ? ST.subs.length + ' segments' : '', 3: ST.subs.some(s => s.translatedText) ? targetLangSelect.value : '', 4: ST.mixed ? fmtT(ST.mixed.duration) : '', 5: tmTotal() }, extra);
     $$('.rs-step').forEach((d, i) => { const n = i + 1, ok = ST.done[n]; d.classList.toggle('ok', !!ok); d.querySelector('small').textContent = info[n] || ''; d.querySelector('.rs-badge').textContent = ok ? 'Completed' : 'Pending'; d.querySelector('.rs-ck').innerHTML = ok ? '<i class="fa-solid fa-check"></i>' : n; });
   }
   const mark = n => { ST.done[n] = true; tmDone(n); refreshList(); if (window.History2) History2.recapDirty(); };
