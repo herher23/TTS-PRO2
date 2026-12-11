@@ -56,7 +56,7 @@
   el.innerHTML = `
   <div id="rsList">
     <video id="rsInV" controls playsinline hidden></video>
-    <div class="rs-steps2">${STEPS.map((n, i) => `<div class="rs-step" data-s="${i + 1}" tabindex="0"><span class="rs-ck">${i + 1}</span><div class="rs-st"><b>${n}</b><small></small></div><span class="rs-badge">Pending</span></div>`).join('')}</div>
+    <div class="rs-steps2">${STEPS.map((n, i) => `<div class="rs-step" data-s="${i + 1}" tabindex="0"><span class="rs-ck">${i + 1}</span><div class="rs-st"><b>${n}</b><small></small></div><span class="rs-tp" hidden><i class="fa-solid fa-clock"></i><em></em></span><span class="rs-badge">Pending</span></div>`).join('')}</div>
     <div class="rs-tm" id="rsTm">
       <div class="rs-tmc" data-k="tr"><small>Transcribe ကြာချိန်</small><b>--:--</b></div>
       <div class="rs-tmc" data-k="vo"><small>အသံထုတ်ကြာချိန်</small><b>--:--</b></div>
@@ -355,7 +355,22 @@
       + '.rs-tmc small{display:block;font-size:12px;font-weight:700;line-height:1.6;color:var(--mute,#888)}'
       + '.rs-tmc b{display:block;margin-top:4px;font-size:20px;font-variant-numeric:tabular-nums;color:var(--ink,currentColor)}'
       + '.rs-tmc.live b{color:var(--c,#e8590c)}'
-      + '.rs-tmc[data-k=tr]{--c:#14a3bd}.rs-tmc[data-k=vo]{--c:#8b5cf6}.rs-tmc[data-k=rn]{--c:#10b981}.rs-tmc[data-k=all]{--c:#e8590c}.rs-tmc[data-k=all] b{color:#e8590c}';
+      + '.rs-tmc[data-k=tr]{--c:#14a3bd}.rs-tmc[data-k=vo]{--c:#8b5cf6}.rs-tmc[data-k=rn]{--c:#10b981}.rs-tmc[data-k=all]{--c:#e8590c}.rs-tmc[data-k=all] b{color:#e8590c}'
+      + '.rs-steps2 .rs-step{display:grid!important;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;column-gap:14px;row-gap:0}'
+      + '.rs-steps2 .rs-step .rs-ck{grid-column:1;grid-row:1/3}.rs-steps2 .rs-step .rs-st{grid-column:2;grid-row:1/3;min-width:0}'
+      + '.rs-steps2 .rs-step .rs-badge{grid-column:3;grid-row:2;justify-self:end}'
+      + '.rs-steps2 .rs-step .rs-tp{grid-column:3;grid-row:1;justify-self:end;display:inline-flex;align-items:center;gap:6px;margin-bottom:8px;padding:5px 12px;border-radius:999px;border:1px solid var(--line,rgba(128,128,128,.35));background:var(--tint,rgba(128,128,128,.07));font-size:14px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--ink,currentColor)}'
+      + '.rs-steps2 .rs-step .rs-tp[hidden]{display:none}.rs-steps2 .rs-step .rs-tp i{font-size:13px;color:#14a3bd}.rs-steps2 .rs-step .rs-tp em{font-style:normal}'
+      + '.rs-steps2 .rs-step .rs-tp.live{border-color:#e8590c}.rs-steps2 .rs-step .rs-tp.live i{color:#e8590c}'
+      // neon look of the mockup: a gradient border + soft glow per step (glow only once the step is completed)
+      + '.rs-steps2 .rs-step{--c1:#3b82f6;--c2:#8b5cf6;--ng:rgba(99,102,241,.40);--nt:rgba(99,102,241,.10);border:1.5px solid transparent;background:linear-gradient(var(--nt),var(--nt)) padding-box,linear-gradient(var(--card),var(--card)) padding-box,linear-gradient(135deg,var(--c1),var(--c2)) border-box}'
+      + '.rs-steps2 .rs-step[data-s="2"]{--c1:#3b82f6;--c2:#ec4899;--ng:rgba(168,85,247,.40);--nt:rgba(168,85,247,.10)}'
+      + '.rs-steps2 .rs-step[data-s="3"]{--c1:#06b6d4;--c2:#3b82f6;--ng:rgba(6,182,212,.40);--nt:rgba(6,182,212,.10)}'
+      + '.rs-steps2 .rs-step[data-s="4"]{--c1:#a855f7;--c2:#ec4899;--ng:rgba(217,70,239,.40);--nt:rgba(217,70,239,.10)}'
+      + '.rs-steps2 .rs-step[data-s="5"]{--c1:#facc15;--c2:#f97316;--ng:rgba(249,115,22,.40);--nt:rgba(249,115,22,.10)}'
+      + '.rs-steps2 .rs-step.ok{box-shadow:0 0 16px var(--ng),var(--shadow)}'
+      + '.rs-steps2 .rs-step.ok .rs-badge{border:1px solid rgba(31,157,91,.55)}.rs-steps2 .rs-step.ok .rs-badge::before{content:"✓ "}'
+      + '[data-theme=dark] .rs-steps2 .rs-step.ok .rs-badge{background:rgba(34,197,94,.14);color:#4ade80;border-color:rgba(74,222,128,.55)}';
     document.head.appendChild(st);
   }
   const fmtD = ms => { const s = Math.max(0, Math.round(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), p = x => String(x).padStart(2, '0'); return (h ? h + ':' + p(m) : p(m)) + ':' + p(s % 60); };
@@ -363,7 +378,10 @@
     const box = el.querySelector('#rsTm'); if (!box) return;
     const now = Date.now(); let sum = 0, any = false, live = false;
     Object.keys(TM_KEY).forEach(n => {
-      const k = TM_KEY[n], cur = TM.t0[n] ? now - TM.t0[n] : null, ms = cur != null ? cur : TM.v[k], c = box.querySelector('[data-k="' + k + '"]'); if (!c) return;
+      const k = TM_KEY[n], cur = TM.t0[n] ? now - TM.t0[n] : null, ms = cur != null ? cur : TM.v[k];
+      const card = el.querySelector('.rs-step[data-s="' + n + '"] .rs-tp'); // the clock pill on the step card
+      if (card) { card.hidden = ms == null; card.classList.toggle('live', cur != null); card.querySelector('em').textContent = ms != null ? fmtD(ms) : ''; }
+      const c = box.querySelector('[data-k="' + k + '"]'); if (!c) return;
       if (ms != null) { sum += ms; any = true; }
       if (cur != null) live = true;
       c.classList.toggle('live', cur != null); c.querySelector('b').textContent = ms != null ? fmtD(ms) : '--:--';
