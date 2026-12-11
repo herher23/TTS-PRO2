@@ -1230,6 +1230,8 @@
   // (အစုလိုက် ပြန်စစ်တဲ့ RETRY MISSING ကတော့ အပေါ်မှာ ရှိနေဆဲပါ)
   const GAP_PAD = 0.8; // retry လည်း ဒီ padding နဲ့ပဲ ဖြတ်တယ်၊ ဒါကြောင့် play box ကလည်း အတူတူပဲ ဖွင့်ပြတယ်
   let gapBuf = null, gapBufKey = '', gapItems = [], gapBusy = false;
+  const GAP_PAGE = 3;            // စာရင်းကို တစ်ခါမှာ ဒီလောက်ပဲ ပြမယ် ("နောက်ထပ်ပြမည်" နှိပ်မှ တိုးမယ်)
+  let gapShown = GAP_PAGE;
   const gapPl = { v: null, idx: -1, timer: 0, btn: null, seek: null, tt: null, a: 0, b: 0 };
   if (!document.getElementById('rsGapCss')) {
     const st = document.createElement('style'); st.id = 'rsGapCss';
@@ -1238,6 +1240,7 @@
       + '.rsg-top{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline}.rsg-tag{font-size:12px;opacity:.8}'
       + '.rsg-pl{display:flex;align-items:center;gap:10px;margin:8px 0}'
       + '.rsg-play{width:42px;height:42px;border-radius:50%;border:0;flex:none;cursor:pointer;background:linear-gradient(135deg,#ef4023,#ff7a2f);color:#fff;font-size:15px}'
+      + '.rsg-more{width:100%;margin-top:4px}'
       + '.rsg-seek{flex:1;min-width:0}.rsg-t{font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap;opacity:.85}.rsg-retry{width:100%}'
       + '#rsGapList.rsg-on{resize:vertical;overflow:auto;box-sizing:border-box;min-height:120px;padding:10px 10px 14px;border:1px dashed rgba(128,128,128,.45);border-radius:16px}'
       + '#rsGapList:not(.rsg-on){height:auto!important}';
@@ -1320,12 +1323,15 @@
     gapItems = res.missing.map(r => mk(r, 'missing')).concat(res.triedEmpty.map(r => mk(r, 'empty'))).sort((x, y) => x.a - y.a);
     const head = '<p class="rs-note">cue ' + res.cueCount + ' ခု | အသံ ' + Math.round(res.speechSec) + 's ထဲက ' + res.coveragePct.toFixed(1) + '% ကို စာနဲ့ ဖုံးထားသည်</p>';
     if (!gapItems.length) { box.innerHTML = head + '<p class="rs-note">✓ အသံရှိပြီး စာမပါတဲ့ အပိုင်း မတွေ့ပါ။</p>'; return; }
-    box.innerHTML = head + gapItems.map((g, i) => {
+    gapShown = Math.max(GAP_PAGE, Math.min(gapShown, gapItems.length));
+    const shownNote = gapItems.length > gapShown ? '<p class="rs-note">စုစုပေါင်း ' + gapItems.length + ' နေရာထဲက ' + gapShown + ' ခု ပြထားသည်</p>' : '';
+    box.innerHTML = head + shownNote + gapItems.slice(0, gapShown).map((g, i) => {
       const r = gapRange(g), tag = (g.kind === 'empty' ? 'ပြန်ကြိုးစားပြီး (' + g.tries + ' ကြိမ်) စာမရသေး' + (g.tries >= 3 ? ' — BGM / အသံတိတ် ဖြစ်နိုင်' : '') : 'အသံရှိပြီး စာမပါ') + (g.failed ? ' · provider error ဖြစ်ခဲ့သည်' : '');
       return '<div class="rsg-item" data-i="' + i + '"><div class="rsg-top"><b>' + formatTime(g.a) + ' – ' + formatTime(g.b) + ' (အသံ ' + Math.max(1, Math.round(g.sec)) + 's)</b><span class="rsg-tag">' + tag + '</span></div>'
         + '<div class="rsg-pl"><button type="button" class="rsg-play" aria-label="Play">' + gapIcon('play') + '</button><input type="range" class="rsg-seek" min="0" max="1000" step="1" value="0" aria-label="Seek"><span class="rsg-t">0:00 / ' + fmtT(r.b - r.a) + '</span></div>'
         + '<button type="button" class="rs-btn rsg-retry">' + (g.tries >= 1 ? 'RETRY (အသံချဲ့ + အပိုင်းတို)' : 'RETRY') + '</button></div>';
-    }).join('');
+    }).join('') + (gapItems.length > gapShown
+      ? '<button type="button" class="rs-btn rsg-more">နောက်ထပ် ' + Math.min(GAP_PAGE, gapItems.length - gapShown) + ' ခု ပြမည် (ကျန် ' + (gapItems.length - gapShown) + ')</button>' : '');
   }
 
   async function gapRetry(i, row) {
@@ -1404,6 +1410,7 @@
     rsgSync();
     new MutationObserver(rsgSync).observe(list, { childList: true });
     list.addEventListener('click', e => {
+      if (e.target.closest && e.target.closest('.rsg-more')) { if (gapBusy) return; gapShown += GAP_PAGE; gapScan(false).catch(() => {}); return; }
       const x = rowOf(e.target); if (!x) return;
       if (e.target.closest('.rsg-play')) gapPlay(x.i, x.ui);
       else if (e.target.closest('.rsg-retry')) gapRetry(x.i, x.row);
@@ -1414,7 +1421,7 @@
       gapPlay(x.i, x.ui, f);   // ဆွဲလိုက်တဲ့နေရာကနေ ဆက်ဖွင့်မယ်
     });
     $('#rsGapScan').addEventListener('click', async e => {
-      const b = e.currentTarget; if (gapBusy) return; b.disabled = true;
+      const b = e.currentTarget; if (gapBusy) return; b.disabled = true; gapShown = GAP_PAGE;
       try { await gapScan(true); } catch (err) { log('✗ ' + ((err && err.message) || err)); $('#rsGapList').innerHTML = '<p class="rs-note">⚠ စစ်မရပါ — အောက်က log ကို ကြည့်ပါ</p>'; }
       finally { b.disabled = false; }
     });
