@@ -118,7 +118,7 @@
         <p class="rs-note">အပေါ်က ကျား/မ ခွဲတာနဲ့ သီးသန့်ပါ။ စာကြောင်းတစ်ကြောင်းစီအောက်က ရွေးချယ်စရာ box ထဲမှာ ဇာတ်ကြောင်း / လူကြီး / ၇ နှစ်ကလေး / ဇာတ်ကောင် (ကျား၊ မ) ကို ရွေးပါ။ AI နဲ့ တစ်ခါတည်း ခွဲခိုင်းလို့လည်း ရတယ်။ မခွဲထားတဲ့ စာကြောင်းတွေကို Step 4 မှာ ပင်မအသံနဲ့ ဖတ်ပါမယ်။ (Chunk Size ကို ဂဏန်းရိုက်ရင် Part စာရင်း ပေါ်လာပါမယ်၊ Prompt copy / Import က ရွေးထားတဲ့ Part ကိုပဲ သုံးပါတယ်။ Auto = ကြိုက်သလောက် တစ်ခါတည်း)</p>
         <div class="rs-grid"><label>Chunk Size<input id="rsCastChunk" type="number" min="1" step="1" inputmode="numeric" class="rs-in" placeholder="Auto"></label><label id="rsCastPartBox" hidden>Part<select id="rsCastPart" class="rs-in"></select></label></div>
         <div class="rs-links"><button id="rsCastAi" class="rs-btn" type="button">AI နဲ့ ၈ မျိုး ခွဲမယ်</button><button id="rsCastCp" class="rs-btn" type="button">Prompt copy</button><button id="rsCastClr" class="rs-btn" type="button">ဇာတ်ကောင် ခွဲထားတာ ရှင်းမယ်</button></div>
-        <textarea class="rs-in" data-castpaste rows="3" placeholder='Manual: ပြင်ပ AI ကပေးတဲ့ ["NM","AF","KM","CF", ...] ကို ဒီမှာ paste လုပ်ပါ'></textarea>
+        <textarea class="rs-in" data-castpaste rows="3" placeholder='Manual: ပြင်ပ AI ကပေးတဲ့ [{"id":1,"code":"NM"},{"id":2,"code":"AF"}, ...] (သို့) ["NM","AF", ...] ကို ဒီမှာ paste လုပ်ပါ'></textarea>
         <button id="rsCastImp" class="rs-btn" type="button">Import ဇာတ်ကောင်</button>
       </div>
       <div id="rsTlRep" class="rs-rep"></div><div id="rsSegs3" class="rs-segs"></div></section>
@@ -1601,7 +1601,7 @@
   rsChunkIn.addEventListener('input', () => { if (castChunkIn.value !== rsChunkIn.value) castChunkIn.value = rsChunkIn.value; refreshCastParts(); });
   castChunkIn.addEventListener('input', () => { if (rsChunkIn.value !== castChunkIn.value) { rsChunkIn.value = castChunkIn.value; rsChunkIn.dispatchEvent(new Event('input', { bubbles: true })); } refreshCastParts(); });
 
-  function buildCastPrompt(a, b) {
+  function buildCastPrompt(a, b, withIds) {
     const part = ST.subs.slice(a, b), prev = ST.subs.slice(Math.max(0, a - 4), a);
     return 'You label the lines of a movie / drama recap so that every line can be read by the right voice actor.\n' +
       'For each numbered line decide WHO SPEAKS it and answer with a two-letter CODE: the first letter = the kind of speaker, the second letter = M (male) or F (female).\n' +
@@ -1609,7 +1609,8 @@
       'So the only valid codes are: "NM", "NF", "AM", "AF", "KM", "KF", "CM", "CF". Narration is "NM" unless the line clearly shows a woman is telling the story ("NF").\n' +
       'Use the story context: pronouns, names, titles (father, boss, wife, little girl ...), forms of address, ages and who is being spoken to. Every line shows the original text and, after "||", the Burmese translation. If you are not sure, answer "NM".\n' +
       (prev.length ? '\nEarlier lines, only for context (already labelled):\n' + prev.map(s => '[' + (castOf(s) || 'nm').toUpperCase() + '] ' + (s.textLines || []).join(' ').trim()).join('\n') + '\n' : '') +
-      '\nReturn ONLY a JSON array with exactly ' + part.length + ' strings, in the same order as the lines below. Every item must be one of the 8 codes. No explanation.\n\nLines:\n' + part.map((s, i) => lineForRole(s, i)).join('\n');
+      (withIds ? '\nReturn ONLY a JSON array with exactly ' + part.length + ' objects, one per line below, in the same order, like [{"id":1,"code":"NM"},{"id":2,"code":"AF"}]. "id" is the line number shown before each line below (1 to ' + part.length + ') and "code" is one of the 8 codes. Count the objects before you answer: never merge two lines, never split one line, never skip a number and never add extra items. No explanation.\n\nLines:\n'
+        : '\nReturn ONLY a JSON array with exactly ' + part.length + ' strings, in the same order as the lines below. Every item must be one of the 8 codes. No explanation.\n\nLines:\n') + part.map((s, i) => lineForRole(s, i)).join('\n');
   }
   function parseCast(raw, n) {
     let t = String(raw).trim().replace(/^```[a-z]*\s*/i, '').replace(/```\s*$/, '').trim().replace(/[\u201c\u201d]/g, '"'), arr = null;
@@ -1622,7 +1623,10 @@
       const v = String(x && typeof x === 'object' ? (x.cast || x.code || x.role || x.speaker || x.r || '') : x).toUpperCase().replace(/[^A-Z]/g, ''), k = v.slice(0, 2).toLowerCase();
       if (CAST_KEYS.includes(k)) return k; if (v === 'N') return 'nm'; if (v === 'M' || v === 'MALE') return 'cm'; if (v === 'F' || v === 'FEMALE') return 'cf'; return 'nm';
     };
-    if (arr.length !== n) throw new Error('စာကြောင်းရေ မကိုက်ပါ — ပါလာတာ ' + arr.length + ' ခု၊ လိုတာ ' + n + ' ခု');
+    if (arr.length && arr.every(x => x && typeof x === 'object' && x.id !== undefined && isFinite(+x.id))) { // answer with ids: match line by line, a missing / extra item does not matter
+      const out = new Array(n).fill(''); arr.forEach(x => { const i = Math.round(+x.id) - 1; if (i >= 0 && i < n) out[i] = one(x); }); return out;
+    }
+    if (arr.length !== n) throw new Error('စာကြောင်းရေ မကိုက်ပါ — ပါလာတာ ' + arr.length + ' ခု၊ လိုတာ ' + n + ' ခု။ Prompt copy ကို အသစ်ပြန်ယူပြီး (id ပါတဲ့ ပုံစံ) ChatGPT မှာ ထပ်လုပ်ပါ');
     return arr.map(one);
   }
   function castApplied(src) {
@@ -1641,12 +1645,12 @@
     prog('Step 3 · ဇာတ်ကောင် ခွဲပြီး ✓', 1, n + ' စာကြောင်း'); castApplied('AI က ခွဲပြီး');
   });
   run('#rsCastCp', async () => {
-    if (needTr()) return; const p = buildCastPrompt(...castPartRange()), ok = await copyText(p);
+    if (needTr()) return; const p = buildCastPrompt(...castPartRange(), true), ok = await copyText(p);
     log(ok ? '✓ Prompt copy လုပ်ပြီး (' + p.length + ' စာလုံး) — ChatGPT / Gemini မှာ paste လုပ်ပြီး ထွက်လာတဲ့ JSON ကို အောက်မှာ paste လုပ်ပါ' : '⚠ Auto copy မရပါ — ကိုယ်တိုင် copy လုပ်ပါ');
   });
   run('#rsCastImp', async () => {
     if (needTr()) return; const box = $('[data-castpaste]'), [from, to] = castPartRange(), cs = parseCast(box.value, to - from);
-    cs.forEach((c, i) => { ST.subs[from + i].cast = c; }); box.value = ''; castApplied('Import ပြီး');
+    cs.forEach((c, i) => { if (c) ST.subs[from + i].cast = c; }); const miss = cs.filter(c => !c).length; box.value = ''; castApplied('Import ပြီး' + (miss ? ' (အဖြေမှာ မပါတဲ့ စာကြောင်း ' + miss + ' ကြောင်းကို မပြောင်းထားပါ)' : ''));
   });
   $('#rsCastClr').addEventListener('click', () => { ST.subs.forEach(s => { delete s.cast; }); castRefresh(); castChanged(); log('ဇာတ်ကောင် ခွဲထားတာ အားလုံး ရှင်းပြီး'); });
 
