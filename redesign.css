@@ -287,14 +287,14 @@ html[data-theme] main button.vo-fs{flex:none;min-height:38px;padding:0 12px;back
 .rs-ibar .rs-tab.on i{background:var(--grad);color:#fff;box-shadow:0 6px 16px rgba(229,50,45,.3)}
 
 /* Recap Studio: progress card (label + bar + number), sticks above the bottom bar while a job runs */
-.rs-pg{position:sticky;bottom:calc(92px + env(safe-area-inset-bottom));z-index:6;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px 12px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:6px}
+.rs-pg{position:sticky;bottom:calc(6px + env(safe-area-inset-bottom));z-index:6;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:7px 12px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:4px}
 .rs-pgh{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
 .rs-pgh b{font-size:13.5px;min-width:0;flex:1}
 #rsPgX{display:none;align-self:center;margin:-8px -8px -8px 0;padding:8px 10px;font-size:14px;line-height:1;color:var(--mute);cursor:pointer}
 .rs-pg.full,.rs-pg.err{cursor:pointer}.rs-pg.full #rsPgX,.rs-pg.err #rsPgX{display:block}
 .rs-pg{transition:opacity .3s,transform .3s}.rs-pg.bye{opacity:0;transform:translateY(10px);pointer-events:none}
-#rsPgN{font-size:18px;font-weight:800;color:var(--b1);font-variant-numeric:tabular-nums;flex:none}
-.rs-pg small{font-size:12px;color:var(--mute);min-height:1.2em}
+#rsPgN{font-size:16px;font-weight:800;color:var(--b1);font-variant-numeric:tabular-nums;flex:none}
+.rs-pg small{font-size:11.5px;line-height:1.25;color:var(--mute);min-height:1.25em}.rs-pg .rs-bar{height:6px}
 .rs-pg.busy .rs-bar i{width:38%!important;animation:rsInd 1.3s ease-in-out infinite}
 .rs-pg.err .rs-bar i{background:#d64545}.rs-pg.err #rsPgN{color:#d64545}
 @keyframes rsInd{0%{transform:translateX(-100%)}100%{transform:translateX(270%)}}
@@ -729,3 +729,9 @@ html[data-theme] .rs-dl,html[data-theme] a.rs-dl{background:linear-gradient(110d
   html[data-theme] .rs .rs-steps2 .rs-step .rs-badge{font-size:12px!important;padding:6px 10px!important}
 }
 @media(prefers-reduced-motion:reduce){html[data-theme] *,html[data-theme] *::before,html[data-theme] *::after{transition:none!important;animation:none!important}}
+
+/* Step 4 · ဇာတ်ကောင် ၈ မျိုး: ▶ Play test button at the end of every row */
+.rs-ctest{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:42px;margin:6px 0 10px;padding:8px 20px;border:0;border-radius:999px;background:var(--grad);color:#fff;font:inherit;font-size:13.5px;font-weight:700;cursor:pointer;-webkit-tap-highlight-color:transparent}
+html[data-theme] .rs-ctest{background:linear-gradient(90deg,var(--nx-blue),var(--nx-purple),var(--nx-pink));color:#fff;border:0;border-radius:999px}
+.rs-ctest:disabled{opacity:.65}
+html[data-theme] .rs-ctest.on{background:#20234A;box-shadow:inset 0 0 0 1.5px var(--nx-pink)}

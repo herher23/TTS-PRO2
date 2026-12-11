@@ -1662,7 +1662,7 @@
     const box = $('#rsCastRows'); if (!box || box.children.length) return;
     box.innerHTML = CAST.map(([k, t, , p0]) => {
       const p = castSaved.p && isFinite(castSaved.p[k]) ? +castSaved.p[k] : p0;
-      return `<div class="rs-crow" data-cast-k="${k}"><label>${t} အသံ<select class="rs-in" data-cast-v="${k}"></select></label><label>${t} Pitch <b data-cast-o="${k}"></b> semitone<input type="range" data-cast-p="${k}" min="-8" max="10" step="0.5" value="${p}"></label></div>`;
+      return `<div class="rs-crow" data-cast-k="${k}"><label>${t} အသံ<select class="rs-in" data-cast-v="${k}"></select></label><label>${t} Pitch <b data-cast-o="${k}"></b> semitone<input type="range" data-cast-p="${k}" min="-8" max="10" step="0.5" value="${p}"></label><button type="button" class="rs-ctest" data-cast-t="${k}" aria-label="${t} အသံ နားထောင်မယ်"><i class="fa-solid fa-play"></i> Play test</button></div>`;
     }).join('');
     castPaintPitch();
   }
@@ -1697,6 +1697,51 @@
     for (let i = 0; i < n; i++) { const p = i * fac, j = Math.floor(p), r = p - j; o[i] = j + 1 < f.length ? f[j] * (1 - r) + f[j + 1] * r : f[f.length - 1]; }
     return o;
   }
+  // ---- Step 4 · ▶ Play test on each of the 8 kinds: a short sample line with THIS row's voice + its semitone pitch + the current Speed / Pitch (Hz) ----
+  // Same path as the real voice over (Edge speed / pitch -> Microsoft prosody, other voices -> playbackRate, then castShift), so what you hear is what the render gets.
+  const CAST_SAMPLE = 'မင်္ဂလာပါ။ ဒီအသံနဲ့ ဇာတ်လမ်းကို ပြောပြပါမယ်။';
+  let ctPlay = null, ctBusy = false;
+  const ctIcon = (b, st) => { b.classList.toggle('on', st === 'play'); b.disabled = st === 'load'; b.innerHTML = st === 'load' ? '<i class="fa-solid fa-spinner fa-spin"></i> ပြင်နေသည်...' : st === 'play' ? '<i class="fa-solid fa-stop"></i> ရပ်မယ်' : '<i class="fa-solid fa-play"></i> Play test'; };
+  const ctStop = () => {
+    if (ctPlay) { const p = ctPlay; ctPlay = null; try { p.src.onended = null; p.src.stop(); } catch (e) { /* already stopped */ } try { p.ctx.close(); } catch (e) { /* closed */ } }
+    if (!ctBusy) $$('[data-cast-t]').forEach(b => ctIcon(b, 'idle'));
+  };
+  async function castTest(k, btn) {
+    if (ctBusy) return;
+    if (ctPlay && ctPlay.k === k) return ctStop(); // second tap on the playing row = stop
+    const gen = $('#rsVo'); if (gen && gen.disabled) return log('⚠ အသံထုတ်နေတုန်း Play test မနားထောင်နိုင်ပါ — ပြီးမှ ပြန်နှိပ်ပါ');
+    fillCastVoices(); const v = castVoice(k); if (!v) return log('⚠ ' + castLabel(k) + ' အသံ ရွေးပါ');
+    ctStop(); ctBusy = true; ctIcon(btn, 'load');
+    const edge = /^edge:/.test(v), isNara = /^nara:/.test(v);
+    let ctx = null; // made inside the tap, so the phone lets it play
+    try {
+      ctx = new (window.AudioContext || window.webkitAudioContext)(); try { ctx.resume(); } catch (e) { /* resumes on play */ }
+      readTtsSettings();
+      const speed = +speedSlider.value || 1, hz = +(($('[data-k="vpitch"]') || {}).value) || 0;
+      ttsAborted = false;
+      let r;
+      if (isNara) {
+        const T = window.NaraTTS; if (!T || typeof T.preview !== 'function') throw new Error('nara.js မတွေ့ပါ');
+        const nid = v.slice(5);
+        if (typeof T.isCached === 'function' && !(await T.isCached(nid))) throw new Error('ဒီ Nara voice ကို ဖုန်းထဲ မဒေါင်းရသေးပါ — Voice Over ရဲ့ အသံရွေးတဲ့စာရင်းထဲက ဒေါင်းခလုတ်နဲ့ အရင်ဒေါင်းပါ');
+        r = await T.preview(nid, () => { /* progress is not needed here */ });
+      } else {
+        if (typeof setEdgeProsody === 'function') setEdgeProsody(edge ? clamp(Math.round((speed - 1) * 100), -50, 100) : 0, edge ? hz : 0);
+        try { r = await synthesizeChunk(CAST_SAMPLE, v); } finally { if (typeof setEdgeProsody === 'function') setEdgeProsody(0, 0); }
+      }
+      const i16 = new Int16Array(r.pcmBuffer, 0, r.pcmBuffer.byteLength >> 1), f = new Float32Array(i16.length);
+      for (let j = 0; j < i16.length; j++) f[j] = i16[j] / 32768;
+      const fx = castShift(f, castPitch(k)), buf = ctx.createBuffer(1, fx.length, r.sampleRate); buf.copyToChannel(fx, 0);
+      const src = ctx.createBufferSource(); src.buffer = buf; src.playbackRate.value = edge ? 1 : speed; src.connect(ctx.destination);
+      src.onended = () => { if (ctPlay && ctPlay.src === src) ctStop(); };
+      src.start(); ctPlay = { src, ctx, k }; ctIcon(btn, 'play');
+    } catch (e) {
+      try { if (ctx) ctx.close(); } catch (e2) { /* closed */ }
+      ctIcon(btn, 'idle'); log('✗ Play test (' + castLabel(k) + '): ' + ((e && e.message) || e) + (edge ? ' (Edge Worker URL ထည့်ထားလား စစ်ပါ)' : isNara ? '' : ' (Gemini key ထည့်ထားလား စစ်ပါ)'));
+    } finally { ctBusy = false; }
+  }
+  $('#rsCastRows').addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-cast-t]'); if (b) castTest(b.dataset.castT, b); });
+  $('#rsCastOn').addEventListener('change', ctStop);
 
   run('#rsVo', async () => {
     await layoutJob;
