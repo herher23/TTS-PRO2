@@ -57,6 +57,12 @@
   <div id="rsList">
     <video id="rsInV" controls playsinline hidden></video>
     <div class="rs-steps2">${STEPS.map((n, i) => `<div class="rs-step" data-s="${i + 1}" tabindex="0"><span class="rs-ck">${i + 1}</span><div class="rs-st"><b>${n}</b><small></small></div><span class="rs-badge">Pending</span></div>`).join('')}</div>
+    <div class="rs-tm" id="rsTm">
+      <div class="rs-tmc" data-k="tr"><small>Transcribe ကြာချိန်</small><b>--:--</b></div>
+      <div class="rs-tmc" data-k="vo"><small>အသံထုတ်ကြာချိန်</small><b>--:--</b></div>
+      <div class="rs-tmc" data-k="rn"><small>Render ကြာချိန်</small><b>--:--</b></div>
+      <div class="rs-tmc" data-k="all"><small>စုစုပေါင်းကြာချိန်</small><b>--:--</b></div>
+    </div>
   </div>
   <div id="rsPage" hidden>
     <div class="rs-ph"><div id="rsBack" class="rs-back" tabindex="0"><i class="fa-solid fa-arrow-left"></i></div><b id="rsPT"></b></div>
@@ -337,14 +343,47 @@
     if (p == null) { pgShow().classList.add('busy'); $('#rsBar').style.width = ''; setTxt('#rsPgN', '…'); } else bar(p);
   };
   const failBar = () => { try { showPrev(); } catch (e) { /* preview helper not ready */ } const pg = pgShow(); pg.classList.remove('busy'); pg.classList.add('err'); setTxt('#rsPgD', 'မအောင်မြင်ပါ — အောက်က log ကို ကြည့်ပါ'); };
+  // ---- ကြာချိန် panel (Step list): Transcribe · အသံထုတ် · Render · စုစုပေါင်း ----
+  // run() starts the clock when the Step 2 / 4 / 5 button is pressed and mark(n) stops it (job finished OK).
+  // A job that is stopped or fails without reaching mark() leaves no time behind.
+  const TM = { v: {}, t0: {}, iv: 0 }, TM_KEY = { 2: 'tr', 4: 'vo', 5: 'rn' }, TM_RUN = { '#rsTr': 2, '#rsVo': 4, '#rsRender': 5, '#rsFast': 5 };
+  if (!document.getElementById('rsTmCss')) {
+    const st = document.createElement('style'); st.id = 'rsTmCss';
+    st.textContent = '.rs-tm{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:14px 0 0;padding:12px;border:1px solid var(--line,rgba(128,128,128,.35));border-radius:18px;background:var(--card,rgba(128,128,128,.07))}'
+      + '@media(min-width:560px){.rs-tm{grid-template-columns:repeat(4,1fr)}}'
+      + '.rs-tmc{min-width:0;padding:10px 12px;border:1px solid var(--line,rgba(128,128,128,.35));border-left:4px solid var(--c,#999);border-radius:14px;background:var(--tint,rgba(128,128,128,.07))}'
+      + '.rs-tmc small{display:block;font-size:12px;font-weight:700;line-height:1.6;color:var(--mute,#888)}'
+      + '.rs-tmc b{display:block;margin-top:4px;font-size:20px;font-variant-numeric:tabular-nums;color:var(--ink,currentColor)}'
+      + '.rs-tmc.live b{color:var(--c,#e8590c)}'
+      + '.rs-tmc[data-k=tr]{--c:#14a3bd}.rs-tmc[data-k=vo]{--c:#8b5cf6}.rs-tmc[data-k=rn]{--c:#10b981}.rs-tmc[data-k=all]{--c:#e8590c}.rs-tmc[data-k=all] b{color:#e8590c}';
+    document.head.appendChild(st);
+  }
+  const fmtD = ms => { const s = Math.max(0, Math.round(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), p = x => String(x).padStart(2, '0'); return (h ? h + ':' + p(m) : p(m)) + ':' + p(s % 60); };
+  const tmPaint = () => {
+    const box = el.querySelector('#rsTm'); if (!box) return;
+    const now = Date.now(); let sum = 0, any = false, live = false;
+    Object.keys(TM_KEY).forEach(n => {
+      const k = TM_KEY[n], cur = TM.t0[n] ? now - TM.t0[n] : null, ms = cur != null ? cur : TM.v[k], c = box.querySelector('[data-k="' + k + '"]'); if (!c) return;
+      if (ms != null) { sum += ms; any = true; }
+      if (cur != null) live = true;
+      c.classList.toggle('live', cur != null); c.querySelector('b').textContent = ms != null ? fmtD(ms) : '--:--';
+    });
+    const t = box.querySelector('[data-k="all"]'); t.classList.toggle('live', live); t.querySelector('b').textContent = any ? fmtD(sum) : '--:--';
+  };
+  const tmTick = () => { tmPaint(); if (!Object.keys(TM.t0).length) { clearInterval(TM.iv); TM.iv = 0; } };
+  const tmStart = n => { TM.t0[n] = Date.now(); if (!TM.iv) TM.iv = setInterval(tmTick, 1000); tmPaint(); };
+  const tmDone = n => { if (!TM.t0[n]) return; TM.v[TM_KEY[n]] = Date.now() - TM.t0[n]; delete TM.t0[n]; tmPaint(); };
+  const tmAbort = n => { if (TM.t0[n]) { delete TM.t0[n]; tmPaint(); } };
+  const tmReset = () => { TM.v = {}; TM.t0 = {}; tmPaint(); };
+  tmPaint();
   const run = (id, fn) => $(id).addEventListener('click', async e => {
-    const b = e.currentTarget, use = pgUse; b.disabled = true; pgBusy++;
+    const b = e.currentTarget, use = pgUse, tn = TM_RUN[id]; b.disabled = true; pgBusy++; if (tn) tmStart(tn);
     try { await fn(); } catch (err) {
       log('✗ ' + ((err && err.message) || err));
       if (pgUse === use) { setTxt('#rsPgL', 'အလုပ် မပြီးပါ'); setTxt('#rsPgN', ''); $('#rsBar').style.width = '0%'; } // don't show the error under an older job's name
       failBar();
     } finally {
-      b.disabled = false; pgBusy--;
+      b.disabled = false; pgBusy--; if (tn) tmAbort(tn);
       const c = $('#rsPg').classList;
       // finished, stopped or ended early: hide soon. A job that never touched the card leaves a still-moving bar alone.
       if (!pgBusy && !$('#rsPg').hidden && !c.contains('err') && (pgUse !== use || !c.contains('busy'))) pgLater(c.contains('full') ? 2500 : 3500);
@@ -563,7 +602,7 @@
     const info = Object.assign({ 1: ST.file ? `${fmtT(ST.dur)} · ${ST.w}×${ST.h}` : 'ဗီဒီယို မရွေးရသေးပါ', 2: ST.subs.length ? ST.subs.length + ' segments' : '', 3: ST.subs.some(s => s.translatedText) ? targetLangSelect.value : '', 4: ST.mixed ? fmtT(ST.mixed.duration) : '', 5: '' }, extra);
     $$('.rs-step').forEach((d, i) => { const n = i + 1, ok = ST.done[n]; d.classList.toggle('ok', !!ok); d.querySelector('small').textContent = info[n] || ''; d.querySelector('.rs-badge').textContent = ok ? 'Completed' : 'Pending'; d.querySelector('.rs-ck').innerHTML = ok ? '<i class="fa-solid fa-check"></i>' : n; });
   }
-  const mark = n => { ST.done[n] = true; refreshList(); if (window.History2) History2.recapDirty(); };
+  const mark = n => { ST.done[n] = true; tmDone(n); refreshList(); if (window.History2) History2.recapDirty(); };
   function go(n) {
     pgTidy(); $('#rsList').hidden = true; $('#rsPage').hidden = false; $('#rsPT').textContent = `Step ${n} · ${STEPS[n - 1]}`;
     $$('#rsPage section').forEach(s => { s.hidden = +s.dataset.p !== n; }); syncAll(); if (n === 1) edShow(); else edV.pause(); if (n === 3 && !$('#rsTlManual').hidden) refreshParts(); if (n === 3) { try { refreshRoleParts(); } catch (e) { /* role card not ready yet */ } } if (n === 5) drawPrev(); xPage(n);
@@ -597,7 +636,7 @@
   // ---- 1 Import ----
   $('#rsFile').addEventListener('change', e => {
     const f = e.target.files[0]; if (!f) return;
-    Object.assign(ST, { file: f, subs: [], mixed: null, plan: [], cues: [], done: {}, hid: null, srcDur: 0, clips: [], subSig: null, keep: false, keepInfo: null }); dropVoices(); renderSegs(); clearCover();
+    Object.assign(ST, { file: f, subs: [], mixed: null, plan: [], cues: [], done: {}, hid: null, srcDur: 0, clips: [], subSig: null, keep: false, keepInfo: null }); dropVoices(); renderSegs(); clearCover(); tmReset();
     if (ST.url) URL.revokeObjectURL(ST.url); ST.url = URL.createObjectURL(f);
     $('#rsInV').hidden = true; pv.src = ST.url; pv.load(); // the edited preview now lives inside Step 1
     prog('Step 1 · ဗီဒီယို ဖတ်နေသည်', null, f.name);
@@ -712,7 +751,7 @@
   // ---- editing (every change goes through setClips so Undo / Redo and "results are now stale" work in one place) ----
   const needsReset = next => !!((ST.subs.length || ST.mixed) && sigOf(next) !== (ST.subSig || fullSig()));
   function invalidate() {
-    ST.subs = []; ST.mixed = null; ST.plan = []; ST.cues = []; ST.subSig = null; ST.keep = false; ST.keepInfo = null; dropVoices(); [2, 3, 4, 5].forEach(n => { delete ST.done[n]; });
+    ST.subs = []; ST.mixed = null; ST.plan = []; ST.cues = []; ST.subSig = null; ST.keep = false; ST.keepInfo = null; dropVoices(); [2, 3, 4, 5].forEach(n => { delete ST.done[n]; }); tmReset();
     renderSegs(); log('⚠ Timeline ပြောင်းသွားလို့ Step 2–5 ကို ပြန်လုပ်ရပါမယ်');
   }
   function afterEdit() {
@@ -3509,7 +3548,7 @@
       if (S.cover) { const c = coverCanvas(320); ST.thumb = c.toDataURL('image/jpeg', 0.7); }
       const blobOf = async u => { try { return u ? await (await fetch(u)).blob() : null; } catch (e) { return null; } };
       const n = Object.keys(ST.done).length;
-      return { id: ST.hid, tool: 'recap', title: ST.file ? ST.file.name.replace(/\.[^.]+$/, '') : 'Untitled Project', meta: n + '/5 steps', dur: ST.dur, w: ST.w, h: ST.h, done: { ...ST.done }, thumb: ST.thumb || '', srcDur: ST.srcDur, clips: JSON.parse(JSON.stringify(ST.clips)), subSig: ST.subSig, keep: ST.keep, keepInfo: ST.keepInfo,
+      return { id: ST.hid, tool: 'recap', title: ST.file ? ST.file.name.replace(/\.[^.]+$/, '') : 'Untitled Project', meta: n + '/5 steps', dur: ST.dur, w: ST.w, h: ST.h, done: { ...ST.done }, tm: { ...TM.v }, thumb: ST.thumb || '', srcDur: ST.srcDur, clips: JSON.parse(JSON.stringify(ST.clips)), subSig: ST.subSig, keep: ST.keep, keepInfo: ST.keepInfo,
         cover: ST.coverBlob || null, coverDur: S.coverDur, coverFit: S.coverFit, coverTexts: S.coverTexts.filter(t => t.text.trim()).map(t => ({ ...t })),
         subs: JSON.parse(JSON.stringify(ST.subs)), plan: ST.plan, cues: ST.cues, vo: await blobOf(ST.voUrl), out: await blobOf(ST.outUrl),
         src: ST.file && ST.file.size <= 120 * 1048576 ? ST.file : null, srcName: ST.file ? ST.file.name : '' };
@@ -3537,7 +3576,7 @@
         for (const t of S.coverTexts) await loadFont(t.font);
         drawPrev();
       }
-      showPrev(); renderSegs(); refreshList(); log('✓ History ကနေ project ပြန်ဖွင့်ပြီး');
+      TM.v = { ...(rec.tm || {}) }; TM.t0 = {}; tmPaint(); showPrev(); renderSegs(); refreshList(); log('✓ History ကနေ project ပြန်ဖွင့်ပြီး');
     }
   };
 })();
