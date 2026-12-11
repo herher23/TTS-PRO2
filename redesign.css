@@ -631,3 +631,101 @@ html[data-theme] main #rsTlManual #rsPart:focus,html[data-theme] main #rsTlManua
 html[data-theme] main #rsTlManual #rsImport{border-radius:20px!important;border:1.5px solid rgba(255,255,255,.35)!important;
   background:linear-gradient(180deg,rgba(255,255,255,.3),rgba(255,255,255,0) 52%),linear-gradient(100deg,var(--nx-blue),var(--nx-purple))!important;
   box-shadow:0 0 16px rgba(70,70,255,.55),inset 0 1px 1px rgba(255,255,255,.55)!important}
+
+/* ======================================================================
+   NEO-YANGON UNIFIED NEON THEME — final override
+   Keeps the existing HTML, IDs, JavaScript handlers and app workflows intact.
+   ====================================================================== */
+:root{
+  color-scheme:dark;
+  --nx-bg:#08091C;--nx-bg2:#0C0E2E;--nx-card:#11132D;
+  --nx-purple:#8B00FF;--nx-pink:#FF00C8;--nx-blue:#008CFF;
+  --nx-green:#00E5A8;--nx-orange:#FF7A00;
+  --nx-white:#F4F2FF;--nx-muted:#B8B9D8;
+  --b1:var(--nx-purple);--b2:var(--nx-blue);
+  --grad:linear-gradient(115deg,var(--nx-blue),var(--nx-purple) 55%,var(--nx-pink));
+  --bg:var(--nx-bg);--card:var(--nx-card);--ink:var(--nx-white);
+  --mute:var(--nx-muted);--line:rgba(139,0,255,.42);
+  --tint:#10132D;--tint2:#17143B;--tline:rgba(0,140,255,.5);
+  --shadow:0 0 22px rgba(92,54,255,.16),0 10px 28px rgba(0,0,0,.28);
+  --navbg:#0D1028;
+}
+html[data-theme],html[data-theme=light],html[data-theme=dark]{color-scheme:dark!important}
+html[data-theme] body{
+  background-color:var(--nx-bg)!important;color:var(--nx-white)!important;
+  background-image:radial-gradient(ellipse at 8% 0%,rgba(0,140,255,.18),transparent 34%),
+    radial-gradient(ellipse at 96% 8%,rgba(139,0,255,.2),transparent 38%),
+    radial-gradient(ellipse at 50% 100%,rgba(255,0,200,.09),transparent 42%)!important;
+}
+html[data-theme] .holo-glass,html[data-theme] .rs-card,html[data-theme] .kcard,
+html[data-theme] .hist-card,html[data-theme] .nv-box,html[data-theme] .vo-gen,
+html[data-theme] .vo-player,html[data-theme] .vo-final{
+  color:var(--nx-white)!important;background:linear-gradient(145deg,rgba(20,19,54,.96),rgba(9,12,35,.97))!important;
+  border:1px solid rgba(139,0,255,.48)!important;box-shadow:var(--shadow),inset 0 1px rgba(255,255,255,.045)!important;
+  backdrop-filter:blur(14px)!important;
+}
+html[data-theme] main,html[data-theme] main section{color:var(--nx-white)}
+html[data-theme] main h1,html[data-theme] main h2,html[data-theme] main h3,
+html[data-theme] main label,html[data-theme] .rs-st b,html[data-theme] .rs-ph b{color:var(--nx-white)!important}
+html[data-theme] .text-white,html[data-theme] [class*="text-white"]{color:var(--nx-white)!important}
+html[data-theme] .text-slate-400,html[data-theme] .text-gray-400,
+html[data-theme] .text-zinc-400,html[data-theme] .text-neutral-400{color:var(--nx-muted)!important}
+html[data-theme] input,html[data-theme] textarea,html[data-theme] select,
+html[data-theme] .rs-in,html[data-theme] .rs-seg{
+  color:var(--nx-white)!important;background:#090D27!important;
+  border:1px solid rgba(0,140,255,.48)!important;border-radius:14px!important;
+}
+html[data-theme] input::placeholder,html[data-theme] textarea::placeholder{color:#9298C5!important;opacity:1}
+html[data-theme] input:focus,html[data-theme] textarea:focus,html[data-theme] select:focus{
+  outline:2px solid rgba(139,0,255,.62)!important;outline-offset:1px;border-color:var(--nx-pink)!important;
+}
+/* Unified neon buttons; preserve special voice / stop / card controls. */
+html[data-theme] main button:not(.nv-card):not(.rs-stop):not(.rs-ic){
+  border-radius:16px!important;font-weight:700;transition:transform .16s ease,filter .16s ease,box-shadow .16s ease;
+}
+html[data-theme] main button:not(.nv-card):not(.rs-stop):not(.rs-ic):not(:disabled){
+  background:linear-gradient(110deg,var(--nx-blue),var(--nx-purple) 58%,var(--nx-pink))!important;
+  color:#fff!important;border:1px solid rgba(255,255,255,.24)!important;
+  box-shadow:0 0 14px rgba(91,65,255,.35),inset 0 1px rgba(255,255,255,.22)!important;
+}
+html[data-theme] main button:active{transform:scale(.975);filter:brightness(1.12)}
+html[data-theme] main button:disabled{opacity:.48;filter:saturate(.6)}
+html[data-theme] .rs-tile,html[data-theme] .rs-tab,html[data-theme] .rs-mt,
+html[data-theme] .nv-seg,html[data-theme] .rs-panel,html[data-theme] .rs-seg{
+  background:#0D112D!important;color:var(--nx-white)!important;border-color:rgba(139,0,255,.4)!important;
+}
+html[data-theme] .rs-tile.on,html[data-theme] .rs-tab.on,html[data-theme] .rs-mt span.on,
+html[data-theme] .nv-seg span.on{background:var(--grad)!important;color:#fff!important;border-color:transparent!important}
+/* Progress cards share the same dark glass base with a distinct neon edge per step. */
+html[data-theme] .rs .rs-steps2 .rs-step{
+  background:linear-gradient(145deg,rgba(20,19,54,.98),rgba(7,10,30,.98)) padding-box,
+    linear-gradient(115deg,var(--c1,var(--nx-blue)),var(--c2,var(--nx-purple))) border-box!important;
+  border:2px solid transparent!important;border-radius:22px!important;color:#fff!important;
+}
+html[data-theme] .rs .rs-steps2 .rs-step .rs-st{border-right-color:rgba(205,205,255,.2)!important}
+html[data-theme] .rs .rs-steps2 .rs-step .rs-st b{color:#fff!important}
+html[data-theme] .rs .rs-steps2 .rs-step .rs-st small{color:#D9D8F4!important}
+html[data-theme] .rs .rs-steps2 .rs-step .rs-badge{color:#C8C9E8!important}
+html[data-theme] .rs .rs-steps2 .rs-step.ok .rs-badge{color:var(--nx-green)!important;border-color:var(--nx-green)!important}
+/* Shared status accents. */
+html[data-theme] .rs-badge,html[data-theme] .vo-badge{color:var(--nx-green)!important}
+html[data-theme] .rs-bar{background:#20234A!important}
+html[data-theme] .rs-bar i{background:linear-gradient(90deg,var(--nx-blue),var(--nx-purple),var(--nx-pink))!important}
+html[data-theme] .rs-step.ok .rs-ck{box-shadow:0 0 18px rgba(255,122,0,.5)!important}
+/* Floating menu and API/history overlays. */
+html[data-theme] .nm-menu,html[data-theme] #keyModal .sheet,html[data-theme] #histModal,
+html[data-theme] .nv-box{background:#0A0D25!important;color:var(--nx-white)!important;border-color:rgba(139,0,255,.5)!important}
+html[data-theme] .nm-fab{background:linear-gradient(135deg,var(--nx-purple),var(--nx-pink),var(--nx-blue))!important;box-shadow:0 0 22px rgba(139,0,255,.55)!important}
+html[data-theme] #openKeysBtn,html[data-theme] #openHistoryBtn{background:var(--grad)!important;color:#fff!important}
+html[data-theme] .kico,html[data-theme] .hist-tx i,html[data-theme] .nv-ic{background:rgba(139,0,255,.16)!important;color:#D8B5FF!important}
+html[data-theme] .krow,html[data-theme] .hist-step{border-color:rgba(139,0,255,.24)!important}
+html[data-theme] .rs-back,html[data-theme] .nv-b{background:#111536!important;color:#D9C7FF!important;border-color:rgba(139,0,255,.45)!important}
+html[data-theme] .rs-dl,html[data-theme] a.rs-dl{background:linear-gradient(110deg,var(--nx-blue),var(--nx-purple),var(--nx-pink))!important;color:#fff!important}
+/* Keep the phone layout compact and readable; desktop remains fluid. */
+@media(max-width:767px){
+  html[data-theme] body{padding-left:10px!important;padding-right:10px!important}
+  html[data-theme] .rs .rs-steps2 .rs-step{padding:13px!important;gap:10px!important}
+  html[data-theme] .rs .rs-steps2 .rs-step .rs-st b{font-size:17px!important}
+  html[data-theme] .rs .rs-steps2 .rs-step .rs-badge{font-size:12px!important;padding:6px 10px!important}
+}
+@media(prefers-reduced-motion:reduce){html[data-theme] *,html[data-theme] *::before,html[data-theme] *::after{transition:none!important;animation:none!important}}
