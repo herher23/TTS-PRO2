@@ -647,12 +647,61 @@
   click($('#rsBack'), () => { pgTidy(); pv.pause(); edV.pause(); $('#rsPage').hidden = true; $('#rsList').hidden = false; refreshList(); });
   refreshList();
 
+  // ---- Step 3: စာတန်းတစ်ခုချင်းစီမှာ မူရင်း (org) အသံကို ဖွင့်နားထောင်လို့ရတဲ့ Play ခလုတ် ----
+  // Step 2 က cue အချိန် (s.srcTime ရှိရင် အဲဒါ = မူရင်းအချိန်၊ မရှိရင် s.timeLine) အတိုင်း ဗီဒီယိုရဲ့ အသံကိုပဲ ဖွင့်တယ်၊ cue ဆုံးရင် ရပ်တယ်
+  const ORG_PLAY = '<i class="fa-solid fa-play"></i>', ORG_STOP = '<i class="fa-solid fa-pause"></i>';
+  const orgPl = { v: null, idx: -1, timer: 0, btn: null };
+  if (!document.getElementById('rsOrgCss')) {
+    const st = document.createElement('style'); st.id = 'rsOrgCss';
+    st.textContent = '.rs-orgplay{margin-left:10px;height:30px;padding:0 12px;border-radius:15px;border:0;cursor:pointer;background:linear-gradient(135deg,#ef4023,#ff7a2f);color:#fff;font-size:12px;vertical-align:middle}';
+    document.head.appendChild(st);
+  }
+  function orgStop() {
+    clearInterval(orgPl.timer); orgPl.timer = 0;
+    if (orgPl.v) orgPl.v.pause();
+    if (orgPl.btn) orgPl.btn.innerHTML = ORG_PLAY + ' org';
+    orgPl.btn = null; orgPl.idx = -1;
+  }
+  function orgPlay(i, btn) {
+    if (orgPl.idx === i) { orgStop(); return; }
+    const sub = ST.subs[i]; if (!sub) return;
+    if (!ST.url) return log('⚠ ဗီဒီယိုဖိုင်ကို Step 1 မှာ ပြန်ရွေးပါ (အသံ ဖွင့်လို့မရပါ)');
+    const t = srtCueTimes({ timeLine: sub.srcTime || sub.timeLine }); if (!t) return;
+    orgStop(); try { gapStop(); } catch (e) { /* gap player not ready */ }
+    const a = Math.max(0, t.start - 0.15), mx = (edDur() || ST.dur) || Infinity, b = Math.min(mx, t.end + 0.2);
+    if (!orgPl.v) { orgPl.v = document.createElement('video'); orgPl.v.playsInline = true; orgPl.v.preload = 'auto'; }
+    const v = orgPl.v;
+    try { pv.pause(); } catch (e) { /* preview not ready */ }
+    try { edV.pause(); } catch (e) { /* editor not ready */ }
+    try { $('#rsAudio').pause(); } catch (e) { /* voice player not ready */ }
+    if (v.getAttribute('data-u') !== ST.url) { v.setAttribute('data-u', ST.url); v.src = ST.url; }
+    v.muted = false; v.volume = 1;
+    orgPl.idx = i; orgPl.btn = btn; btn.innerHTML = ORG_STOP + ' org';
+    const start = () => {
+      if (orgPl.idx !== i) return;
+      v.currentTime = e2s(a);
+      const pr = v.play(); if (pr && pr.catch) pr.catch(err => { log('✗ Play မရပါ: ' + ((err && err.message) || err)); orgStop(); });
+    };
+    if (v.readyState >= 1) start(); else { v.addEventListener('loadedmetadata', start, { once: true }); v.load(); }
+    const sec = el.querySelector('#rsPage section[data-p="3"]');
+    orgPl.timer = setInterval(() => {
+      if (orgPl.idx !== i) return;
+      if (!sec || sec.hidden || $('#rsPage').hidden) return orgStop();   // တခြား step ကို ရောက်သွားရင် ရပ်မယ်
+      if (v.readyState < 2 || v.seeking) return;
+      if (!gapFix(v)) return orgStop();
+      if (s2e(v.currentTime) >= b - 0.02 || v.ended) orgStop();
+    }, 60);
+  }
+  $('#rsSegs3').addEventListener('click', e => { const b = e.target.closest && e.target.closest('.rs-orgplay'); if (b) orgPlay(+b.dataset.i, b); });
+
   function renderSegs() {
+    orgStop();
     ['#rsSegs2', '#rsSegs3'].forEach((id, k) => {
       const box = $(id); box.innerHTML = '';
       ST.subs.forEach((s, i) => {
         const d = document.createElement('div'); d.className = 'rs-seg'; const t = srtCueTimes(s);
         d.innerHTML = `<small>#${i + 1} · ${t ? formatSrtTimestamp(t.start) : ''}</small><div></div>`; d.lastChild.textContent = (s.textLines || []).join(' ');
+        if (k === 1 && t) { const pb = document.createElement('button'); pb.type = 'button'; pb.className = 'rs-orgplay'; pb.dataset.i = i; pb.setAttribute('aria-label', 'မူရင်းအသံ နားထောင်'); pb.innerHTML = ORG_PLAY + ' org'; d.firstChild.appendChild(pb); }
         if (k === 1 && s.translatedText !== undefined) {
           const ta = document.createElement('textarea'); ta.className = 'rs-in'; ta.value = s.translatedText; ta.addEventListener('input', () => { s.translatedText = ta.value; }); d.appendChild(ta); d.appendChild(roleRow(s, i)); d.appendChild(castRow(s, i));
         }
@@ -1282,7 +1331,7 @@
     if (gapPl.idx === i && frac === undefined) { gapStop(); return; }
     const g = gapItems[i]; if (!g) return;
     if (!ST.url) return log('⚠ ဗီဒီယိုဖိုင်ကို Step 1 မှာ ပြန်ရွေးပါ (အသံ ဖွင့်လို့မရပါ)');
-    gapStop();
+    gapStop(); orgStop();
     const r = gapRange(g), from = r.a + clamp(frac || 0, 0, 1) * (r.b - r.a);
     if (!gapPl.v) { gapPl.v = document.createElement('video'); gapPl.v.playsInline = true; gapPl.v.preload = 'auto'; }
     const v = gapPl.v;
