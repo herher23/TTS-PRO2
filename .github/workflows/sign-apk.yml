@@ -1,1 +1,26 @@
-
+name: Sign APK
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '**.apk'
+jobs:
+  sign:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sign
+        run: |
+          set -e
+          APK="$(find . -name '*unsigned*.apk' | head -n1)"
+          echo "Signing: $APK"
+          BT="$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -n1)"
+          keytool -genkeypair -keystore my.keystore -alias key0 -keyalg RSA -keysize 2048 -validity 10000 -storepass android123 -keypass android123 -dname "CN=NeoYangon"
+          "$BT/zipalign" -p -f 4 "$APK" aligned.apk
+          "$BT/apksigner" sign --ks my.keystore --ks-key-alias key0 --ks-pass pass:android123 --key-pass pass:android123 --out signed.apk aligned.apk
+          "$BT/apksigner" verify --verbose signed.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AI Recap-apk
+          path: AI Recap.apk
+ 
