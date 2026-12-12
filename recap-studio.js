@@ -171,7 +171,7 @@
         </div>
       </div>
       <div id="rsGen" class="vo-gen" hidden><div class="vo-gh"><b>Progress</b><span id="rsGenSt" class="vo-badge">Generating</span></div><div class="rs-bar"><i id="rsGenBar"></i></div><div class="vo-gl"><span id="rsGenLine"></span><span id="rsGenCnt"></span></div></div>
-      <button id="rsVo" class="rs-btn">အသံထုတ်မည်</button><button id="rsStop" class="rs-btn rs-stop" type="button" hidden>■ Stop</button>
+      <button id="rsVo" class="rs-btn">အသံထုတ်မည်</button><button id="rsStop" class="rs-btn rs-stop" type="button" hidden>■ Stop</button><button id="rsVoRetry" class="rs-btn" type="button" hidden>RETRY</button>
       <div id="rsPlayer" class="vo-player" hidden><button id="rsPl" class="vo-pl" type="button" aria-label="Play"><i class="fa-solid fa-play"></i></button><div class="vo-pi"><b id="rsPlName"></b><small id="rsPlSub"></small></div>
         <input id="rsPlSeek" type="range" min="0" max="1000" value="0"><div class="vo-pt"><span id="rsPlCur">0:00</span><span id="rsPlDur">0:00</span></div></div>
       <p class="rs-note" id="rsVoDone"></p>
@@ -356,7 +356,7 @@
   // ---- ကြာချိန် panel (Step list): Transcribe · အသံထုတ် · Render · စုစုပေါင်း ----
   // run() starts the clock when the Step 2 / 4 / 5 button is pressed and mark(n) stops it (job finished OK).
   // A job that is stopped or fails without reaching mark() leaves no time behind.
-  const TM = { v: {}, t0: {}, iv: 0 }, TM_KEY = { 2: 'tr', 3: 'tl', 4: 'vo', 5: 'rn' }, TM_RUN = { '#rsTr': 2, '#rsTl': 3, '#rsVo': 4, '#rsRender': 5, '#rsFast': 5 };
+  const TM = { v: {}, t0: {}, iv: 0 }, TM_KEY = { 2: 'tr', 3: 'tl', 4: 'vo', 5: 'rn' }, TM_RUN = { '#rsTr': 2, '#rsTl': 3, '#rsVo': 4, '#rsVoRetry': 4, '#rsRender': 5, '#rsFast': 5 };
   if (!document.getElementById('rsTmCss')) {
     const st = document.createElement('style'); st.id = 'rsTmCss';
     st.textContent = '.rs-steps2 .rs-step{display:grid!important;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;column-gap:14px;row-gap:0}'
@@ -607,7 +607,14 @@
   const chunkAutoSize = n => n <= 300 ? Math.max(n, 1) : Math.ceil(n / Math.ceil(n / 300));
   const chunkNow = n => { const v = parseInt(rsChunkIn.value, 10); return v >= 1 ? v : chunkAutoSize(n); };
   fillSet('#rsTlSet', [['workerCount', 'Workers'], ['timeoutSec', 'Timeout (s)'], ['maxRetries', 'Max Retries'], ['proofreadPassChk', 'Proofread']]);
-  fillSet('#rsVoSet', [['voiceSelect', 'Voice (Thiha / Nilar / Gemini)'], ['speedSlider', 'Speed'], ['ttsWorkers', 'Workers'], ['ttsTimeout', 'Timeout (s)'], ['ttsRetries', 'Max Retries']]);
+  fillSet('#rsVoSet', [['voiceSelect', 'Voice (Thiha / Nilar / Gemini)'], ['speedSlider', 'Speed']]);
+  // Step 4 Chunk Size (စာလုံး): empty = Auto (အရင်အတိုင်း — စာကြောင်းတိုတွေကို ~160 လုံးအထိ ပေါင်းဖတ်). Number = တစ်ကြိမ် TTS ကို ပို့မယ့် အများဆုံး စာလုံးရေ၊ ဒီထက်ရှည်တဲ့ စာကြောင်းကို ။ ၊ . ! ? နေရာမှာ ဖြတ်ပြီး ထုတ်မယ်
+  const rsVoChunkIn = (() => {
+    const w = document.createElement('label'), c = document.createElement('input'); w.append('Chunk Size (စာလုံး)');
+    c.type = 'number'; c.min = '30'; c.step = '10'; c.placeholder = 'Auto'; c.className = 'rs-in'; c.setAttribute('inputmode', 'numeric'); w.appendChild(c); $('#rsVoSet').appendChild(w);
+    return c;
+  })();
+  fillSet('#rsVoSet', [['ttsWorkers', 'Workers'], ['ttsTimeout', 'Timeout (s)'], ['ttsRetries', 'Max Retries']]);
   const syncAll = () => mirrors.forEach(f => f());
   window.addEventListener('DOMContentLoaded', () => setTimeout(syncAll, 0));
   const CUE_KEY = 'neoyangon_recap_cue_len', cueEl = $('#rsTrLen');
@@ -1147,7 +1154,7 @@
   // ---- Voice Over page extras (like the reference app): progress card, player card, Regenerate, Choose Final Voice ----
   const mm = n => String(n).replace(/\d/g, d => '၀၁၂၃၄၅၆၇၈၉'[d]);
   const genSet = (st, done, total, line) => { $('#rsGenSt').textContent = st; $('#rsGenBar').style.width = (total ? Math.round(done / total * 100) : 0) + '%'; $('#rsGenLine').textContent = line || ''; $('#rsGenCnt').textContent = done + ' / ' + total + ' segments'; };
-  const plAu = $('#rsAudio'), voResults = []; let finalIdx = -1, finPlay = null;
+  const plAu = $('#rsAudio'), voResults = []; let finalIdx = -1, finPlay = null, voRetry = null; // voRetry = last Step 4 run (RETRY ခလုတ်က မထွက်တဲ့ အပိုင်းတွေကိုပဲ ပြန်ထုတ်ဖို့)
   const tm = t => fmtT(isFinite(t) ? t : 0);
   const plPaint = () => {
     const d = isFinite(plAu.duration) ? plAu.duration : 0, c = plAu.currentTime || 0;
@@ -1766,6 +1773,7 @@
     if (fams.has('edge') && !/^https?:\/\//.test(safeLsGet(LS_EDGE_URL) || '')) return log('⚠ Edge Worker URL ထည့်ပါ (API KEYS ထဲမှာ)');
     if (fams.has('gemini') && !getKeys().length) return log('⚠ Gemini key မရှိပါ');
     const edge = fams.size === 1 && fams.has('edge'), allNara = fams.size === 1 && fams.has('nara'), anyNara = fams.has('nara'); // Edge speed / pitch only when EVERY voice is Edge, otherwise one speed for all (like Gemini)
+    voRetry = null; $('#rsVoRetry').hidden = true;
     ttsAborted = false; const speed = +speedSlider.value || 1, pause = +$('[data-k="pause"]').value;
     const natural = $('[data-k="natural"]').value === '1', warm = $('[data-k="warm"]').value === '1', pitch = +$('[data-k="vpitch"]').value || 0;
     // Edge voices: speed + pitch go to Microsoft's own prosody (keeps the voice natural, no chipmunk effect).
@@ -1776,10 +1784,24 @@
     // Natural mode: neighbouring short cues are read as ONE phrase, so the intonation flows like a person talking
     // instead of every 1-2 second cue starting and ending flat. Timing is shared back to the cues by length.
     const items = []; subs.forEach(s => { const t = (s.translatedText || '').trim(); if (t) items.push({ t, tm: srtCueTimes(s), n: Math.max(1, countReadableChars(t)), role: castOn && castOf(s) ? s.cast : rolesOn && (s.role === 'm' || s.role === 'f') ? s.role : 'n' }); });
+    const chunkV = parseInt(rsVoChunkIn.value, 10), chunkOn = chunkV >= 1, CH = chunkOn ? Math.max(chunkV, 30) : 160, MAXI = chunkOn ? 60 : 6;
+    // ရှည်လွန်းတဲ့ စာကြောင်းကို max စာလုံးထက် မကျော်အောင် ။ ၊ . ! ? / space နေရာမှာ ဖြတ် (မြန်မာ စာလုံးပေါင်း အလယ်မဖြတ်အောင် ရှောင်)
+    const splitChars = (t, max) => {
+      if (!(max < t.length)) return [t];
+      const out = [], comb = /[\u102B-\u103E\u1056-\u1059\u105E-\u1060\u1062-\u1064\u1067-\u106D\u1071-\u1074\u1082-\u108D\u108F\u109A-\u109D]/;
+      let r = t;
+      while (r.length > max) {
+        const w = r.slice(0, max), m = [...w.matchAll(/[။၊.!?;:\n]\s*|\s+/g)]; let cut = m.length ? m[m.length - 1].index + m[m.length - 1][0].length : -1;
+        if (cut < Math.floor(max / 3)) { cut = max; while (cut > 1 && comb.test(r[cut])) cut--; }
+        out.push(r.slice(0, cut).trim()); r = r.slice(cut);
+      }
+      if (r.trim()) out.push(r.trim());
+      return out.filter(Boolean);
+    };
     const groups = [];
     items.forEach(it => {
       const g = groups[groups.length - 1];
-      if (natural && g && g.role === it.role && it.tm && g.last.tm && it.tm.start - g.last.tm.end < 1.2 && g.chars + it.t.length + 1 <= 160 && g.items.length < 6) { g.items.push(it); g.chars += it.t.length + 1; g.last = it; }
+      if (natural && g && g.role === it.role && it.tm && g.last.tm && it.tm.start - g.last.tm.end < 1.2 && g.chars + it.t.length + 1 <= CH && g.items.length < MAXI) { g.items.push(it); g.chars += it.t.length + 1; g.last = it; }
       else groups.push({ items: [it], chars: it.t.length, last: it, role: it.role });
     });
     const gText = g => { const t = g.items.map(x => x.t).join(' '); return natural && !/[။၊.!?]$/.test(t) ? t + '။' : t; };
@@ -1794,7 +1816,7 @@
     };
     const clips = new Array(groups.length).fill(null); let next = 0, done = 0, tNara = Date.now();
     // Nara keeps ONE voice in memory: read all lines of one voice first, then switch (at most 3 switches)
-    const order = groups.map((_, i) => i); if (anyNara && (rolesOn || castOn)) order.sort((a, b) => String(rv[groups[a].role] || rv.n).localeCompare(String(rv[groups[b].role] || rv.n)) || a - b);
+    let order = groups.map((_, i) => i); if (anyNara && (rolesOn || castOn)) order.sort((a, b) => String(rv[groups[a].role] || rv.n).localeCompare(String(rv[groups[b].role] || rv.n)) || a - b);
     let naraCur = null; const ensureNara = async v => { if (naraCur === v) return; await NaraTTS.prepare(v, setNaraBusy); naraCur = v; };
     let naraChain = Promise.resolve(); const naraRun = (v, text) => { const job = naraChain.then(async () => { await ensureNara(v); return NaraTTS.synth(text); }); naraChain = job.catch(() => {}); return job; }; // Nara: one voice in memory, one clip at a time (other kinds keep running in parallel)
     const tag = r => CAST_KEYS.includes(r) ? ' · ' + castLabel(r) : r === 'm' ? ' · ♂' : r === 'f' ? ' · ♀' : '';
@@ -1804,32 +1826,67 @@
         genSet('Generating', done, groups.length, 'Speaking line ' + (i + 1) + tag(groups[i].role));
         try {
           const gv = rv[groups[i].role] || rv.n, isNara = /^nara:/.test(gv);
-          const { pcmBuffer, sampleRate } = await (isNara ? naraRun(gv.slice(5), gText(groups[i])) : synthesizeChunk(gText(groups[i]), gv));
-          const i16 = new Int16Array(pcmBuffer, 0, pcmBuffer.byteLength >> 1), f = new Float32Array(i16.length);
-          for (let k = 0; k < i16.length; k++) f[k] = i16[k] / 32768; const fx = castOn && CAST_KEYS.includes(groups[i].role) ? castShift(f, castPitch(groups[i].role)) : f; clips[i] = natural ? prepClip(fx, sampleRate) : { f: fx, sr: sampleRate };
+          const parts = splitChars(gText(groups[i]), chunkOn ? CH : Infinity), pcs = []; let sampleRate = 0;
+          for (const part of parts) {
+            const r = await (isNara ? naraRun(gv.slice(5), part) : synthesizeChunk(part, gv));
+            const i16 = new Int16Array(r.pcmBuffer, 0, r.pcmBuffer.byteLength >> 1), ff = new Float32Array(i16.length);
+            for (let j = 0; j < i16.length; j++) ff[j] = i16[j] / 32768; pcs.push(ff); sampleRate = r.sampleRate;
+          }
+          let f = pcs[0]; if (pcs.length > 1) { f = new Float32Array(pcs.reduce((n, q) => n + q.length, 0)); let o = 0; pcs.forEach(q => { f.set(q, o); o += q.length; }); }
+          const fx = castOn && CAST_KEYS.includes(groups[i].role) ? castShift(f, castPitch(groups[i].role)) : f; clips[i] = natural ? prepClip(fx, sampleRate) : { f: fx, sr: sampleRate };
         } catch (e) { log(`အပိုင်း ${i + 1} အသံ မထွက်: ${e.message}`); }
         done++; prog('Step 4 · အသံထုတ်နေသည်', done / groups.length, done + ' / ' + groups.length + ' အပိုင်း');
         genSet('Generating', done, groups.length, done < groups.length ? 'Speaking line ' + (done + 1) + (allNara ? ' · ကျန်ခန့် ' + Math.max(1, Math.round((Date.now() - tNara) / done * (groups.length - done) / 60000)) + ' မိနစ်' : '') : 'Mixing...');
         if (allNara && (done === 1 || done % 5 === 0) && done < groups.length) { const left = (Date.now() - tNara) / done * (groups.length - done) / 60000; log('Nara: ' + done + '/' + groups.length + ' · ကျန်ခန့် ' + (left < 1 ? '<1' : Math.round(left)) + ' မိနစ်'); }
       }
     }
+    // Nara က clip တစ်ခုချင်းပဲ ထုတ်နိုင်လို့ (nara.js ထဲမှာ တန်းစီပြီးသား) Workers ကို Nara မှာ "thread အရေအတွက်" အဖြစ် သုံးမယ် — engine မစခင် ထည့်မှ အကျိုးသက်ရောက်၊ site က cross-origin isolated ဖြစ်မှသာ 1 ထက်များမယ်
+    if (anyNara) { try { localStorage.setItem('neoyangon_nara_threads', String(clamp(TTS_WORKERS, 1, 8))); } catch (e) { /* storage blocked */ } }
     genSet('Preparing', 0, groups.length, anyNara ? 'Nara voice ပြင်ဆင်နေသည်...' : '');
     if (nara && !rolesOn && !castOn) { await ensureNara(nara); setNaraSt(await naraStatus()); tNara = Date.now(); }
+    if (anyNara) { try { log('Nara engine: ' + await NaraTTS.checkEngine(() => {}) + ' · Workers ' + TTS_WORKERS + ' = thread အရေအတွက် (engine ကို ပထမဆုံးဖွင့်ချိန် ယူတာမို့ ပြောင်းရင် page ကို refresh လုပ်ပါ)'); } catch (e) { /* engine not ready */ } }
     prog('Step 4 · အသံထုတ်နေသည်', 0, '0 / ' + groups.length + ' အပိုင်း');
     genSet('Generating', 0, groups.length, 'Speaking line 1');
     if (rolesOn) { const c = { n: 0, m: 0, f: 0 }; groups.forEach(g => { c[g.role]++; }); log('ယောက်ျား/မိန်းမ အသံခွဲ — အပိုင်း: Narrator ' + c.n + ' · ♂ ' + c.m + ' · ♀ ' + c.f); }
     if (castOn) { const c = {}; groups.forEach(g => { c[g.role] = (c[g.role] || 0) + 1; }); log('ဇာတ်ကောင် ၈ မျိုး အသံခွဲ — အပိုင်း: ' + CAST.map(([k, l]) => l + ' ' + (c[k] || 0)).join(' · ') + ' · ပင်မအသံ ' + (c.n || 0) + ' · Pitch: ' + CAST.filter(([k]) => c[k]).map(([k, l]) => l + ' ' + castPitch(k)).join(', ')); }
     log('အသံထုတ်နေသည်... (' + (nara ? 'Nara · ' + $('#rsNara').selectedOptions[0].text : voiceSelect.selectedOptions[0].text) + ') · ' + groups.length + ' အပိုင်း' + (natural ? ' (ဆက်ဖတ်)' : ''));
-    await Promise.all(Array.from({ length: Math.min(allNara ? 1 : TTS_WORKERS, groups.length) }, worker));
-    if (typeof setEdgeProsody === 'function') setEdgeProsody(0, 0);
-    if (ttsAborted) return log('ရပ်လိုက်သည်');
-    const build = { groups: groups.map(g => ({ items: g.items.map(x => ({ t: x.t, tm: x.tm, n: x.n })) })), clips, rate, pause, warm, srt: new Blob([rebuildSrt(subs, { preserveIndex: true })], { type: 'text/plain;charset=utf-8'}) };
-    const res = await assembleVoice(build); applyVoice(res, build);
-    const made = clips.filter(Boolean).length;
-    mark(4); log(`✓ Voice over ပြီး (${made}/${groups.length} အပိုင်း) · ${Math.round(res.length)}s`);
-    voDone((nara ? $('#rsNara').selectedOptions[0].text : (voiceSelect.selectedOptions[0] || {}).text || 'Voice') + (rolesOn ? ' + ကျား/မ' : '') + (castOn ? ' + ဇာတ်ကောင်' : ''), [...fams].map(f => f === 'nara' ? 'Nara' : f === 'edge' ? 'Edge' : 'Gemini').join(' + ') + ' · ' + speed.toFixed(1) + 'x', res, build);
-    keepUI();
+    const fullOrder = order.slice(), nW = n => Math.min(allNara ? 1 : TTS_WORKERS, n);
+    const pool = async list => {   // list = ထုတ်ရမယ့် အပိုင်းနံပါတ်တွေ (RETRY မှာ မထွက်တဲ့ အပိုင်းတွေပဲ)
+      order = list; next = 0; done = groups.length - list.length;
+      if (typeof setEdgeProsody === 'function') setEdgeProsody(edgeRate, edge ? pitch : 0);
+      try { await Promise.all(Array.from({ length: nW(list.length) }, worker)); }
+      finally { if (typeof setEdgeProsody === 'function') setEdgeProsody(0, 0); }
+    };
+    let hasRes = false;
+    const finish = async () => {
+      const build = { groups: groups.map(g => ({ items: g.items.map(x => ({ t: x.t, tm: x.tm, n: x.n })) })), clips, rate, pause, warm, srt: new Blob([rebuildSrt(subs, { preserveIndex: true })], { type: 'text/plain;charset=utf-8'}) };
+      const res = await assembleVoice(build); applyVoice(res, build);
+      const made = clips.filter(Boolean).length;
+      mark(4); log(`✓ Voice over ပြီး (${made}/${groups.length} အပိုင်း) · ${Math.round(res.length)}s` + (made < groups.length ? ' · မထွက်တာ ' + (groups.length - made) + ' ခု — RETRY နှိပ်ပါ' : ''));
+      if (hasRes) voResults.pop();   // RETRY လုပ်ပြီးရင် အရင် မပြည့်စုံတဲ့ result ကို အသစ်နဲ့ အစားထိုး
+      voDone((nara ? $('#rsNara').selectedOptions[0].text : (voiceSelect.selectedOptions[0] || {}).text || 'Voice') + (rolesOn ? ' + ကျား/မ' : '') + (castOn ? ' + ဇာတ်ကောင်' : ''), [...fams].map(f => f === 'nara' ? 'Nara' : f === 'edge' ? 'Edge' : 'Gemini').join(' + ') + ' · ' + speed.toFixed(1) + 'x', res, build);
+      hasRes = true; keepUI();
+    };
+    const paintRetry = () => { const miss = fullOrder.filter(i => !clips[i]).length, b = $('#rsVoRetry'); b.hidden = !miss; b.innerHTML = '<i class="fa-solid fa-rotate-right"></i> RETRY (ကျန် ' + miss + ')'; };
+    voRetry = { async run() {
+      const miss = fullOrder.filter(i => !clips[i]);
+      if (!miss.length) { paintRetry(); return log('✓ မထွက်တဲ့ အပိုင်း မကျန်တော့ပါ'); }
+      readTtsSettings(); ttsAborted = false; $('#rsVoRetry').hidden = true; $('#rsVo').disabled = true;
+      try {
+        log('RETRY — မထွက်သေးတဲ့ ' + miss.length + ' အပိုင်းကိုပဲ ပြန်ထုတ်မည် · Workers ' + nW(miss.length));
+        genSet('Generating', groups.length - miss.length, groups.length, 'Retry line ' + (miss[0] + 1));
+        await pool(miss);
+        if (ttsAborted) return log('ရပ်လိုက်သည်');
+        await finish();
+      } finally { $('#rsVo').disabled = false; paintRetry(); }
+    } };
+    log('Workers: ' + nW(groups.length) + (allNara ? ' (Nara က clip တစ်ခုချင်းထုတ် — Workers ကို thread အဖြစ်သုံးသည်)' : '') + ' · Chunk Size: ' + (chunkOn ? CH + ' စာလုံး' : 'Auto'));
+    await pool(order);
+    if (ttsAborted) { paintRetry(); return log('ရပ်လိုက်သည် — RETRY နှိပ်ရင် ကျန်တာကို ဆက်ထုတ်မည်'); }
+    await finish(); paintRetry();
   });
+
+  run('#rsVoRetry', async () => { if (!voRetry) return log('⚠ အသံအရင်ထုတ်ပါ (အသံထုတ်မည်)'); await voRetry.run(); });
 
   /*KEEP-PURE-BEGIN*/
   // WSOLA time-stretch: speech gets faster WITHOUT the pitch going up (rate 1.4 = 1.4x faster).
@@ -1995,7 +2052,7 @@
     }).catch(err => { log('✗ ' + ((err && err.message) || err)); failBar(); });
     return layoutJob;
   }
-  function dropVoices() { voResults.length = 0; finalIdx = -1; stopFin(); paintFinal(); $('#rsFinalBox').hidden = true; }
+  function dropVoices() { voRetry = null; { const rb = $('#rsVoRetry'); if (rb) rb.hidden = true; } voResults.length = 0; finalIdx = -1; stopFin(); paintFinal(); $('#rsFinalBox').hidden = true; }
 
   // original sound during the final render: full volume between the lines, muted (or centre-removed) while someone speaks
   function makeDuck(ac, src, dest, centreCut) {
