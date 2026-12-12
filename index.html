@@ -1370,6 +1370,17 @@
         menu.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('button')) buzz(18); });
     })();
     </script>
-    <script>if('serviceWorker' in navigator){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));}</script>
+    <script>
+/* sw.js က COOP/COEP header ထည့်ပေးတယ် (cross-origin isolation → Nara thread များများ). ပထမဆုံးအကြိမ်မှာ တစ်ခါပဲ page ကို reload လုပ်မယ် */
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('sw.js').then(function(reg){
+    var key='neoyangon_coi_reload';
+    if(window.crossOriginIsolated||!window.isSecureContext)return;
+    var once=function(){try{if(sessionStorage.getItem(key))return;sessionStorage.setItem(key,'1');}catch(e){return;}location.reload();};
+    if(navigator.serviceWorker.controller){once();return;}
+    navigator.serviceWorker.addEventListener('controllerchange',once,{once:true});
+  }).catch(function(){});
+}
+</script>
 </body>
 </html>
