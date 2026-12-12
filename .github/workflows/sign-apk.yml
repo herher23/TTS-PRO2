@@ -1,4 +1,4 @@
-name: Sign APK
+ name: Sign APK
 on:
   workflow_dispatch:
   push:
@@ -21,6 +21,5 @@ jobs:
           "$BT/apksigner" verify --verbose signed.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: AI Recap-apk
-          path: AI Recap.apk
- 
+          name: signed-apk
+          path: signed.apk
