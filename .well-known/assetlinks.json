@@ -1,1 +1,8 @@
-
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "app.vercel.speedbox_ten.twa",
+        "sha256_cert_fingerprints": ["D5:FC:52:1A:BE:5C:5C:19:0D:EE:24:3C:54:4B:CF:4A:76:6C:23:59:44:D4:AD:6F:EC:43:FD:18:4E:6D:DE:C2"]
+      }
+    }]
