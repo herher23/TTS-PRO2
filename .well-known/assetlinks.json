@@ -3,6 +3,6 @@
       "target": {
         "namespace": "android_app",
         "package_name": "app.vercel.speedbox_ten.twa",
-        "sha256_cert_fingerprints": ["FA:D3:9C:EC:B2:7D:CF:AD:13:76:98:D8:D8:FD:B4:15:71:AF:C2:30:7B:CE:11:C1:4E:6A:A5:1A:03:4D:2A:F2"]
+        "sha256_cert_fingerprints": ["F0:19:19:37:8F:27:B7:CA:71:32:56:73:B6:09:58:22:C9:D2:84:A0:BF:A0:12:0B:7B:F3:4C:50:07:FD:B6:9E"]
       }
     }]
