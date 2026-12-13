@@ -3964,12 +3964,14 @@
       btn.disabled = false; let inStep = Promise.resolve();
       await new Promise(resolve => {
         // Stop = finish NOW with the pictures made so far (the video can be played at once, as before) · Pause = hold on, Resume = go on from the same place
-        const rsm = $('#rsFastResume'); let rid = 0, parked = false;
+        const rsm = $('#rsFastResume'); let rid = 0, parked = false, pvShown = false;
         const HTML_PAUSE = '<i class="fa-solid fa-pause"></i> Pause', HTML_RESUME = '<i class="fa-solid fa-forward"></i> Resume';
         const reg = () => { rid = v.requestVideoFrameCallback(cb); };
         const goOn = () => { if (stopped || fin) return resolve(); if (paused) { parked = true; return; } reg(); };
         const doResume = () => {
-          if (!paused) return; paused = false; if (rsm) rsm.innerHTML = HTML_PAUSE; log('▶ Resume — ' + fmtT(Math.max(lastO, 0)) + ' ကနေ ဆက်လုပ်နေသည်');
+          if (!paused) return; paused = false; if (rsm) rsm.innerHTML = HTML_PAUSE;
+          if (pvShown) { pvShown = false; try { const out = $('#rsOut'); out.querySelectorAll('video').forEach(x => { try { x.pause(); x.removeAttribute('src'); x.load(); } catch (e) { /* gone */ } }); out.innerHTML = ''; } catch (e) { /* nothing shown */ } if (FASTCTL.pvUrl) { try { URL.revokeObjectURL(FASTCTL.pvUrl); } catch (e) { /* gone */ } FASTCTL.pvUrl = null; } }
+          hidePrev(); log('▶ Resume — ' + fmtT(Math.max(lastO, 0)) + ' ကနေ ဆက်လုပ်နေသည်');
           v.play().catch(e => { fail = e; fin = true; resolve(); });
           if (parked) { parked = false; try { v.cancelVideoFrameCallback(rid); } catch (e) { /* nothing waiting */ } reg(); }
         };
@@ -3982,7 +3984,7 @@
             if (FASTCTL.pvUrl) { try { URL.revokeObjectURL(FASTCTL.pvUrl); } catch (e) { /* gone */ } } FASTCTL.pvUrl = URL.createObjectURL(pb);
             const out = $('#rsOut'); out.innerHTML = ''; const note = document.createElement('div'); note.className = 'rs-note';
             note.textContent = '▶ ပြီးသလောက် (နောက်ဆုံး ' + fmtT(len) + ' ပိုင်း · အသံမပါသေးပါ — Render ပြီးမှ အသံပါတဲ့ ဗီဒီယို ထွက်မယ်)';
-            const pvd = document.createElement('video'); pvd.controls = true; pvd.playsInline = true; pvd.src = FASTCTL.pvUrl; out.appendChild(note); out.appendChild(pvd); bindOut(pvd); showOut(out);
+            const pvd = document.createElement('video'); pvd.controls = true; pvd.playsInline = true; pvd.src = FASTCTL.pvUrl; out.appendChild(note); out.appendChild(pvd); bindOut(pvd); showOut(out); pvShown = true;
             log('🎞 ပြီးသလောက် (နောက်ဆုံး ' + fmtT(len) + ') ကို Output မှာ ကြည့်လို့ရပါပြီ (အသံမပါသေးပါ)');
           } catch (e) { log('⚠ ပြီးသလောက် ပြလို့မရပါ: ' + ((e && e.message) || e)); }
         };
