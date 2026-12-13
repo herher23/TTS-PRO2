@@ -3684,7 +3684,7 @@
   // ---- Fast render (beta): WebCodecs (VideoEncoder + AudioEncoder) + mp4-muxer. NOT real-time: frames are encoded as soon as they are painted. ----
   // The old "Start render" above is untouched. Anything that goes wrong here (no WebCodecs / no AAC encoder / muxer not loadable / out of memory ...) falls back to it automatically.
   const FAST = { fps: 30, boost: 2, sr: 44100, mux: ['https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.js', 'https://unpkg.com/mp4-muxer@5.1.3/build/mp4-muxer.js'] };
-  const FASTCTL = { userStop: false, cancel: null }; // userStop = Stop was pressed while the pictures were made · cancel = abort the sound / finishing part
+  const FASTCTL = { userStop: false, cancel: null, pvUrl: null }; // userStop = Stop was pressed while the pictures were made · cancel = abort the sound / finishing part
   let fastMux = null;
   async function fastLoadMuxer() {
     if (fastMux) return fastMux; if (window.Mp4Muxer && window.Mp4Muxer.Muxer) return (fastMux = window.Mp4Muxer);
@@ -3882,6 +3882,7 @@
   });
 
   async function fastRender(noV, keep, spans) {
+    if (FASTCTL.pvUrl) { try { URL.revokeObjectURL(FASTCTL.pvUrl); } catch (e) { /* gone */ } FASTCTL.pvUrl = null; }
     FASTCTL.userStop = false; let cancelErr = null; const cancelP = new Promise((ok, no) => { FASTCTL.cancel = () => { if (!cancelErr) { cancelErr = new Error('Render ကို ရပ်လိုက်သည်'); cancelErr.fastCancel = true; } no(cancelErr); }; }); cancelP.catch(() => {});
     const chk = () => { if (cancelErr) throw cancelErr; }; // a step of the sound / finishing part that gets stuck is given up after a time limit, and Stop can cancel it
     const guard = (pr, ms, what) => { let tm; const lim = new Promise((ok, no) => { tm = setTimeout(() => no(new Error(what + ' — ' + Math.round(ms / 1000) + ' စက္ကန့်ကျော်ပေမယ့် မပြီးလို့ ရပ်လိုက်သည်')), ms); }); return Promise.race([pr, lim, cancelP]).finally(() => clearTimeout(tm)); };
@@ -3917,8 +3918,17 @@
     }
     let mux; try { mux = new M.Muxer({ target: sink ? new M.StreamTarget({ onData: (data, pos) => sink.put(data, pos), chunked: true, chunkSize: 1 << 24 }) : new M.ArrayBufferTarget(), video: { codec: 'avc', width: W, height: H }, audio: { codec: 'aac', numberOfChannels: 2, sampleRate: SR }, fastStart: sink ? false : 'in-memory', firstTimestampBehavior: 'offset' }); } catch (e) { if (sink) { try { await sink.abort(); } catch (e2) { /* closed */ } } throw e; }
     let encErr = null, venc = null, aenc = null, wake = null, fin = false, stopped = false, paused = false, fail = null; const btn = $('#rsStopR');
+    // the last ~3 minutes (at most ~120 MB) of the encoded pictures are kept as a copy, starting at a key frame: while paused they become a short clip you can play
+    const pvBuf = []; let pvCfg = null;
+    const pvTrim = nowTs => {
+      let k = 0; for (let i = 1; i < pvBuf.length; i++) if (pvBuf[i].type === 'key' && pvBuf[i].ts <= nowTs - 180e6) k = i;
+      let tot = 0; for (let i = k; i < pvBuf.length; i++) tot += pvBuf[i].d.length;
+      while (tot > 120e6) { let nx = -1; for (let i = k + 1; i < pvBuf.length; i++) if (pvBuf[i].type === 'key') { nx = i; break; } if (nx < 0) break; for (let i = k; i < nx; i++) tot -= pvBuf[i].d.length; k = nx; }
+      if (k > 0) pvBuf.splice(0, k);
+    };
+    const pvKeep = (c, m) => { try { if (m && m.decoderConfig) pvCfg = m.decoderConfig; const d = new Uint8Array(c.byteLength); c.copyTo(d); pvBuf.push({ type: c.type, ts: c.timestamp, dur: c.duration, d }); if (c.type === 'key') pvTrim(c.timestamp); } catch (e) { /* the clip is optional */ } };
     try {
-      venc = new VideoEncoder({ output: (c, m) => mux.addVideoChunk(c, m), error: e => { encErr = e; fin = true; } }); venc.configure(vcfg);
+      venc = new VideoEncoder({ output: (c, m) => { mux.addVideoChunk(c, m); pvKeep(c, m); }, error: e => { encErr = e; fin = true; } }); venc.configure(vcfg);
       log('Fast render: ' + W + '×' + H + ' · ' + (BR / 1e6).toFixed(1) + ' Mbps · ' + vcfg.codec + ' (WebCodecs)');
       try { wake = await navigator.wakeLock.request('screen'); } catch (e) { /* optional */ }
       let fi = 0; const intro = S.cover ? +S.coverDur : 0, nIntro = intro ? Math.round(intro * FPS) : 0, introT = nIntro / FPS;
@@ -3963,10 +3973,23 @@
           v.play().catch(e => { fail = e; fin = true; resolve(); });
           if (parked) { parked = false; try { v.cancelVideoFrameCallback(rid); } catch (e) { /* nothing waiting */ } reg(); }
         };
+        const showPartial = () => { // a small MP4 (pictures only, no sound yet) of what has been made so far
+          try {
+            if (!pvCfg || !pvBuf.length) return log('ℹ ပြီးသလောက် ကြည့်ဖို့ frame မထွက်သေးပါ');
+            const items = pvBuf.slice(), PM = new M.Muxer({ target: new M.ArrayBufferTarget(), video: { codec: 'avc', width: W, height: H }, fastStart: 'in-memory', firstTimestampBehavior: 'offset' });
+            items.forEach((x, i) => PM.addVideoChunk(new EncodedVideoChunk({ type: x.type, timestamp: x.ts, ...(x.dur != null ? { duration: x.dur } : {}), data: x.d }), i === 0 ? { decoderConfig: pvCfg } : undefined));
+            PM.finalize(); const pb = new Blob([PM.target.buffer], { type: 'video/mp4' }), lastI = items[items.length - 1], len = (lastI.ts + (lastI.dur || 0) - items[0].ts) / 1e6;
+            if (FASTCTL.pvUrl) { try { URL.revokeObjectURL(FASTCTL.pvUrl); } catch (e) { /* gone */ } } FASTCTL.pvUrl = URL.createObjectURL(pb);
+            const out = $('#rsOut'); out.innerHTML = ''; const note = document.createElement('div'); note.className = 'rs-note';
+            note.textContent = '▶ ပြီးသလောက် (နောက်ဆုံး ' + fmtT(len) + ' ပိုင်း · အသံမပါသေးပါ — Render ပြီးမှ အသံပါတဲ့ ဗီဒီယို ထွက်မယ်)';
+            const pvd = document.createElement('video'); pvd.controls = true; pvd.playsInline = true; pvd.src = FASTCTL.pvUrl; out.appendChild(note); out.appendChild(pvd); bindOut(pvd); showOut(out);
+            log('🎞 ပြီးသလောက် (နောက်ဆုံး ' + fmtT(len) + ') ကို Output မှာ ကြည့်လို့ရပါပြီ (အသံမပါသေးပါ)');
+          } catch (e) { log('⚠ ပြီးသလောက် ပြလို့မရပါ: ' + ((e && e.message) || e)); }
+        };
         const doPause = () => {
           if (paused || stopped || fin) return; paused = true; v.pause(); if (rsm) rsm.innerHTML = HTML_RESUME;
           prog('Fast render · ခဏရပ်ထားသည်', clamp(lastO / total, 0, 1), fmtT(Math.max(lastO, 0)) + ' / ' + fmtT(total) + ' · Resume = ဆက်လုပ်မည် · Stop = ဒီအထိရတာနဲ့ ထုတ်မည်');
-          log('⏸ ခဏရပ်ထားသည် (' + fmtT(Math.max(lastO, 0)) + ') — Resume နှိပ်ရင် ဆက်လုပ်မည် · Stop နှိပ်ရင် ဒီအထိရတာနဲ့ ဗီဒီယို ထုတ်ပေးမည်');
+          log('⏸ ခဏရပ်ထားသည် (' + fmtT(Math.max(lastO, 0)) + ') — Resume နှိပ်ရင် ဆက်လုပ်မည် · Stop နှိပ်ရင် ဒီအထိရတာနဲ့ ဗီဒီယို ထုတ်ပေးမည်'); showPartial();
         };
         if (rsm) { rsm.innerHTML = HTML_PAUSE; rsm.hidden = false; rsm.onclick = () => { if (paused) doResume(); else doPause(); }; }
         btn.onclick = () => { stopped = true; FASTCTL.userStop = true; resolve(); };
