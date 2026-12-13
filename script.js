@@ -199,15 +199,76 @@ toggleKeyPanelBtn.addEventListener('click', () => {
 // =============================================================
 // B13: session-level key health, shared by every Gemini picker below.
 //  - 401/403 or a "key not valid" 400  -> key is blacklisted for this page session
-//  - 429                               -> key sits out for its Retry-After (default 60s)
+//  - 429                               -> key sits out for its Retry-After (default 60s). If it gets a 429 AGAIN once that rest is over,
+//                                         it sits out 12 minutes; a 429 after THAT marks it "out of quota for today" (until the daily quota
+//                                         resets at midnight Pacific time). Any successful response clears the count. (Session only.)
 // next()/advance() skip unhealthy keys. If EVERY key is unhealthy the filter is ignored so the
 // app never deadlocks. Detected by watching responses to Gemini requests (no call-site changes).
 const keyBlacklist = new Set();
 const keyCooldownUntil = new Map();
+const keyStrikes = new Map();         // key -> { n: number of 429 "rounds", t: time of the last one }
+const keyExhaustedUntil = new Map();  // key -> time until which the key counts as out of quota for today
+const KEY_REST_SHORT_MS = 60 * 1000, KEY_REST_LONG_MS = 12 * 60 * 1000, KEY_STRIKE_FORGET_MS = 30 * 60 * 1000;
+function keyExhaustedToday(key) {
+    const until = keyExhaustedUntil.get(key);
+    return !!(until && until > Date.now());
+}
 function isKeyHealthy(key) {
     if (keyBlacklist.has(key)) return false;
+    if (keyExhaustedToday(key)) return false;
     const until = keyCooldownUntil.get(key);
     return !(until && until > Date.now());
+}
+// Milliseconds until the daily quota resets (midnight, Pacific time).
+function msUntilPacificMidnight() {
+    try {
+        const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(new Date());
+        const get = type => parseInt((parts.find(x => x.type === type) || {}).value, 10) || 0;
+        const secs = (get('hour') % 24) * 3600 + get('minute') * 60 + get('second');
+        return Math.max(60 * 1000, (86400 - secs) * 1000);
+    } catch (e) { return 6 * 3600 * 1000; }
+}
+// A 429 came back for this key.
+function noteKey429(key, retryAfterHeader) {
+    const now = Date.now(), restUntil = keyCooldownUntil.get(key) || 0;
+    // a request that was already on its way while the key started resting is not a new "round" — ignore it
+    if (restUntil > now) return;
+    let st = keyStrikes.get(key);
+    if (!st || now - st.t > KEY_STRIKE_FORGET_MS) st = { n: 0, t: now };
+    st.n++; st.t = now; keyStrikes.set(key, st);
+    if (st.n === 1) {
+        const ra = parseFloat(retryAfterHeader);
+        keyCooldownUntil.set(key, now + (isFinite(ra) && ra > 0 ? ra * 1000 : KEY_REST_SHORT_MS));
+    } else if (st.n === 2) {
+        keyCooldownUntil.set(key, now + KEY_REST_LONG_MS);
+        console.warn(`Gemini key …${key.slice(-4)} → 429 ထပ်ရပြန်လို့ ၁၂ မိနစ် နားထားပါသည်`);
+    } else {
+        const ms = msUntilPacificMidnight();
+        keyExhaustedUntil.set(key, now + ms);
+        keyCooldownUntil.set(key, now + ms);
+        console.warn(`Gemini key …${key.slice(-4)} → ဒီနေ့ quota ကုန်ပြီ အဖြစ် မှတ်ထားပါသည်`);
+    }
+}
+// true when every key is either invalid or out of quota for today (and at least one is out of quota)
+function geminiQuotaGone() {
+    const keys = getKeys();
+    return keys.length > 0 && keys.every(k => keyBlacklist.has(k) || keyExhaustedToday(k)) && keys.some(keyExhaustedToday);
+}
+// If every usable key is resting, wait (checking once a second so Stop still works) until the first one is back.
+async function waitForHealthyKey(isAborted, say) {
+    let told = false;
+    while (!isAborted()) {
+        const keys = getKeys();
+        if (!keys.length || keys.some(isKeyHealthy)) return;
+        const resting = keys.filter(k => !keyBlacklist.has(k) && !keyExhaustedToday(k));
+        if (!resting.length) return; // nothing will come back on its own (all invalid / out of quota)
+        if (!told) {
+            const secs = Math.max(1, Math.ceil((Math.min(...resting.map(k => keyCooldownUntil.get(k) || 0)) - Date.now()) / 1000));
+            say(`Key အားလုံး ခဏနားနေပါသည် — ~${secs} စက္ကန့် စောင့်ပြီး ဆက်လုပ်ပါမည်`);
+            told = true;
+        }
+        await sleep(1000);
+    }
 }
 function pickHealthyKeyIdx(keys, startIdx) {
     for (let d = 0; d < keys.length; d++) {
@@ -232,8 +293,9 @@ function pickHealthyKeyIdx(keys, startIdx) {
                         keyBlacklist.add(key);
                         console.warn(`Gemini key …${key.slice(-4)} → HTTP ${res.status}: ဒီ session အတွက် ဖယ်ထားပါသည်`);
                     } else if (res.status === 429) {
-                        const ra = parseFloat(res.headers.get('retry-after'));
-                        keyCooldownUntil.set(key, Date.now() + (isFinite(ra) && ra > 0 ? ra * 1000 : 60000));
+                        noteKey429(key, res.headers.get('retry-after'));
+                    } else if (res.ok) {
+                        keyStrikes.delete(key); // a good answer: forget earlier 429s for this key
                     } else if (res.status === 400) {
                         const body = await res.clone().text();
                         if (/API_KEY_INVALID|API key not valid/i.test(body)) keyBlacklist.add(key);
@@ -1839,6 +1901,12 @@ function extractJsonArray(raw) {
     throw new Error('JSON array parse failed');
 }
 
+const GEMINI_QUOTA_MSG = 'Gemini quota ကုန်နေပါတယ်၊ နောက်မှ ပြန်လုပ်ပါ (ဒါမှမဟုတ် Manual mode သုံးပါ)';
+function makeGeminiQuotaError() {
+    const e = new Error(GEMINI_QUOTA_MSG);
+    e.geminiQuotaGone = true;
+    return e;
+}
 async function translateChunkWithRetry(chunk, targetLang, maxRetries, timeoutSec, context) {
     const lines = chunk.map(s => s.textLines.join('\n'));
     let cred = nextTransCredential();
@@ -1846,6 +1914,13 @@ async function translateChunkWithRetry(chunk, targetLang, maxRetries, timeoutSec
 
     for (let attempt = 0; attempt < Math.max(maxRetries, 1); attempt++) {
         if (translationAborted) throw new Error('Stopped by user');
+
+        // every key out of quota for today -> stop (do not keep firing requests); keys that are only resting -> wait for one to come back
+        if (geminiQuotaGone()) throw makeGeminiQuotaError();
+        await waitForHealthyKey(() => translationAborted, msg => logTrans(msg, 'warn'));
+        if (translationAborted) throw new Error('Stopped by user');
+        if (geminiQuotaGone()) throw makeGeminiQuotaError();
+        if (!cred || !isKeyHealthy(cred.key)) cred = nextTransCredential();
 
         const controller = new AbortController();
         activeTransControllers.push(controller);
@@ -1922,6 +1997,8 @@ async function translateSrtWithWorkers(subs, chunkSize, targetLang, workerCount,
     const chunks = chunkArray(subs, chunkSize);
     const results = new Array(chunks.length);
     const failedIdx = new Set(); // chunk indices currently sitting on untranslated fallback text
+    let quotaStop = false;       // every Gemini key is out of quota for today: stop sending, keep the rest as original text
+    window.geminiQuotaStopped = false;
 
     renderWorkerGrid(workerCount);
     updateTransProgress(0, chunks.length);
@@ -1936,7 +2013,7 @@ async function translateSrtWithWorkers(subs, chunkSize, targetLang, workerCount,
 
         async function workerLoop(workerId) {
             while (true) {
-                if (translationAborted) return;
+                if (translationAborted || quotaStop) return;
                 const myPos = cursor++;
                 if (myPos >= indices.length) return;
                 const myChunkIdx = indices[myPos];
@@ -1965,7 +2042,11 @@ async function translateSrtWithWorkers(subs, chunkSize, targetLang, workerCount,
                     }
                     failedIdx.add(myChunkIdx);
                     setWorkerStatus(workerId, 'error', myChunkIdx + 1, chunks.length);
-                    logTrans(`Chunk ${myChunkIdx + 1} error: ${e.message} (မူရင်းစာသား ထားရစ်မည်)`, 'err');
+                    if (e && e.geminiQuotaGone) {
+                        if (!quotaStop) { quotaStop = true; window.geminiQuotaStopped = true; logTrans(`${GEMINI_QUOTA_MSG}`, 'err'); }
+                    } else {
+                        logTrans(`Chunk ${myChunkIdx + 1} error: ${e.message} (မူရင်းစာသား ထားရစ်မည်)`, 'err');
+                    }
                 }
 
                 doneInPass++;
@@ -1987,7 +2068,7 @@ async function translateSrtWithWorkers(subs, chunkSize, targetLang, workerCount,
     // only failed because of a one-off timeout still ends up translated, instead of
     // being left in the source language for good.
     const MAX_RECOVERY_PASSES = 2;
-    for (let pass = 1; pass <= MAX_RECOVERY_PASSES && failedIdx.size > 0 && !translationAborted; pass++) {
+    for (let pass = 1; pass <= MAX_RECOVERY_PASSES && failedIdx.size > 0 && !translationAborted && !quotaStop; pass++) {
         const retryList = Array.from(failedIdx);
         logTrans(`ဘာသာမပြန်ဘဲ ကျန်နေသော chunk ${retryList.length} ခုကို ထပ်မံ ပြန်ကြိုးစားနေသည် (အကြိမ် ${pass})...`, 'warn');
         const beforeCount = failedIdx.size;
@@ -1995,7 +2076,13 @@ async function translateSrtWithWorkers(subs, chunkSize, targetLang, workerCount,
         if (failedIdx.size === beforeCount) break; // this round recovered nothing — further rounds won't help, stop here
     }
 
-    if (!translationAborted) {
+    if (quotaStop) {
+        // chunks nobody got to are kept as original text too and flagged, so RETRY can pick them up later
+        chunks.forEach((chunk, ci) => {
+            if (results[ci] === undefined) { results[ci] = chunk.map(s => s.textLines.join('\n')); failedIdx.add(ci); }
+        });
+        if (!translationAborted) logTrans(`ဘာသာမပြန်ရသေးတဲ့ chunk ${failedIdx.size} ခုကို မူရင်းစာအတိုင်း ထားခဲ့ပါတယ် — နောက်မှ RETRY နှိပ်ပါ`, 'warn');
+    } else if (!translationAborted) {
         if (failedIdx.size > 0) {
             logTrans(`Chunk ${failedIdx.size} ခုသည် ထပ်ခါထပ်ခါ ကြိုးစားပြီးလည်း ဘာသာပြန်မရခဲ့ပါ — မူရင်းစာသားဖြင့်သာ ထားရစ်ပါမည်`, 'err');
         } else {
@@ -2414,7 +2501,7 @@ async function handleTranslateSrt() {
         if (!srtOutputFilenameInput.value.trim()) {
             srtOutputFilenameInput.value = lastSrtSourceFileName ? `${lastSrtSourceFileName}_${targetLang}` : `translated_${targetLang}_${Date.now()}`;
         }
-        if (!translationAborted && isProofreadEnabled()) {
+        if (!translationAborted && !window.geminiQuotaStopped && isProofreadEnabled()) {
             logTrans('Proofreading pass စတင်ပါပြီ...');
             await proofreadTranslatedSubs(translatedSubs, targetLang, timeoutSec);
             const proofed = rebuildSrt(translatedSubs, { preserveIndex: true });
@@ -2428,6 +2515,8 @@ async function handleTranslateSrt() {
         }
         if (translationAborted) {
             logTrans('တစ်စိတ်တစ်ပိုင်းသာ ပြီးပါသည် (ရပ်တန့်ထားသည်) — မပြန်ရသေးသော cue များကို RETRY နှိပ်ပါ။', 'warn');
+        } else if (window.geminiQuotaStopped) {
+            logTrans('တစ်စိတ်တစ်ပိုင်းသာ ပြီးပါသည် (Gemini quota ကုန်နေသည်) — မပြန်ရသေးသော cue များကို နောက်မှ RETRY နှိပ်ပါ။', 'warn');
         } else {
             outputDoneBadge.classList.remove('hidden');
             logTrans('ဘာသာပြန်ခြင်း အားလုံးပြီးဆုံးပါပြီ ✓', 'ok');
