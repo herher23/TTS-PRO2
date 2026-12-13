@@ -3707,6 +3707,148 @@
     if (!ok) throw new Error('AAC audio encoder မရပါ');
     return { vcfg, acfg };
   }
+  // ---- Fast render: a long video that uses its ORIGINAL sound (a movie, 2-3 hours) ----
+  // decodeAudioData() has to hold the whole sound in memory (2-3 hours = several GB), so for a long video the sound is read straight out of the
+  // MP4 / MOV file instead: the sample table comes from the "moov" box, and only the piece of AAC sound that one 60 s output window needs is
+  // decoded (WebCodecs AudioDecoder). Only MP4 / MOV / M4V / M4A with plain AAC sound works here. Anything else throws, and Fast render then
+  // refuses a too-long video exactly like before.
+  const fastMp4 = (() => {
+    const T = (d, o) => String.fromCharCode(d.getUint8(o), d.getUint8(o + 1), d.getUint8(o + 2), d.getUint8(o + 3)), U32 = (d, o) => d.getUint32(o), U16 = (d, o) => d.getUint16(o);
+    const U64 = (d, o) => d.getUint32(o) * 4294967296 + d.getUint32(o + 4), I64 = (d, o) => d.getInt32(o) * 4294967296 + d.getUint32(o + 4);
+    const FREQ = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
+    const readAt = async (file, a, n) => new DataView(await file.slice(a, a + n).arrayBuffer());
+    function kids(d, a, b) { // the boxes between a and b: { t: type, b: start of the body, e: end }
+      const out = []; let p = a;
+      while (p + 8 <= b) {
+        let size = U32(d, p), hdr = 8; const t = T(d, p + 4);
+        if (size === 1) { if (p + 16 > b) break; size = U64(d, p + 8); hdr = 16; } else if (size === 0) size = b - p;
+        if (size < hdr || p + size > b) break;
+        out.push({ t, b: p + hdr, e: p + size }); p += size;
+      }
+      return out;
+    }
+    async function findMoov(file) { // top-level boxes only (ftyp, free, mdat, moov ...): a handful of tiny reads, the big mdat is jumped over
+      let p = 0;
+      while (p + 8 <= file.size) {
+        const h = await readAt(file, p, 16); let size = U32(h, 0), hdr = 8; const t = T(h, 4);
+        if (size === 1) { size = U64(h, 8); hdr = 16; } else if (size === 0) size = file.size - p;
+        if (size < hdr) break;
+        if (t === 'moov') { if (size > 300 * 1048576) throw new Error('moov box ကြီးလွန်းသည်'); return { d: await readAt(file, p, size), a: hdr, b: size }; }
+        p += size;
+      }
+      throw new Error('moov box မတွေ့ပါ (MP4 / MOV မဟုတ်ဘူး)');
+    }
+    function esds(d, a, b) { // ES descriptor -> decoder config -> AudioSpecificConfig
+      let p = a, asc = null, oti = 0;
+      const len = () => { let n = 0, c = 0; do { c = d.getUint8(p++); n = n * 128 + (c & 0x7f); } while ((c & 0x80) && p < b); return n; };
+      while (p < b) {
+        const t = d.getUint8(p++), n = len(), end = p + n;
+        if (t === 0x03) { p += 2; const fl = d.getUint8(p++); if (fl & 0x80) p += 2; if (fl & 0x40) p += d.getUint8(p) + 1; if (fl & 0x20) p += 2; continue; } // go inside
+        if (t === 0x04) { oti = d.getUint8(p); p += 13; continue; } // go inside
+        if (t === 0x05) { asc = new Uint8Array(d.buffer, d.byteOffset + p, n).slice(); p = end; continue; }
+        p = end;
+      }
+      return { asc, oti };
+    }
+    function ascInfo(asc) {
+      let pos = 0; const bits = n => { let v = 0; for (let i = 0; i < n; i++) { v = v * 2 + ((asc[pos >> 3] >> (7 - (pos & 7))) & 1); pos++; } return v; };
+      let aot = bits(5); if (aot === 31) aot = 32 + bits(6);
+      const fi = bits(4), sr = fi === 15 ? bits(24) : FREQ[fi], cc = bits(4);
+      return { aot, sr, ch: cc === 7 ? 8 : cc };
+    }
+    // -> { n, off, size, pts, end, cfg }: for every AAC frame: where it is in the file, how big, and its time (seconds, edit list applied)
+    async function index(file) {
+      const { d, a, b } = await findMoov(file), find = (l, t) => l.find(x => x.t === t), moov = kids(d, a, b), mvhd = find(moov, 'mvhd');
+      if (!mvhd) throw new Error('mvhd မရှိပါ');
+      const mvTs = U32(d, mvhd.b + (d.getUint8(mvhd.b) === 1 ? 20 : 12));
+      for (const trak of moov.filter(x => x.t === 'trak')) {
+        const tk = kids(d, trak.b, trak.e), mdia = find(tk, 'mdia'); if (!mdia) continue;
+        const md = kids(d, mdia.b, mdia.e), hdlr = find(md, 'hdlr'), mdhd = find(md, 'mdhd'), minf = find(md, 'minf');
+        if (!hdlr || !mdhd || !minf || T(d, hdlr.b + 8) !== 'soun') continue;
+        const ts = U32(d, mdhd.b + (d.getUint8(mdhd.b) === 1 ? 20 : 12)), stbl = find(kids(d, minf.b, minf.e), 'stbl'); if (!stbl) continue;
+        const st = kids(d, stbl.b, stbl.e), stsd = find(st, 'stsd'), stts = find(st, 'stts'), stsc = find(st, 'stsc'), stsz = find(st, 'stsz'), stco = find(st, 'stco') || find(st, 'co64');
+        if (!stsd || !stts || !stsc || !stsz || !stco) throw new Error('အသံ sample table မစုံပါ (fragmented MP4 ဖြစ်နိုင်သည်)');
+        // ---- the sound format: must be plain AAC ('mp4a') ----
+        const e0 = stsd.b + 8, fmt = T(d, e0 + 4); if (fmt !== 'mp4a') throw new Error('အသံ format = ' + fmt.trim() + ' (AAC မဟုတ်ပါ)');
+        const ver = U16(d, e0 + 16), chStsd = U16(d, e0 + 24), eEnd = e0 + U32(d, e0), sub = kids(d, e0 + (ver === 1 ? 52 : ver === 2 ? 72 : 36), eEnd);
+        let ex = find(sub, 'esds'); if (!ex) { const wv = find(sub, 'wave'); if (wv) ex = find(kids(d, wv.b, wv.e), 'esds'); }
+        if (!ex) throw new Error('esds မတွေ့ပါ');
+        const { asc, oti } = esds(d, ex.b + 4, ex.e); if (!asc || !asc.length) throw new Error('AAC config မတွေ့ပါ'); if (oti && oti !== 0x40) throw new Error('အသံ AAC မဟုတ်ပါ (type ' + oti + ')');
+        const ai = ascInfo(asc), ch = ai.ch || chStsd; if (!ai.sr || !ch) throw new Error('AAC config ဖတ်မရပါ');
+        // ---- sample table ----
+        const sSize = U32(d, stsz.b + 4), n = U32(d, stsz.b + 8); if (!n || n > 6e6) throw new Error('အသံ frame အရေအတွက် မမှန်ပါ');
+        const size = new Uint32Array(n); if (sSize) size.fill(sSize); else for (let i = 0; i < n; i++) size[i] = U32(d, stsz.b + 12 + 4 * i);
+        const dts = new Float64Array(n); { const ne = U32(d, stts.b + 4); let i = 0, t = 0; for (let k = 0; k < ne && i < n; k++) { const c = U32(d, stts.b + 8 + 8 * k), dl = U32(d, stts.b + 12 + 8 * k); for (let j = 0; j < c && i < n; j++) { dts[i++] = t; t += dl; } } if (i < n) throw new Error('stts မစုံပါ'); }
+        const nr = U32(d, stsc.b + 4), fc = new Uint32Array(nr), spc = new Uint32Array(nr); for (let k = 0; k < nr; k++) { fc[k] = U32(d, stsc.b + 8 + 12 * k); spc[k] = U32(d, stsc.b + 12 + 12 * k); }
+        const nc = U32(d, stco.b + 4), big = stco.t === 'co64', chunkAt = i => big ? U64(d, stco.b + 8 + 8 * i) : U32(d, stco.b + 8 + 4 * i), off = new Float64Array(n);
+        { let si = 0, ri = 0; for (let ci = 0; ci < nc && si < n; ci++) { while (ri + 1 < nr && fc[ri + 1] <= ci + 1) ri++; let o = chunkAt(ci); for (let k = 0; k < spc[ri] && si < n; k++) { off[si] = o; o += size[si]; si++; } } if (si < n) throw new Error('chunk table မစုံပါ'); }
+        // ---- edit list: where the sound really starts on the video's time line (the video element obeys it too) ----
+        let mediaStart = 0, pres0 = 0; const edts = find(tk, 'edts'), elst = edts && find(kids(d, edts.b, edts.e), 'elst');
+        if (elst) {
+          const v1 = d.getUint8(elst.b) === 1, ne = U32(d, elst.b + 4); let p = elst.b + 8, pt = 0;
+          for (let k = 0; k < ne; k++) {
+            const seg = v1 ? U64(d, p) : U32(d, p), mt = v1 ? I64(d, p + 8) : d.getInt32(p + 4); p += v1 ? 20 : 12;
+            if (mt === -1) pt += seg / (mvTs || 1); else { mediaStart = mt / ts; pres0 = pt; break; }
+          }
+        }
+        const pts = new Float64Array(n); for (let i = 0; i < n; i++) pts[i] = dts[i] / ts - mediaStart + pres0;
+        const fdur = n > 1 ? (pts[n - 1] - pts[0]) / (n - 1) : 1024 / ai.sr;
+        return { n, off, size, pts, end: pts[n - 1] + fdur, cfg: { codec: 'mp4a.40.' + ai.aot, sampleRate: ai.sr, numberOfChannels: ch, description: asc } };
+      }
+      throw new Error('အသံ track မတွေ့ပါ');
+    }
+    // -> { duration, get(m0, m1) }: get() decodes just that stretch of the original sound (video time, seconds) -> { buf: AudioBuffer, t0: video time of its first sample }
+    async function open(file) {
+      if (!window.AudioDecoder || !window.EncodedAudioChunk || !window.AudioData || !window.AudioBuffer) throw new Error('ဒီ browser မှာ AudioDecoder မရှိပါ');
+      const ix = await index(file), sup = await AudioDecoder.isConfigSupported(ix.cfg); if (!sup || !sup.supported) throw new Error('ဒီ browser မှာ ' + ix.cfg.codec + ' decoder မရပါ');
+      const at = t => { let lo = 0, hi = ix.n - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (ix.pts[m] <= t) lo = m; else hi = m - 1; } return lo; }; // last frame that starts at or before t
+      const api = {
+        duration: ix.end,
+        async get(m0, m1) {
+          m0 = Math.max(m0, 0); const i0 = Math.max(0, at(m0) - 2), i1 = Math.min(ix.n - 1, at(Math.max(m1, m0)) + 2); // 2 frames before: the decoder needs them to warm up
+          const parts = []; let err = null, ch = 0, fs = 0;
+          const dec = new AudioDecoder({
+            output: ad => { try { const c = ad.numberOfChannels, nf = ad.numberOfFrames, pl = []; for (let k = 0; k < c; k++) { const f = new Float32Array(nf); ad.copyTo(f, { planeIndex: k, format: 'f32-planar' }); pl.push(f); } parts.push({ ts: ad.timestamp / 1e6 - 1, nf, pl }); ch = c; fs = ad.sampleRate; } catch (e) { err = e; } finally { ad.close(); } },
+            error: e => { err = e; }
+          });
+          try {
+            dec.configure(ix.cfg);
+            for (let i = i0; i <= i1;) { // frames that sit side by side in the file are read with ONE read
+              let j = i; while (j < i1 && ix.off[j] + ix.size[j] === ix.off[j + 1] && ix.off[j + 1] + ix.size[j + 1] - ix.off[i] < 4 * 1048576) j++;
+              const start = ix.off[i], bytes = new Uint8Array(await file.slice(start, ix.off[j] + ix.size[j]).arrayBuffer());
+              for (let k = i; k <= j; k++) { const o = ix.off[k] - start; dec.decode(new EncodedAudioChunk({ type: 'key', timestamp: Math.round((ix.pts[k] + 1) * 1e6), data: bytes.subarray(o, o + ix.size[k]) })); }
+              if (err) throw err; while (dec.decodeQueueSize > 120 && !err) await new Promise(r => setTimeout(r, 2));
+              i = j + 1;
+            }
+            await dec.flush(); if (err) throw err;
+          } finally { try { dec.state !== 'closed' && dec.close(); } catch (e) { /* closed */ } }
+          if (!parts.length) throw new Error('အသံ decode လုပ်လို့ frame မထွက်ပါ');
+          parts.sort((x, y) => x.ts - y.ts); let total = 0; parts.forEach(x => { total += x.nf; });
+          const buf = new AudioBuffer({ numberOfChannels: ch, length: total, sampleRate: fs }); let p = 0;
+          parts.forEach(x => { for (let k = 0; k < ch; k++) buf.copyToChannel(x.pl[k], k, p); p += x.nf; });
+          return { buf, t0: parts[0].ts };
+        }
+      };
+      const probe = await api.get(0, 1); if (!probe.buf.length) throw new Error('အသံ test decode မအောင်မြင်ပါ'); // fail NOW (before the pictures take hours), not at the end
+      return api;
+    }
+    return { index, open };
+  })();
+  // Big output (long video): the MP4 is written straight into the browser's private file storage (OPFS) while it is being made, so a
+  // 2-3 hour video no longer has to fit in memory. Anything unsupported here throws, and Fast render keeps the old in-memory path.
+  async function fastOpenOut() {
+    if (!navigator.storage || typeof navigator.storage.getDirectory !== 'function') throw new Error('private file storage မရှိပါ');
+    const root = await navigator.storage.getDirectory(), name = 'fast-render-out.mp4';
+    try { await root.removeEntry(name); } catch (e) { /* no old file */ }
+    const fh = await root.getFileHandle(name, { create: true });
+    if (typeof fh.createWritable !== 'function') throw new Error('createWritable မရှိပါ');
+    const w = await fh.createWritable(); let q = Promise.resolve(), err = null, done = false;
+    return {
+      put(data, pos) { const d = data.slice(); q = q.then(() => (err ? null : w.write({ type: 'write', position: pos, data: d }))).catch(e => { err = e; }); },
+      async finish() { await q; if (err) throw err; await w.close(); done = true; const f = await fh.getFile(); return f.slice(0, f.size, 'video/mp4'); },
+      async abort() { if (done) return; try { await q; } catch (e) { /* already failed */ } try { await w.abort(); } catch (e) { /* closed */ } try { await root.removeEntry(name); } catch (e) { /* gone */ } }
+    };
+  }
   // same topology as makeDuck(), but its gains are scheduled at explicit times of an OfflineAudioContext
   function fastDuck(oc, input, dest, centreCut) {
     const up = oc.createGain(); up.channelCount = 2; up.channelCountMode = 'explicit'; up.channelInterpretation = 'speakers'; input.connect(up);
@@ -3746,19 +3888,28 @@
     if (!plan.length) throw new Error('plan မရှိပါ');
     const oVol = keep ? S.kBg / 100 : noV ? (S.orig > 0 ? S.orig : 1) : S.orig, srcLen = ST.srcDur || ST.dur || 0;
     // the sound is mixed in 60 s pieces now, so only the decoded ORIGINAL sound (if it is used) is held whole
-    if ((oVol > 0 ? srcLen : 0) * SR * 8 > 1.2e9) throw new Error('မူရင်းအသံသုံးမယ့် ဗီဒီယိုက ရှည်လွန်းလို့ (memory မလောက်နိုင်လို့) Fast render မသုံးနိုင်ပါ');
+    let origStream = null; // a very long video: its original sound is read piece by piece out of the file (fastMp4) instead of being decoded whole
+    if ((oVol > 0 ? srcLen : 0) * SR * 8 > 1.2e9) {
+      try { origStream = await fastMp4.open(ST.file); log('Fast render: မူရင်းအသံ ရှည်လို့ (' + fmtT(srcLen) + ') memory မသုံးဘဲ ဖိုင်ထဲကနေ အပိုင်းလိုက် ဖတ်ပြီး decode လုပ်မည်'); }
+      catch (e) { throw new Error('မူရင်းအသံသုံးမယ့် ဗီဒီယိုက ရှည်လွန်းလို့ (memory မလောက်နိုင်လို့) Fast render မသုံးနိုင်ပါ — အသံကို အပိုင်းလိုက် ဖတ်လို့လည်း မရပါ (' + ((e && e.message) || e) + ')'); }
+    }
     // the finished MP4 is kept in memory until it is saved (fastStart: 'in-memory') — too big a file would crash the tab instead of falling back
-    const mp4Est = (BR + AB) / 8 * total; if (mp4Est > 1e9) throw new Error('ထွက်မယ့် MP4 ဖိုင်က ~' + Math.round(mp4Est / 1048576) + ' MB ရှိမယ် (memory မလောက်နိုင်လို့) Fast render မသုံးနိုင်ပါ — Quality / Size လျှော့ပါ');
+    const mp4Est = (BR + AB) / 8 * total, canSink = !!(M.StreamTarget && navigator.storage && typeof navigator.storage.getDirectory === 'function'); let sink = null;
+    if (mp4Est > 1e9 && !canSink) throw new Error('ထွက်မယ့် MP4 ဖိုင်က ~' + Math.round(mp4Est / 1048576) + ' MB ရှိမယ် (memory မလောက်နိုင်လို့) Fast render မသုံးနိုင်ပါ — Quality / Size လျှော့ပါ');
     // sound sources are decoded first, so a failure falls back before any time is spent on the pictures
     let origBuf = null, musBuf = null; const mf = $('#rsMusic').files[0];
-    if (oVol > 0) { prog('Fast render · ပြင်ဆင်နေသည်', null, 'မူရင်းအသံ decode လုပ်နေသည်'); origBuf = await new OfflineAudioContext(2, 1, SR).decodeAudioData(await ST.file.arrayBuffer()); }
+    if (oVol > 0 && !origStream) { prog('Fast render · ပြင်ဆင်နေသည်', null, 'မူရင်းအသံ decode လုပ်နေသည်'); origBuf = await new OfflineAudioContext(2, 1, SR).decodeAudioData(await ST.file.arrayBuffer()); }
     if (mf) musBuf = await new OfflineAudioContext(2, 1, SR).decodeAudioData(await mf.arrayBuffer());
     const v = document.createElement('video'); v.playsInline = true; v.muted = true; v.preload = 'auto'; v.src = ST.url;
     await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error('ဗီဒီယို ဖွင့်မရပါ')); });
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
     const fv = await fbvLoad(S.fbV);
     const lav = await laLoad();
-    const mux = new M.Muxer({ target: new M.ArrayBufferTarget(), video: { codec: 'avc', width: W, height: H }, audio: { codec: 'aac', numberOfChannels: 2, sampleRate: SR }, fastStart: 'in-memory', firstTimestampBehavior: 'offset' });
+    if (mp4Est > 4e8 && canSink) {
+      try { sink = await fastOpenOut(); log('Fast render: ဖိုင်ကြီးလို့ (~' + Math.round(mp4Est / 1048576) + ' MB) memory မသုံးဘဲ disk ပေါ် တိုက်ရိုက်ရေးမည်'); }
+      catch (e) { sink = null; if (mp4Est > 1e9) throw new Error('ထွက်မယ့် MP4 ဖိုင်က ~' + Math.round(mp4Est / 1048576) + ' MB ရှိမယ် (memory မလောက်နိုင်လို့) Fast render မသုံးနိုင်ပါ — disk ပေါ် ရေးလို့လည်း မရပါ (' + ((e && e.message) || e) + ')'); log('Fast render: disk ပေါ် ရေးလို့ မရလို့ (' + ((e && e.message) || e) + ') memory နဲ့ပဲ ထုတ်မည်'); }
+    }
+    let mux; try { mux = new M.Muxer({ target: sink ? new M.StreamTarget({ onData: (data, pos) => sink.put(data, pos), chunked: true, chunkSize: 1 << 24 }) : new M.ArrayBufferTarget(), video: { codec: 'avc', width: W, height: H }, audio: { codec: 'aac', numberOfChannels: 2, sampleRate: SR }, fastStart: sink ? false : 'in-memory', firstTimestampBehavior: 'offset' }); } catch (e) { if (sink) { try { await sink.abort(); } catch (e2) { /* closed */ } } throw e; }
     let encErr = null, venc = null, aenc = null, wake = null, fin = false, stopped = false, fail = null; const btn = $('#rsStopR');
     try {
       venc = new VideoEncoder({ output: (c, m) => mux.addVideoChunk(c, m), error: e => { encErr = e; fin = true; } }); venc.configure(vcfg);
@@ -3816,18 +3967,23 @@
         const oc = new OfflineAudioContext(2, preS + len, SR);
         if (ST.mixed) { const at = introS - s0, off = Math.max(-at, 0) / SR; if (at < preS + len && off < ST.mixed.duration) { const vs = oc.createBufferSource(); vs.buffer = ST.mixed; vs.connect(oc.destination); vs.start(Math.max(at, 0) / SR, off); } }
         if (musBuf) { const ms = oc.createBufferSource(); ms.buffer = musBuf; ms.loop = true; const gn = oc.createGain(); gn.gain.value = S.musicVol; ms.connect(gn); gn.connect(oc.destination); ms.start(0, ws % musBuf.duration); }
-        if (origBuf && segs.length) {
+        if ((origBuf || origStream) && segs.length) {
           let pre = null; ev.forEach(x => { if (introT + x.o < ws) pre = x; }); // last volume / duck change before this window: its fade has long finished
           const volG = oc.createGain(); volG.gain.value = oVol * (pre ? pre.vol : ev.length ? ev[0].vol : 1);
           const setDuck = keep ? fastDuck(oc, volG, oc.destination, S.kMode === 'cut') : (volG.connect(oc.destination), null);
           if (setDuck && pre) { setDuck.full.gain.value = pre.talk ? 0 : 1; if (setDuck.cut) setDuck.cut.gain.value = pre.talk ? 1 : 0; }
           ev.forEach(x => { const t = introT + x.o; if (t < ws || t >= we) return; volG.gain.setTargetAtTime(oVol * x.vol, t - ws, 0.02); if (setDuck) setDuck(t - ws, x.talk); });
-          segs.forEach(s => {
-            const dm = s.m1 - s.m0, dO = s.o1 - s.o0; if (dm < 0.03 || dO < 0.03) return;
-            const gs = introT + s.o0, ge = introT + s.o1; if (ge <= ws || gs >= we) return;
-            const rate = clamp(dm / dO, 0.1, 8), from = Math.max(ws, gs), mOff = s.m0 + (from - gs) * rate; if (mOff >= origBuf.duration) return;
-            const src = oc.createBufferSource(); src.buffer = origBuf; src.playbackRate.value = rate; src.connect(volG); src.start(from - ws, mOff); src.stop(ge - ws);
-          });
+          for (const s of segs) {
+            const dm = s.m1 - s.m0, dO = s.o1 - s.o0; if (dm < 0.03 || dO < 0.03) continue;
+            const gs = introT + s.o0, ge = introT + s.o1; if (ge <= ws || gs >= we) continue;
+            const rate = clamp(dm / dO, 0.1, 8), from = Math.max(ws, gs), mOff = s.m0 + (from - gs) * rate; if (mOff >= (origBuf ? origBuf.duration : origStream.duration)) continue;
+            let abuf = origBuf, aOff = mOff, when = from - ws;
+            if (!abuf) { // long video: decode only this stretch of the original sound (from here to the end of this window / segment)
+              const mEnd = mOff + (Math.min(ge, we) - from) * rate, pc = await origStream.get(mOff, mEnd);
+              abuf = pc.buf; aOff = mOff - pc.t0; if (aOff < 0) { when += -aOff / rate; aOff = 0; } // the sound starts later than the video here
+            }
+            const src = oc.createBufferSource(); src.buffer = abuf; src.playbackRate.value = rate; src.connect(volG); src.start(when, aOff); src.stop(ge - ws);
+          }
         }
         const mixed = await oc.startRendering();
         const c0 = mixed.getChannelData(0), c1 = mixed.numberOfChannels > 1 ? mixed.getChannelData(1) : c0, CH = SR;
@@ -3837,10 +3993,10 @@
           if (aenc.encodeQueueSize > 20) await new Promise(r => setTimeout(r, 10)); if (encErr) throw encErr;
         }
       }
-      origBuf = musBuf = null;
+      origBuf = musBuf = origStream = null;
       prog('Fast render · ဖိုင် ပြင်ဆင်နေသည်', null, 'MP4 ပေါင်းစည်းနေသည်');
       await venc.flush(); await aenc.flush(); if (encErr) throw encErr; mux.finalize();
-      const vblob = new Blob([mux.target.buffer], { type: 'video/mp4' }); if (!vblob.size) throw new Error('ထွက်လာတဲ့ဖိုင် ဗလာဖြစ်နေသည်');
+      const vblob = sink ? await sink.finish() : new Blob([mux.target.buffer], { type: 'video/mp4' }); if (!vblob.size) throw new Error('ထွက်လာတဲ့ဖိုင် ဗလာဖြစ်နေသည်');
       if (ST.outUrl) URL.revokeObjectURL(ST.outUrl); ST.outUrl = URL.createObjectURL(vblob);
       const out = $('#rsOut'); out.innerHTML = ''; const pvid = document.createElement('video'); pvid.controls = true; pvid.playsInline = true; if (intro) pvid.poster = coverCanvas(640).toDataURL('image/jpeg', 0.85); pvid.src = ST.outUrl; out.appendChild(pvid); bindOut(pvid); showOut(out);
       const lk = document.createElement('div'); lk.className = 'rs-links'; out.appendChild(lk);
@@ -3855,6 +4011,7 @@
       if (lav) { try { lav.pause(); lav.removeAttribute('src'); lav.load(); } catch (e) { /* gone */ } }
       try { venc && venc.state !== 'closed' && venc.close(); } catch (e) { /* closed */ } try { aenc && aenc.state !== 'closed' && aenc.close(); } catch (e) { /* closed */ }
       if (wake) { try { wake.release(); } catch (e) { /* released */ } } btn.disabled = true;
+      if (sink) { try { await sink.abort(); } catch (e) { /* closed */ } }
     }
   }
 
@@ -3880,7 +4037,7 @@
       const n = Object.keys(ST.done).length;
       return { id: ST.hid, tool: 'recap', title: ST.file ? ST.file.name.replace(/\.[^.]+$/, '') : 'Untitled Project', meta: n + '/5 steps', dur: ST.dur, w: ST.w, h: ST.h, done: { ...ST.done }, tm: { ...TM.v }, thumb: ST.thumb || '', srcDur: ST.srcDur, clips: JSON.parse(JSON.stringify(ST.clips)), subSig: ST.subSig, keep: ST.keep, keepInfo: ST.keepInfo,
         cover: ST.coverBlob || null, coverDur: S.coverDur, coverFit: S.coverFit, coverTexts: S.coverTexts.filter(t => t.text.trim()).map(t => ({ ...t })),
-        subs: JSON.parse(JSON.stringify(ST.subs)), plan: ST.plan, cues: ST.cues, vo: await blobOf(ST.voUrl), out: await blobOf(ST.outUrl),
+        subs: JSON.parse(JSON.stringify(ST.subs)), plan: ST.plan, cues: ST.cues, vo: await blobOf(ST.voUrl), out: await (async () => { const b = await blobOf(ST.outUrl); return b && b.size <= 400 * 1048576 ? b : null; })(),
         src: ST.file && ST.file.size <= 120 * 1048576 ? ST.file : null, srcName: ST.file ? ST.file.name : '' };
     },
     async restore(rec) {
