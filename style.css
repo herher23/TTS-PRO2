@@ -249,3 +249,64 @@ input[type=range]::-webkit-slider-thumb {
         -webkit-backdrop-filter: blur(8px);
     }
 }
+
+
+/* Local icon substitutes: the interface no longer depends on Font Awesome CDN. */
+.fa-solid {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1em;
+    font-family: "Arial Unicode MS", "Noto Sans Symbols", sans-serif;
+    font-style: normal;
+    font-weight: 700;
+    line-height: 1;
+}
+.fa-arrow-left::before { content: "←"; }
+.fa-arrow-right-arrow-left::before { content: "⇄"; }
+.fa-bars::before { content: "☰"; }
+.fa-bolt::before { content: "ϟ"; }
+.fa-book::before { content: "▤"; }
+.fa-book-atlas::before { content: "▣"; }
+.fa-brain::before { content: "◉"; }
+.fa-bullhorn::before { content: "◖"; }
+.fa-chevron-down::before { content: "⌄"; }
+.fa-circle-half-stroke::before { content: "◐"; }
+.fa-circle-info::before { content: "ⓘ"; }
+.fa-clapperboard::before { content: "▣"; }
+.fa-clock-rotate-left::before { content: "↶"; }
+.fa-closed-captioning::before { content: "CC"; }
+.fa-cloud-arrow-up::before { content: "☁"; }
+.fa-copy::before { content: "▢"; }
+.fa-database::before { content: "▦"; }
+.fa-download::before { content: "↓"; }
+.fa-eraser::before { content: "⌫"; }
+.fa-file-audio::before { content: "♫"; }
+.fa-file-export::before { content: "⇧"; }
+.fa-file-import::before { content: "⇩"; }
+.fa-floppy-disk::before { content: "▣"; }
+.fa-folder-open::before { content: "▱"; }
+.fa-font::before { content: "A"; }
+.fa-gauge-high::before { content: "◴"; }
+.fa-gears::before { content: "⚙"; }
+.fa-hard-drive::before { content: "▰"; }
+.fa-key::before { content: "⚿"; }
+.fa-language::before { content: "文"; }
+.fa-list-check::before { content: "☷"; }
+.fa-microchip::before { content: "▦"; }
+.fa-microphone-lines::before { content: "♩"; }
+.fa-play::before { content: "▶"; }
+.fa-plus::before { content: "+"; }
+.fa-rotate-right::before { content: "↻"; }
+.fa-scissors::before { content: "✂"; }
+.fa-shield-halved::before { content: "⬟"; }
+.fa-sliders::before { content: "☷"; }
+.fa-stop::before { content: "■"; }
+.fa-stopwatch::before { content: "◷"; }
+.fa-terminal::before { content: "›_"; }
+.fa-trash-can::before { content: "⌫"; }
+.fa-triangle-exclamation::before { content: "⚠"; }
+.fa-user-tag::before { content: "♙"; }
+.fa-vr-cardboard::before { content: "◇"; }
+.fa-wand-magic-sparkles::before { content: "✧"; }
+.fa-wave-square::before { content: "∿"; }
