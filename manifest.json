@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "NEO-YANGON 2026",
-  "short_name": "NEO-YANGON",
+  "name": "AI Recaps",
+  "short_name": "AI Recap",
   "description": "Myanmar video auto-edit studio",
   "start_url": "./",
   "scope": "./",
