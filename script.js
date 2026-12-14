@@ -2614,6 +2614,9 @@ function buildTransManualPrompt(retell) {
     if (cps) ctx.budgets = computeReadingBudgets(part, cps);
     let prompt = buildTranslationPrompt(lines, lang, ctx);
     if (retell) prompt = `MODE: RETELL — this is a movie-recap narration, not a literal subtitle translation. Retell each numbered line in ${lang} as an engaging third-person recap narrator would say it: say who does what, keep the story flowing naturally from one line to the next, and use storyteller wording instead of word-for-word subtitles. Keep exactly one output string per input line, in the same order and count (never merge, split or skip lines), keep each line about as long to speak as its source line so it fits the timing, and do not invent plot facts. Never lose the meaning of the source line. Write natural, smooth spoken ${lang} that is easy for a text-to-speech voice to read aloud (no brackets, symbols, emoji or hard-to-pronounce abbreviations). Everything else below (names, JSON-only output, formatting) still applies, and where it says "subtitle style" this retell style takes priority.\n\n` + prompt;
+    // Manual mode only: ask for [{"id":N,"text":"..."}] so Import JSON can match every translation to its cue by number,
+    // even when the other AI skips, merges or adds a line (a plain array can only be matched by counting lines).
+    prompt += `\n\nMANUAL MODE OUTPUT FORMAT (this replaces the "Output ONLY a JSON array of strings" rule above): return ONLY a JSON array of objects, exactly one object per numbered line, like [{"id":1,"text":"..."},{"id":2,"text":"..."}]. "id" is the number printed in front of the line under "Subtitle lines to translate" (1 to ${part.length}) and "text" is the translation of that one line only. Never merge, split or skip lines, never add extra objects, never put the surrounding context lines in the output, and add no markdown or commentary.`;
     return prompt;
 }
 
@@ -2672,11 +2675,14 @@ function transParseImported(raw) {
   if (!arr) { const nl = t.split(/\r?\n/).map(x => x.match(/^\s*(\d+)\s*[.)\]:-]\s*(.+)$/)).filter(Boolean); if (nl.length) arr = nl.map(m => m[2].trim().replace(/^"|",?$/g, '')); }
   if (!arr) throw new Error('JSON ဖတ်မရပါ — [ ] ထဲက စာတန်းတွေပါတဲ့ JSON array ကို paste လုပ်ပါ');
   const pick = x => typeof x === 'string' ? x : x && typeof x === 'object' ? String(x.text ?? x.translation ?? x.translatedText ?? x.t ?? x.output ?? '') : String(x ?? '');
+  let ids = null; // the cue numbers the objects carried (parallel to the returned list) — lets Import match by number
   if (arr.length && arr.every(x => x && typeof x === 'object')) { // objects carrying their own number -> order by it
     const idk = ['id', 'n', 'no', 'num', 'index'].find(k => arr.every(x => Number.isFinite(+x[k])));
-    if (idk) arr = arr.slice().sort((x, y) => x[idk] - y[idk]);
+    if (idk) { arr = arr.slice().sort((x, y) => x[idk] - y[idk]); ids = arr.map(x => +x[idk]); }
   }
-  return arr.map(x => pick(x).replace(/\\+n/g, '\n')); // a "\n" that arrived double-escaped (\\n) is a line break, not text
+  const out = arr.map(x => pick(x).replace(/\\+n/g, '\n')); // a "\n" that arrived double-escaped (\\n) is a line break, not text
+  if (ids) out.ids = ids;
+  return out;
 }
 
 function importTransManual() {
@@ -2686,8 +2692,16 @@ function importTransManual() {
     const items = transParseImported(transManualPaste.value);
     const [a, b] = transPartRange(fresh.length), need = b - a;
     let from = a, count = need;
-    if (items.length === fresh.length && fresh.length !== need) { from = 0; count = fresh.length; } // whole file pasted while a Part is selected
-    else if (items.length !== need) throw new Error(`စာကြောင်းရေ မကိုက်ပါ — ပါလာတာ ${items.length} ကြောင်း၊ လိုတာ ${need} ကြောင်း (Part ရွေးထားတာ မှန်လား စစ်ပါ)`);
+    // {id,text} answers: match every translation to its cue by the number it carries (id 1..need = position inside this Part)
+    let byId = null;
+    if (items.ids && !(items.length === fresh.length && fresh.length !== need)) {
+        const m = new Map();
+        items.forEach((txt, i) => { const id = items.ids[i]; if (Number.isInteger(id) && id >= 1 && id <= need && !m.has(id)) m.set(id, txt); });
+        if (m.size) byId = m;
+    }
+    if (byId) { /* matched by id below — a missing / extra line no longer blocks the import */ }
+    else if (items.length === fresh.length && fresh.length !== need) { from = 0; count = fresh.length; } // whole file pasted while a Part is selected
+    else if (items.length !== need) throw new Error(`စာကြောင်းရေ မကိုက်ပါ — ပါလာတာ ${items.length} ကြောင်း၊ လိုတာ ${need} ကြောင်း (Part ရွေးထားတာ မှန်လား စစ်ပါ) — Translate / Retell prompt ကို ပြန် copy လုပ်ပြီး ထပ်တောင်းပါ၊ အဖြေက [{"id":1,"text":"..."}]ပုံစံနဲ့ ပါလာရင် စာကြောင်းရေ မကိုက်ရင်တောင် id အတိုင်း ထည့်ပေးမယ်`);
 
     // Work on the same cue list Auto mode uses. If it is not this SRT's list yet, start a fresh one in which
     // every cue still shows its original text and counts as "untranslated" until its Part is imported.
@@ -2700,10 +2714,17 @@ function importTransManual() {
 
     const targetLang = targetLangSelect.value;
     let empty = 0;
-    items.slice(0, count).forEach((txt, i) => {
+    const missingIds = [], jobs = []; // jobs: [index in lastTranslatedSubs, translated text]
+    if (byId) {
+        for (let id = 1; id <= need; id++) { if (byId.has(id)) jobs.push([a + id - 1, byId.get(id)]); else missingIds.push(a + id); }
+        count = jobs.length;
+    } else {
+        items.slice(0, count).forEach((txt, i) => jobs.push([from + i, txt]));
+    }
+    jobs.forEach(([idx, txt]) => {
         const clean = String(txt).trim();
         if (!clean) { empty++; return; } // an empty answer keeps the cue as it was (still untranslated)
-        const sub = lastTranslatedSubs[from + i];
+        const sub = lastTranslatedSubs[idx];
         sub.translatedText = applyGlossary(clean);
         sub.translationFailed = false;
     });
@@ -2722,6 +2743,11 @@ function importTransManual() {
     transManualPaste.value = '';
     transImportBtn.disabled = true;
     transManualLog(`✓ Import ပြီး — ${count} ကြောင်း${empty ? ` (ဗလာ ${empty} ကြောင်း ပါတယ် — မူရင်းအတိုင်း ထားခဲ့သည်)` : ''}`, 'ok');
+    if (byId) {
+        const extra = items.length - byId.size; // duplicate / out-of-range ids
+        if (missingIds.length) transManualLog(`⚠ id နဲ့ကိုက်တဲ့ အဖြေ မပါတဲ့ cue ${missingIds.length} ခု (#${missingIds.slice(0, 30).join(', #')}${missingIds.length > 30 ? ' …' : ''}) — မူရင်းအတိုင်း ထားခဲ့သည်၊ ဒီ cue တွေကိုပဲ ပြန်တောင်းပါ`, 'warn');
+        if (extra > 0) transManualLog(`⚠ ပိုလာတဲ့ / id ထပ်နေတဲ့ အဖြေ ${extra} ခု ကို ကျော်ခဲ့သည်`, 'warn');
+    }
 
     if (left === 0) {
         outputDoneBadge.classList.remove('hidden');
