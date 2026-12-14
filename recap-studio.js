@@ -11,7 +11,13 @@
   const opt = (v, t) => `<option value="${v}">${t}</option>`;
   const fmtT = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
   const STEPS = ['Video Import', 'Transcription', 'Translation', 'Voice Over', 'Render'];
-  const ST = { file: null, url: '', dur: 0, w: 0, h: 0, subs: [], mixed: null, cues: [], plan: [], done: {}, srcDur: 0, clips: [], subSig: null, keep: false, keepInfo: null };
+  // ---- Subtitles mode (Menu › Subtitles): video in → video out with Burmese subtitles burned in. Step 4 (Voice Over) is skipped and the original sound stays. ----
+  const MODE_KEY = 'neoyangon_recap_mode';
+  let MODE = safeLsGet(MODE_KEY) === 'subs' ? 'subs' : 'recap';
+  const SUBS = () => MODE === 'subs';
+  const stepAfter = n => SUBS() && n === 3 ? 5 : n + 1; // Subtitles mode: Step 3 → Step 5
+  const SUBS_NOTE = 'Subtitles mode — ဗီဒီယိုက မူရင်းအသံအတိုင်း ထွက်ပြီး မြန်မာစာတန်းကို ဗီဒီယိုထဲ ထည့်ပေးပါမယ် (Voice Over မပါပါ)။ SUBTITLE tab မှာ font / အရောင် / အနေအထား ညှိပြီး Start render နှိပ်ပါ။ Render ပြီးတဲ့အထိ ဒီစာမျက်နှာကို ဖွင့်ထားပါ။';
+  const ST = { file: null, url: '', dur: 0, w: 0, h: 0, subs: [], mixed: null, cues: [], plan: [], done: {}, srcDur: 0, clips: [], subSig: null, keep: false, keepInfo: null, stash: null, subCuesSig: null };
   const S = { ratio: '16:9', rot: '0', rotf: 0, size: '720', quality: (['small', 'balanced', 'high'].includes(safeLsGet('neoyangon_recap_quality')) ? safeLsGet('neoyangon_recap_quality') : 'balanced'), mx: 0, my: 0, zoom: 100, fill: 'blur', fillOp: 100, fillBlur: 50, fillBg: '#000000', fillImg: null, mirror: 'off', fb: '0', fbColor: '#ffd34d', fbW: 0.7, fbGap: 1.6, fbV: 'none', fastBoost: (['2', '3', '4', '6'].includes(safeLsGet('neoyangon_recap_fastboost')) ? safeLsGet('neoyangon_recap_fastboost') : '3'), fastFps: (['24', '30'].includes(safeLsGet('neoyangon_recap_fastfps')) ? safeLsGet('neoyangon_recap_fastfps') : '30'), fastSr: (['44100', '32000', '22050'].includes(safeLsGet('neoyangon_recap_fastsr')) ? safeLsGet('neoyangon_recap_fastsr') : '32000'), fbVOp: 100, fu: '0', fuMir: '1', fuZoom: '1', fuSmart: '0', fuN: 3, fuInt: 4, fuDur: 2, fuPow: 1.15, fuSub: '0', fuSubStyle: 'yt', fuSubAt: 7.5, fuSubStay: 4.5, fuSubEvery: 0, fuSubSize: 100, fuSubX: 8.7, fuSubY: 92, fz: '0', fzEvery: 10, fzDur: 1, fzPow: 1.15, fzGr: 'out', fzBf: '0', fzBfLen: 1, fzBfPow: 1, grain: 0, hue: 0, look: 'none', sub: '1', subSize: 100, subY: 92, subX: 50, subFont: 'def', subColor: '#ffffff', subStroke: '#000000', subStrokeW: 4, subBg: 'none', subBgColor: '#000000', subBgOp: 70, subKaraoke: '0', subHi: '#ffd34d',
               keepLen: '0', kMode: 'mute', kBg: 100, kPad: 0.15, kMax: '1.5', orig: 0, musicVol: 0.15, autoSrt: '1', items: [], sel: -1, color: '#ffffff', txtFont: 'def', imgShape: 'circle', wm: '0', wmText: '', wmOp: 55, wmSpeed: 100, wmSize: 100, wmLogo: '0', wmLogoImg: null, la: '0', laFile: null, laAt: 3, laEvery: 0, laFrom: 0, laLen: 5, laSize: 100, laX: 50, laY: 25, laKey: 50, cover: null, coverDur: '0.5', coverFit: 'crop', coverTexts: [], cvSel: -1,
               cvStyle: { font: 'def', color: '#ffd34d', stroke: '#000000', strokeW: 5, size: 100, bg: 'none' } };
@@ -56,6 +62,8 @@
   el.innerHTML = `
   <div id="rsList">
     <video id="rsInV" controls playsinline hidden></video>
+    <div class="rs-mt rs-modebar" id="rsModeBar"><span role="button" tabindex="0" data-md="recap">AI Recap</span><span role="button" tabindex="0" data-md="subs">Subtitles</span></div>
+    <p class="rs-note" id="rsModeNote" style="display:none"></p>
     <div class="rs-steps2">${STEPS.map((n, i) => `<div class="rs-step" data-s="${i + 1}" tabindex="0"><span class="rs-ck">${i + 1}</span><div class="rs-st"><b>${n}</b><small></small></div><span class="rs-tp" hidden><i class="fa-solid fa-clock"></i><em></em></span><span class="rs-badge">Pending</span></div>`).join('')}</div>
   </div>
   <div id="rsPage" hidden>
@@ -84,7 +92,7 @@
     <section class="rs-card holo-glass" data-p="2"><div class="rs-grid" id="rsTrSet"></div>
       <label>Cue အရှည် (စာလုံးရေ — ကိုယ်လိုသလို ရိုက်ထည့်ပါ)<input id="rsTrLen" class="rs-in" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" placeholder="36" autocomplete="off"></label>
       <div class="rs-cuepre" id="rsTrPre">${[['14', 'တို'], ['24', 'အလယ်'], ['36', 'ရှည်'], ['50', 'အရှည်ဆုံး']].map(([v, t]) => `<div class="rs-tile" data-v="${v}" tabindex="0">${t} (${v})</div>`).join('')}</div>
-      <p class="rs-note">5 – 200 ကြား ဂဏန်း ရိုက်နိုင်ပါတယ်။ ဂဏန်းသေးရင် cue တိုတိုလေးတွေ၊ ကြီးရင် ရှည်ရှည်တွေ ထွက်ပါမယ်။</p>
+      <p class="rs-note" id="rsTrCueNote">5 – 200 ကြား ဂဏန်း ရိုက်နိုင်ပါတယ်။ ဂဏန်းသေးရင် cue တိုတိုလေးတွေ၊ ကြီးရင် ရှည်ရှည်တွေ ထွက်ပါမယ်။</p>
       <button id="rsTr" class="rs-btn">စာထုတ်မည်</button>
       <div class="rs-tools"><button id="rsTrTs" class="rs-btn">TIMESTAMP CHECK</button><button id="rsTrChk" class="rs-btn">CHECK COMPLETE</button><button id="rsTrRetry" class="rs-btn">RETRY MISSING</button><button id="rsTrDl" class="rs-btn">Download</button><button id="rsTrCp" class="rs-btn">Copy</button></div>
       <div id="rsTrRep" class="rs-rep"></div>
@@ -617,13 +625,13 @@
   fillSet('#rsVoSet', [['ttsWorkers', 'Workers'], ['ttsTimeout', 'Timeout (s)'], ['ttsRetries', 'Max Retries']]);
   const syncAll = () => mirrors.forEach(f => f());
   window.addEventListener('DOMContentLoaded', () => setTimeout(syncAll, 0));
-  const CUE_KEY = 'neoyangon_recap_cue_len', cueEl = $('#rsTrLen');
-  const cueVal = () => clamp(parseInt(cueEl.value, 10) || 36, 5, 200);
+  const CUE_KEY = 'neoyangon_recap_cue_len', CUE_KEY_SUBS = 'neoyangon_subs_cue_len', cueKey = () => SUBS() ? CUE_KEY_SUBS : CUE_KEY, cueDef = () => SUBS() ? 20 : 36, cueEl = $('#rsTrLen');
+  const cueVal = () => clamp(parseInt(cueEl.value, 10) || cueDef(), 5, 200);
   const cuePaint = () => $$('#rsTrPre .rs-tile').forEach(x => x.classList.toggle('on', x.dataset.v === String(parseInt(cueEl.value, 10))));
-  cueEl.value = String(clamp(parseInt(safeLsGet(CUE_KEY), 10) || 36, 5, 200)); cuePaint();
+  cueEl.value = String(clamp(parseInt(safeLsGet(cueKey()), 10) || cueDef(), 5, 200)); cuePaint();
   cueEl.addEventListener('input', () => { const d = cueEl.value.replace(/\D/g, '').slice(0, 3); if (d !== cueEl.value) cueEl.value = d; cuePaint(); });
-  cueEl.addEventListener('change', () => { cueEl.value = String(cueVal()); cuePaint(); safeLsSet(CUE_KEY, cueEl.value); });
-  $$('#rsTrPre .rs-tile').forEach(x => click(x, () => { cueEl.value = x.dataset.v; cuePaint(); safeLsSet(CUE_KEY, cueEl.value); }));
+  cueEl.addEventListener('change', () => { cueEl.value = String(cueVal()); cuePaint(); safeLsSet(cueKey(), cueEl.value); });
+  $$('#rsTrPre .rs-tile').forEach(x => click(x, () => { cueEl.value = x.dataset.v; cuePaint(); safeLsSet(cueKey(), cueEl.value); }));
 
   // ---- step list / pages ----
   function refreshList(extra) {
@@ -633,15 +641,16 @@
   }
   const mark = n => { ST.done[n] = true; tmDone(n); refreshList(); if (window.History2) History2.recapDirty(); };
   function go(n) {
+    if (SUBS() && n === 4) n = 5; // Subtitles mode has no Voice Over step
     pgTidy(); $('#rsList').hidden = true; $('#rsPage').hidden = false; $('#rsPT').textContent = `Step ${n} · ${STEPS[n - 1]}`;
-    $$('#rsPage section').forEach(s => { s.hidden = +s.dataset.p !== n; }); syncAll(); if (n === 1) edShow(); else edV.pause(); if (n === 3 && !$('#rsTlManual').hidden) refreshParts(); if (n === 3) { try { refreshRoleParts(); } catch (e) { /* role card not ready yet */ } try { refreshCastParts(); } catch (e) { /* cast card not ready yet */ } } if (n === 5) drawPrev(); xPage(n);
+    $$('#rsPage section').forEach(s => { s.hidden = +s.dataset.p !== n; }); syncAll(); if (n === 1) edShow(); else edV.pause(); if (n === 3 && !$('#rsTlManual').hidden) refreshParts(); if (n === 3) { try { refreshRoleParts(); } catch (e) { /* role card not ready yet */ } try { refreshCastParts(); } catch (e) { /* cast card not ready yet */ } } if (n === 5) { subsSync(); subsPanel(); drawPrev(); } xPage(n);
   }
   $$('.rs-step').forEach(d => click(d, () => go(+d.dataset.s)));
   // "Next" button at the bottom of every step page: 1→2, 2→3, 3→4, 4→5; the last page goes back to the step list
   $$('#rsPage section[data-p]').forEach(sec => {
     const n = +sec.dataset.p, b = document.createElement('button'); b.type = 'button'; b.className = 'rs-btn rs-next';
-    b.innerHTML = n < STEPS.length ? `Next · ${STEPS[n]} <i class="fa-solid fa-arrow-right"></i>` : '<i class="fa-solid fa-check"></i> ပြီးပြီ — Step စာရင်းသို့';
-    b.addEventListener('click', () => { if (n < STEPS.length) go(n + 1); else { pv.pause(); edV.pause(); $('#rsPage').hidden = true; $('#rsList').hidden = false; refreshList(); } window.scrollTo({ top: 0, behavior: 'smooth' }); });
+    b.innerHTML = n < STEPS.length ? `Next · ${STEPS[stepAfter(n) - 1]} <i class="fa-solid fa-arrow-right"></i>` : '<i class="fa-solid fa-check"></i> ပြီးပြီ — Step စာရင်းသို့';
+    b.addEventListener('click', () => { if (n < STEPS.length) go(stepAfter(n)); else { pv.pause(); edV.pause(); $('#rsPage').hidden = true; $('#rsList').hidden = false; refreshList(); } window.scrollTo({ top: 0, behavior: 'smooth' }); });
     sec.appendChild(b);
   });
   click($('#rsBack'), () => { pgTidy(); pv.pause(); edV.pause(); $('#rsPage').hidden = true; $('#rsList').hidden = false; refreshList(); });
@@ -714,7 +723,7 @@
   // ---- 1 Import ----
   $('#rsFile').addEventListener('change', e => {
     const f = e.target.files[0]; if (!f) return;
-    Object.assign(ST, { file: f, subs: [], mixed: null, plan: [], cues: [], done: {}, hid: null, srcDur: 0, clips: [], subSig: null, keep: false, keepInfo: null }); dropVoices(); renderSegs(); clearCover(); tmReset();
+    Object.assign(ST, { file: f, subs: [], mixed: null, plan: [], cues: [], done: {}, hid: null, srcDur: 0, clips: [], subSig: null, keep: false, keepInfo: null, stash: null, subCuesSig: null }); dropVoices(); renderSegs(); clearCover(); tmReset();
     if (ST.url) URL.revokeObjectURL(ST.url); ST.url = URL.createObjectURL(f);
     $('#rsInV').hidden = true; pv.src = ST.url; pv.load(); // the edited preview now lives inside Step 1
     prog('Step 1 · ဗီဒီယို ဖတ်နေသည်', null, f.name);
@@ -829,7 +838,7 @@
   // ---- editing (every change goes through setClips so Undo / Redo and "results are now stale" work in one place) ----
   const needsReset = next => !!((ST.subs.length || ST.mixed) && sigOf(next) !== (ST.subSig || fullSig()));
   function invalidate() {
-    ST.subs = []; ST.mixed = null; ST.plan = []; ST.cues = []; ST.subSig = null; ST.keep = false; ST.keepInfo = null; dropVoices(); [2, 3, 4, 5].forEach(n => { delete ST.done[n]; }); tmReset();
+    ST.subs = []; ST.mixed = null; ST.plan = []; ST.cues = []; ST.subSig = null; ST.keep = false; ST.keepInfo = null; ST.stash = null; ST.subCuesSig = null; dropVoices(); [2, 3, 4, 5].forEach(n => { delete ST.done[n]; }); tmReset();
     renderSegs(); log('⚠ Timeline ပြောင်းသွားလို့ Step 2–5 ကို ပြန်လုပ်ရပါမယ်');
   }
   function afterEdit() {
@@ -956,7 +965,7 @@
     log('Audio decode လုပ်နေသည်...'); prog('Step 2 · Audio decode', null, 'ဗီဒီယိုထဲက အသံကို ဖတ်နေသည် (' + (ST.file.size / 1048576).toFixed(0) + ' MB)');
     const buf = await decodeMediaToAudioBuffer(ST.file, m => log(m)); ST.dur = buf.duration;
     log('စာထုတ်နေသည်...'); prog('Step 2 · စာထုတ်နေသည်', 0, 'chunk များ စတင်နေသည်');
-    const n = cueVal(); cueEl.value = String(n); cuePaint(); safeLsSet(CUE_KEY, String(n));
+    const n = cueVal(); cueEl.value = String(n); cuePaint(); safeLsSet(cueKey(), String(n));
     const dur = [Math.min(20, Math.round((2.5 + n * 0.15) * 10) / 10), Math.min(24, Math.round((4 + n * 0.16) * 10) / 10)]; // same values as the old 14/24/36/50 presets, interpolated for any number
     const keep = { cjk: { ...PHRASE_OPTS.cjk }, latin: { ...PHRASE_OPTS.latin } }, keepFn = window.applyCueMaxChars;
     window.applyCueMaxChars = () => {
@@ -2972,7 +2981,7 @@
     if (on && D > 0) { const sp = speechNow(D).reduce((n, x) => n + x[1] - x[0], 0); out.push('စကားပြောချိန် ' + fmtT(sp) + ' (' + Math.round(sp / D * 100) + '%) မှာ မူရင်းအသံ ဖယ်မယ် · ကျန် ' + fmtT(Math.max(0, D - sp)) + ' မှာ နောက်ခံအသံ ထားမယ်'); }
     if (on) out.push('ဒီ mode မှာ Step 5 ရဲ့ “မူရင်းအသံ” / Master အစား အပေါ်က နောက်ခံအသံ ပမာဏကို သုံးပါတယ် (clip volume က ဆက်သက်ရောက်ပါတယ်)။');
     $('#rsKeepSt').textContent = out.join('\n');
-    $('#rsRNote').textContent = kept ? 'ဗီဒီယိုက မူရင်းအရှည် (' + fmtT(ST.mixed.duration) + ') အတိုင်း ထွက်ပါမယ်။ စကားပြောချိန်မှာ မူရင်းအသံ ဖယ်ပြီး ကျန်ချိန်မှာ နောက်ခံအသံ ထားပါမယ်။ Render ပြီးတဲ့အထိ ဒီစာမျက်နှာကို ဖွင့်ထားပါ။' : KEEP_NOTE;
+    $('#rsRNote').textContent = kept ? 'ဗီဒီယိုက မူရင်းအရှည် (' + fmtT(ST.mixed.duration) + ') အတိုင်း ထွက်ပါမယ်။ စကားပြောချိန်မှာ မူရင်းအသံ ဖယ်ပြီး ကျန်ချိန်မှာ နောက်ခံအသံ ထားပါမယ်။ Render ပြီးတဲ့အထိ ဒီစာမျက်နှာကို ဖွင့်ထားပါ။' : (SUBS() ? SUBS_NOTE : KEEP_NOTE);
     { // Smart Speed Recap status
       const smOn = on && S.smart === '1', ki = kept && ST.keepInfo && ST.keepInfo.smart;
       $('#rsSmartOn').checked = S.smart === '1'; $('#rsSmartBox').hidden = S.smart !== '1';
@@ -3675,7 +3684,7 @@
     if (ST.outUrl) URL.revokeObjectURL(ST.outUrl); ST.outUrl = URL.createObjectURL(vblob);
     const out = $('#rsOut'); out.innerHTML = ''; const pvid = document.createElement('video'); pvid.controls = true; pvid.playsInline = true; if (intro) pvid.poster = coverCanvas(640).toDataURL('image/jpeg', 0.85); pvid.src = ST.outUrl; out.appendChild(pvid); bindOut(pvid); showOut(out);
     const lk = document.createElement('div'); lk.className = 'rs-links'; out.appendChild(lk);
-    dlBtn(lk, 'ဗီဒီယို ဒေါင်းလုဒ် (.' + ext + ')', () => vblob, 'recap.' + ext);
+    dlBtn(lk, 'ဗီဒီယို ဒေါင်းလုဒ် (.' + ext + ')', () => vblob, (SUBS() ? 'subtitled.' : 'recap.') + ext);
     if (!noV) dlBtn(lk, 'SRT ဒေါင်းလုဒ်', () => new Blob([rebuildSrt(ST.subs, { preserveIndex: true })], { type: 'text/plain;charset=utf-8' }), 'translated.srt');
     if (ST.cues.length) dlBtn(lk, 'SRT (ဗီဒီယိုအချိန်) ဒေါင်းလုဒ်', () => new Blob([x_toSrt(ST.cues)], { type: 'text/plain;charset=utf-8' }), 'subtitles-video-time.srt');
     mark(5); autoSaveEdit('Output video ကို History ထဲ auto သိမ်းနေသည်'); prog('Step 5 · Render ✓', 1, (vblob.size / 1048576).toFixed(1) + ' MB'); log('✓ Render ပြီး');
@@ -4051,7 +4060,7 @@
       if (ST.outUrl) URL.revokeObjectURL(ST.outUrl); ST.outUrl = URL.createObjectURL(vblob);
       const out = $('#rsOut'); out.innerHTML = ''; const pvid = document.createElement('video'); pvid.controls = true; pvid.playsInline = true; if (intro) pvid.poster = coverCanvas(640).toDataURL('image/jpeg', 0.85); pvid.src = ST.outUrl; out.appendChild(pvid); bindOut(pvid); showOut(out);
       const lk = document.createElement('div'); lk.className = 'rs-links'; out.appendChild(lk);
-      dlBtn(lk, 'ဗီဒီယို ဒေါင်းလုဒ် (.mp4)', () => vblob, 'recap.mp4');
+      dlBtn(lk, 'ဗီဒီယို ဒေါင်းလုဒ် (.mp4)', () => vblob, SUBS() ? 'subtitled.mp4' : 'recap.mp4');
       if (!noV) dlBtn(lk, 'SRT ဒေါင်းလုဒ်', () => new Blob([rebuildSrt(ST.subs, { preserveIndex: true })], { type: 'text/plain;charset=utf-8' }), 'translated.srt');
       if (ST.cues.length) dlBtn(lk, 'SRT (ဗီဒီယိုအချိန်) ဒေါင်းလုဒ်', () => new Blob([x_toSrt(ST.cues)], { type: 'text/plain;charset=utf-8' }), 'subtitles-video-time.srt');
       const secs = (performance.now() - t00) / 1000;
@@ -4066,11 +4075,97 @@
     }
   }
 
+  // ---- Subtitles mode (Menu › Subtitles) ----
+  // Video → Step 2 (short cues) → Step 3 (plain translation only) → Step 5 (Render). No Voice Over: the original sound stays and the
+  // translated lines are burned into the video at their original times. Step 5 already knows how to render without a voice-over
+  // (noVo); this block only fills ST.cues from Step 3 and switches the visible steps / settings.
+  const CUE_NOTE = $('#rsTrCueNote').textContent;
+  const CUE_PRE = { recap: [['14', 'တို'], ['24', 'အလယ်'], ['36', 'ရှည်'], ['50', 'အရှည်ဆုံး']], subs: [['12', 'အတိုဆုံး'], ['16', 'တို'], ['20', 'အလယ်'], ['28', 'ရှည်']] };
+  const CUE_NOTE_SUBS = 'Subtitles mode — စာတန်းတစ်ကြောင်းကို တိုတိုလေး ဖြတ်ရင် ဖတ်ရလွယ်ပါတယ် (၁၂ – ၂၈ ကို အကြံပြုပါတယ်)။ 5 – 200 ကြား ဂဏန်း ကိုယ်တိုင် ရိုက်လို့ရပါတယ်။ ဒီ mode ရဲ့ တန်ဖိုးကို AI Recap နဲ့ သီးခြား မှတ်ထားပါမယ်။';
+  const MODE_NOTE_SUBS = 'Subtitles mode — Video ထည့် → Step 2 စာထုတ် → Step 3 မြန်မာဘာသာပြန် → Step 5 Render။ Voice Over (Step 4) မပါပါ၊ မူရင်းအသံအတိုင်း ထားပြီး မြန်မာစာတန်းကို ဗီဒီယိုထဲ ထည့်ပေးပါမယ်။';
+  const RETELL_IDS = ['#rsCpRt', '#rsCpSh', '#rsCpDl', '#rsCpCa', '#rsCpCu', '#rsCpDe', '#rsCpFa', '#rsCpCi', '#rsCpEm', '#rsCpDr', '#rsCpCo', '#rsCpLi', '#rsCpEx', '#rsCpHy'];
+  let subPanelPending = false;
+  const showIf = (n, on) => { if (n) n.style.display = on ? '' : 'none'; };
+  // the same signature changes when a line, its time, its translation or the video length changes
+  const subsSig = () => ST.subs.map(s => [s.timeLine || '', s.translatedText == null ? '' : s.translatedText, (s.textLines || []).join(' ')].join('|')).join('\n') + '#' + (edDur() || ST.dur || 0);
+  function subsCues() {
+    const D = edDur() || ST.dur || 0, translated = ST.subs.some(s => String(s.translatedText || '').trim()), out = [];
+    ST.subs.forEach(s => {
+      const raw = translated ? s.translatedText : (s.textLines || []).join(' '), text = String(raw == null ? '' : raw).replace(/\s*\r?\n\s*/g, ' ').trim(), t = srtCueTimes(s);
+      if (!text || !t) return;
+      const a = Math.max(0, t.start), b = D > 0 ? Math.min(D, t.end) : t.end;
+      if (b - a > 0.05) out.push({ a, b, text });
+    });
+    out.sort((p, q) => p.a - q.a);
+    for (let i = 0; i < out.length - 1; i++) if (out[i].b > out[i + 1].a) out[i].b = Math.max(out[i].a + 0.05, out[i + 1].a); // lines never overlap
+    return { out, translated };
+  }
+  // Step 5 opens → the subtitle cues follow Step 3 (only rebuilt when Step 2 / Step 3 changed, so SRT Edit changes stay)
+  function subsSync(force) {
+    if (!SUBS() || ST.mixed) return;
+    const sig = subsSig();
+    if (!force && ST.subCuesSig === sig && (ST.cues.length || !ST.subs.length)) return;
+    if (ST.subCuesSig && ST.subCuesSig !== sig && X.undo.length && ST.cues.length && !confirm('Step 2 / Step 3 စာ ပြောင်းသွားလို့ စာတန်းတွေ ပြန်တည်ဆောက်ရပါမယ်။ SRT Edit မှာ ပြင်ထားတာတွေ ပျောက်ပါမယ်။ ဆက်လုပ်မလား?')) { ST.subCuesSig = sig; return; }
+    const r = subsCues();
+    ST.cues = r.out; X.undo = []; ST.subCuesSig = sig;
+    if (!ST.subs.length) log('⚠ Transcription (Step 2) အရင်လုပ်ပါ — အခုတော့ စာတန်း မပါသေးပါ');
+    else if (!r.translated) log('⚠ Step 3 ဘာသာမပြန်ရသေးလို့ မူရင်းဘာသာစာကိုပဲ စာတန်းအဖြစ် သုံးထားပါတယ် — မြန်မာစာတန်းလိုချင်ရင် Step 3 မှာ ဘာသာပြန်ပါ (' + r.out.length + ' ခု)');
+    else log('✓ Subtitles — မြန်မာစာတန်း ' + r.out.length + ' ခု အဆင်သင့် (Voice Over မပါ · မူရင်းအသံ)');
+  }
+  // first time Step 5 opens in Subtitles mode: show the SUBTITLE settings straight away
+  function subsPanel() {
+    if (!SUBS() || !subPanelPending) return; subPanelPending = false;
+    const t = el.querySelector('section[data-p="5"] .rs-ibar .rs-tab[data-t="sub"]'); if (t) t.click();
+  }
+  function applyMode() {
+    const on = SUBS();
+    el.classList.toggle('rs-subs', on);
+    $$('#rsModeBar span').forEach(x => x.classList.toggle('on', x.dataset.md === MODE));
+    const mn = $('#rsModeNote'); mn.textContent = on ? MODE_NOTE_SUBS : ''; showIf(mn, on);
+    // Step 2: separate remembered cue length + shorter presets
+    const pre = CUE_PRE[on ? 'subs' : 'recap'];
+    $$('#rsTrPre .rs-tile').forEach((x, i) => { if (pre[i]) { x.dataset.v = pre[i][0]; x.textContent = pre[i][1] + ' (' + pre[i][0] + ')'; } });
+    cueEl.value = String(clamp(parseInt(safeLsGet(cueKey()), 10) || cueDef(), 5, 200)); cuePaint();
+    $('#rsTrCueNote').textContent = on ? CUE_NOTE_SUBS : CUE_NOTE;
+    // Step 3: plain translation only (no retell styles, no ♂/♀ or 8-character voice split — those are for a voice-over)
+    RETELL_IDS.forEach(id => showIf($(id), !on));
+    showIf($('#rsCpDe') && $('#rsCpDe').parentNode, !on);
+    showIf($('#rsCpTx'), !on); showIf($('#rsRoleBar'), !on); showIf($('#rsCastBar'), !on);
+    // Next buttons: Step 3 → Step 5 in Subtitles mode
+    $$('#rsPage section[data-p] .rs-next').forEach(b => { const n = +b.closest('section').dataset.p; if (n < STEPS.length) b.innerHTML = `Next · ${STEPS[stepAfter(n) - 1]} <i class="fa-solid fa-arrow-right"></i>`; });
+    subPanelPending = on;
+    refreshList();
+    window.dispatchEvent(new Event('recapmodechange'));
+  }
+  function setModeRaw(m) { MODE = m === 'subs' ? 'subs' : 'recap'; safeLsSet(MODE_KEY, MODE); applyMode(); }
+  // switching by hand (menu / the switch on the Step list): the voice-over of an AI Recap project is parked and comes back when you return
+  function modeSwitch(m) {
+    if (m !== 'subs' && m !== 'recap') return false;
+    if (m === MODE) return true;
+    if (pgBusy || Object.keys(TM.t0).length) { log('⚠ အလုပ်လုပ်နေဆဲ — ပြီးမှ mode ပြောင်းပါ'); return false; }
+    if (MODE === 'recap') {
+      ST.stash = { mixed: ST.mixed, cues: ST.cues, plan: ST.plan, keep: ST.keep, keepInfo: ST.keepInfo, vplanAuto: ST.vplanAuto };
+      ST.mixed = null; ST.cues = []; ST.plan = []; ST.keep = false; ST.keepInfo = null; ST.vplanAuto = false; ST.subCuesSig = null; X.undo = [];
+    } else {
+      const k = ST.stash; ST.stash = null; ST.subCuesSig = null; X.undo = [];
+      if (k) Object.assign(ST, k); else { ST.mixed = null; ST.cues = []; ST.plan = []; ST.keep = false; ST.keepInfo = null; ST.vplanAuto = false; }
+    }
+    if (!$('#rsPage').hidden) { try { pv.pause(); edV.pause(); } catch (e) { /* players not ready */ } $('#rsPage').hidden = true; $('#rsList').hidden = false; }
+    setModeRaw(m);
+    log(SUBS() ? 'ℹ Subtitles mode ဖွင့်ပြီး — Step 4 (Voice Over) မပါပါ' : 'ℹ AI Recap mode ပြန်ဖွင့်ပြီး');
+    if (window.History2) History2.recapDirty();
+    return true;
+  }
+  $$('#rsModeBar span').forEach(x => click(x, () => modeSwitch(x.dataset.md)));
+  applyMode();
+
   // ---- History hooks: save / reopen a project (used by history.js) ----
   window.RecapStudio = {
     // used by autosave.js: which step page is open, jump to a step, is a project loaded, and the overlay items (text / blur) that are not part of the History record
     page() { return $('#rsPage').hidden ? 0 : (parseInt((($('#rsPT').textContent || '').match(/\d+/) || [0])[0], 10) || 0); },
     go(n) { if (n >= 1 && n <= STEPS.length) go(n); },
+    mode() { return MODE; },
+    setMode(m) { return modeSwitch(m); },
     isEmpty() { return !ST.file && !ST.subs.length; },
     extra() { return { items: S.items.filter(x => x.type !== 'img').map(x => ({ ...x })) }; },
     async applyExtra(o) {
@@ -4086,15 +4181,17 @@
       if (S.cover) { const c = coverCanvas(320); ST.thumb = c.toDataURL('image/jpeg', 0.7); }
       const blobOf = async u => { try { return u ? await (await fetch(u)).blob() : null; } catch (e) { return null; } };
       const n = Object.keys(ST.done).length;
-      return { id: ST.hid, tool: 'recap', title: ST.file ? ST.file.name.replace(/\.[^.]+$/, '') : 'Untitled Project', meta: n + '/5 steps', dur: ST.dur, w: ST.w, h: ST.h, done: { ...ST.done }, tm: { ...TM.v }, thumb: ST.thumb || '', srcDur: ST.srcDur, clips: JSON.parse(JSON.stringify(ST.clips)), subSig: ST.subSig, keep: ST.keep, keepInfo: ST.keepInfo,
+      return { id: ST.hid, tool: 'recap', title: ST.file ? ST.file.name.replace(/\.[^.]+$/, '') : 'Untitled Project', meta: n + '/5 steps', mode: MODE, dur: ST.dur, w: ST.w, h: ST.h, done: { ...ST.done }, tm: { ...TM.v }, thumb: ST.thumb || '', srcDur: ST.srcDur, clips: JSON.parse(JSON.stringify(ST.clips)), subSig: ST.subSig, keep: ST.keep, keepInfo: ST.keepInfo,
         cover: ST.coverBlob || null, coverDur: S.coverDur, coverFit: S.coverFit, coverTexts: S.coverTexts.filter(t => t.text.trim()).map(t => ({ ...t })),
         subs: JSON.parse(JSON.stringify(ST.subs)), plan: ST.plan, cues: ST.cues, vo: await blobOf(ST.voUrl), out: await (async () => { const b = await blobOf(ST.outUrl); return b && b.size <= 400 * 1048576 ? b : null; })(),
         src: ST.file && ST.file.size <= 120 * 1048576 ? ST.file : null, srcName: ST.file ? ST.file.name : '' };
     },
     async restore(rec) {
-      Object.assign(ST, { subs: rec.subs || [], plan: rec.plan || [], cues: rec.cues || [], done: rec.done || {}, dur: rec.dur || 0, w: rec.w || 0, h: rec.h || 0, hid: rec.id, thumb: rec.thumb, mixed: null,
+      { const wantMode = rec.mode === 'subs' || rec.mode === 'recap' ? rec.mode : (rec.vo ? 'recap' : MODE); if (wantMode !== MODE) setModeRaw(wantMode); }
+      Object.assign(ST, { stash: null, subCuesSig: null, subs: rec.subs || [], plan: rec.plan || [], cues: rec.cues || [], done: rec.done || {}, dur: rec.dur || 0, w: rec.w || 0, h: rec.h || 0, hid: rec.id, thumb: rec.thumb, mixed: null,
         srcDur: rec.srcDur || rec.dur || 0, subSig: rec.subSig || null, keep: !!rec.keep, keepInfo: rec.keepInfo || null,
         clips: rec.clips && rec.clips.length ? rec.clips : (rec.srcDur || rec.dur ? [{ a: 0, b: rec.srcDur || rec.dur, vol: 1 }] : []) });
+      if (SUBS() && (rec.cues || []).length) ST.subCuesSig = subsSig(); // keep the saved subtitle cues (they may have been hand-edited)
       if (rec.src) {
         ST.file = new File([rec.src], rec.srcName || 'video.mp4', { type: rec.src.type });
         if (ST.url) URL.revokeObjectURL(ST.url); ST.url = URL.createObjectURL(ST.file);
