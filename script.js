@@ -1675,7 +1675,8 @@ const TRANSLATE_CONTEXT_LINES = 5;
 let translateExtraRule = '';
 
 function buildTranslationPrompt(lines, targetLang, context) {
-    const numbered = lines.map((l, i) => `${i + 1}. ${l.replace(/\n/g, ' / ')}`).join('\n');
+    const startNum = Math.max(parseInt(context && context.startNumber, 10) || 1, 1); // Manual mode: Part 2 starts at the cue number after Part 1 (301, 601 ...) instead of 1
+    const numbered = lines.map((l, i) => `${i + startNum}. ${l.replace(/\n/g, ' / ')}`).join('\n');
     const isMyanmar = targetLang === 'Myanmar (Burmese)';
 
     const contextMemory = (isContextMemoryEnabled() ? getContextMemory() : '').trim();
@@ -1699,7 +1700,7 @@ function buildTranslationPrompt(lines, targetLang, context) {
     // Reading-speed budget: per-line maximum length (Burmese characters) derived from how long each cue stays on screen.
     const budgets = (isMyanmar && context && Array.isArray(context.budgets) && context.budgets.length === lines.length) ? context.budgets : null;
     const budgetBlock = budgets
-        ? `\nReading-speed budget — the MAXIMUM length of each translated line, counted in visible Burmese characters (a consonant with its vowel signs / tone marks counts as one; a space counts as one), in the same order as the numbered lines:\n${budgets.map((b, i) => `${i + 1}: ${b}`).join(', ')}\nA subtitle must be readable in the time it is on screen, so condense each line to fit its budget: drop filler particles, repeated pronouns and softeners, shorten polite endings, keep only the key meaning and tone. Never exceed a budget by more than about 10%. Do not drop names or important facts.\n`
+        ? `\nReading-speed budget — the MAXIMUM length of each translated line, counted in visible Burmese characters (a consonant with its vowel signs / tone marks counts as one; a space counts as one), in the same order as the numbered lines:\n${budgets.map((b, i) => `${i + startNum}: ${b}`).join(', ')}\nA subtitle must be readable in the time it is on screen, so condense each line to fit its budget: drop filler particles, repeated pronouns and softeners, shorten polite endings, keep only the key meaning and tone. Never exceed a budget by more than about 10%. Do not drop names or important facts.\n`
         : '';
 
     const myanmarRules = isMyanmar ? `
@@ -2607,6 +2608,7 @@ function buildTransManualPrompt(retell) {
     const [a, b] = transPartRange(subs.length), part = subs.slice(a, b);
     const lang = targetLangSelect.value, lines = part.map(s => s.textLines.join('\n'));
     const ctx = {
+        startNumber: a + 1,
         before: subs.slice(Math.max(0, a - TRANSLATE_CONTEXT_LINES), a).map(s => s.textLines.join('\n')),
         after: subs.slice(b, b + TRANSLATE_CONTEXT_LINES).map(s => s.textLines.join('\n'))
     };
@@ -2616,7 +2618,7 @@ function buildTransManualPrompt(retell) {
     if (retell) prompt = `MODE: RETELL — this is a movie-recap narration, not a literal subtitle translation. Retell each numbered line in ${lang} as an engaging third-person recap narrator would say it: say who does what, keep the story flowing naturally from one line to the next, and use storyteller wording instead of word-for-word subtitles. Keep exactly one output string per input line, in the same order and count (never merge, split or skip lines), keep each line about as long to speak as its source line so it fits the timing, and do not invent plot facts. Never lose the meaning of the source line. Write natural, smooth spoken ${lang} that is easy for a text-to-speech voice to read aloud (no brackets, symbols, emoji or hard-to-pronounce abbreviations). Everything else below (names, JSON-only output, formatting) still applies, and where it says "subtitle style" this retell style takes priority.\n\n` + prompt;
     // Manual mode only: ask for [{"id":N,"text":"..."}] so Import JSON can match every translation to its cue by number,
     // even when the other AI skips, merges or adds a line (a plain array can only be matched by counting lines).
-    prompt += `\n\nMANUAL MODE OUTPUT FORMAT (this replaces the "Output ONLY a JSON array of strings" rule above): return ONLY a JSON array of objects, exactly one object per numbered line, like [{"id":1,"text":"..."},{"id":2,"text":"..."}]. "id" is the number printed in front of the line under "Subtitle lines to translate" (1 to ${part.length}) and "text" is the translation of that one line only. Never merge, split or skip lines, never add extra objects, never put the surrounding context lines in the output, and add no markdown or commentary.`;
+    prompt += `\n\nMANUAL MODE OUTPUT FORMAT (this replaces the "Output ONLY a JSON array of strings" rule above): return ONLY a JSON array of objects, exactly one object per numbered line, like [{"id":${a + 1},"text":"..."},{"id":${a + 2},"text":"..."}]. "id" is the number printed in front of the line under "Subtitle lines to translate" (${a + 1} to ${b} — use exactly these numbers, never restart at 1) and "text" is the translation of that one line only. Never merge, split or skip lines, never add extra objects, never put the surrounding context lines in the output, and add no markdown or commentary.`;
     return prompt;
 }
 
@@ -2656,6 +2658,21 @@ async function copyTransManualText(text) {
     });
 });
 
+// Last resort for "almost JSON" that JSON.parse rejects (very common with Burmese dialogue): a trailing comma, a plain " inside a
+// subtitle that was not escaped, ' quotes instead of ", unquoted keys, or an answer that was cut off before the closing ].
+// Instead of failing the whole paste it pulls every complete {id, text} pair out one by one (missing ids are reported by Import).
+function transSalvageObjects(t) {
+  const s = String(t).replace(/[\u201c\u201d]/g, '"');
+  const re = /\{\s*["']?id["']?\s*:\s*["']?(\d+)["']?\s*,\s*["']?(?:text|translation|translatedText|t|output)["']?\s*:\s*(["'])([\s\S]*?)\2\s*,?\s*\}/g;
+  const unesc = x => {
+    x = x.replace(/[ \t]*[\r\n]+[ \t]*/g, ' ');
+    try { return JSON.parse('"' + x.replace(/\\"|"/g, '\\"') + '"'); } catch (e) { return x.replace(/\\n/g, '\n').replace(/\\"/g, '"'); }
+  };
+  const out = []; let m;
+  while ((m = re.exec(s)) !== null) out.push({ id: +m[1], text: unesc(m[3]) });
+  return out.length ? out : null;
+}
+
 // Accepts a JSON array of strings (what the prompt asks for), an object holding such an array, an array of
 // {id,text}-style objects, or a plain numbered list — whatever the other AI happened to return.
 function transParseImported(raw) {
@@ -2672,6 +2689,7 @@ function transParseImported(raw) {
   let arr = read(t);
   if (!arr) { t = t.replace(/[\u201c\u201d]/g, '"'); arr = read(t); }
   if (!arr) { try { arr = extractJsonArray(t); } catch (e) { /* try numbered lines */ } }
+  if (!arr) arr = transSalvageObjects(t); // almost-JSON: trailing comma, un-escaped " inside a subtitle, ' quotes, or output cut off before the closing ]
   if (!arr) { const nl = t.split(/\r?\n/).map(x => x.match(/^\s*(\d+)\s*[.)\]:-]\s*(.+)$/)).filter(Boolean); if (nl.length) arr = nl.map(m => m[2].trim().replace(/^"|",?$/g, '')); }
   if (!arr) throw new Error('JSON ဖတ်မရပါ — [ ] ထဲက စာတန်းတွေပါတဲ့ JSON array ကို paste လုပ်ပါ');
   const pick = x => typeof x === 'string' ? x : x && typeof x === 'object' ? String(x.text ?? x.translation ?? x.translatedText ?? x.t ?? x.output ?? '') : String(x ?? '');
@@ -2695,8 +2713,12 @@ function importTransManual() {
     // {id,text} answers: match every translation to its cue by the number it carries (id 1..need = position inside this Part)
     let byId = null;
     if (items.ids && !(items.length === fresh.length && fresh.length !== need)) {
+        // ids are the real cue numbers printed in the prompt (a+1 .. b); an answer to an older prompt carries 1..need (position inside the Part)
+        const inGlobal = items.ids.filter(id => Number.isInteger(id) && id >= a + 1 && id <= b).length;
+        const inLocal = items.ids.filter(id => Number.isInteger(id) && id >= 1 && id <= need).length;
+        const off = (a > 0 && inGlobal >= inLocal) ? a : 0;
         const m = new Map();
-        items.forEach((txt, i) => { const id = items.ids[i]; if (Number.isInteger(id) && id >= 1 && id <= need && !m.has(id)) m.set(id, txt); });
+        items.forEach((txt, i) => { const id = items.ids[i] - off; if (Number.isInteger(id) && id >= 1 && id <= need && !m.has(id)) m.set(id, txt); });
         if (m.size) byId = m;
     }
     if (byId) { /* matched by id below — a missing / extra line no longer blocks the import */ }

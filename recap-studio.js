@@ -1043,7 +1043,7 @@
   function buildManualPrompt(retell) {
     if (!ST.subs.length) throw new Error('Transcription အရင်လုပ်ပါ (Step 2)');
     const [a, b] = partRange(), part = ST.subs.slice(a, b), lang = targetLangSelect.value, lines = part.map(s => (s.textLines || []).join('\n'));
-    const ctx = { before: ST.subs.slice(Math.max(0, a - 3), a).map(s => (s.textLines || []).join('\n')), after: ST.subs.slice(b, b + 3).map(s => (s.textLines || []).join('\n')) };
+    const ctx = { startNumber: a + 1, before: ST.subs.slice(Math.max(0, a - 3), a).map(s => (s.textLines || []).join('\n')), after: ST.subs.slice(b, b + 3).map(s => (s.textLines || []).join('\n')) };
     const cps = lang === 'Myanmar (Burmese)' ? getReadingBudgetCps() : 0; if (cps) ctx.budgets = computeReadingBudgets(part, cps);
     let prompt = buildTranslationPrompt(lines, lang, ctx);
     if (retell === 'short') prompt = `MODE: SHORT RECAP — this is a fast-paced movie-recap narration, not a literal subtitle translation. Retell each numbered line in ${lang} in clear, punchy third-person storyteller wording that is SHORTER than the source line: keep only the key action, event or emotion, drop filler, repetition and small talk, and use short simple spoken sentences so the voice-over finishes inside the time of that line. The input below has exactly ${lines.length} numbered lines. OUTPUT FORMAT (this replaces the "JSON array of strings" format given further below): return ONE JSON array with exactly ${lines.length} objects, one per numbered line, in order, like [{"id":1,"text":"..."},{"id":2,"text":"..."}], where "id" is the line number shown below and "text" is the ${lang} string for that line. Count the objects before you answer: never merge two lines into one object and never leave a number out (a short or filler line still gets its own very short text). Keep exactly one output string per input line, in the same order and count (never merge, split or skip lines; if a line is only filler, still output a very short natural phrase for it, never an empty string). Never lose the main meaning of the source line and do not invent plot facts. Write natural, smooth spoken ${lang} that is easy for a text-to-speech voice to read aloud (no brackets, symbols, emoji or hard-to-pronounce abbreviations). Everything else below (names, JSON-only output, formatting) still applies, and where it says "subtitle style" this short recap style takes priority.\n\n` + prompt;
@@ -1053,6 +1053,10 @@
     else if (typeof retell === 'string' && RS_STYLES[retell]) prompt = rsStylePrompt(retell, lang, lines.length) + prompt;
     else if (retell) prompt = `MODE: RETELL — this is a movie-recap narration, not a literal subtitle translation. Retell each numbered line in ${lang} as an engaging third-person recap narrator would say it: say who does what, keep the story flowing naturally from one line to the next, and use storyteller wording instead of word-for-word subtitles. The input below has exactly ${lines.length} numbered lines. OUTPUT FORMAT (this replaces the "JSON array of strings" format given further below): return ONE JSON array with exactly ${lines.length} objects, one per numbered line, in order, like [{"id":1,"text":"..."},{"id":2,"text":"..."}], where "id" is the line number shown below and "text" is the ${lang} string for that line. Count the objects before you answer: never merge two lines into one object and never leave a number out (a short or filler line still gets its own very short text). Keep exactly one output string per input line, in the same order and count (never merge, split or skip lines), keep each line about as long to speak as its source line so it fits the timing, and do not invent plot facts. Never lose the meaning of the source line. Write natural, smooth spoken ${lang} that is easy for a text-to-speech voice to read aloud (no brackets, symbols, emoji or hard-to-pronounce abbreviations). Everything else below (names, JSON-only output, formatting) still applies, and where it says "subtitle style" this retell style takes priority.\n\n` + prompt;
     else prompt = `MODE: TRANSLATE — translate each numbered line into ${lang} faithfully: keep the full meaning, facts, names, numbers, tone and the speaker's intent of the source line, with no summarising, no embellishing and no added commentary. The input below has exactly ${lines.length} numbered lines. OUTPUT FORMAT (this replaces the "JSON array of strings" format given further below): return ONE JSON array with exactly ${lines.length} objects, one per numbered line, in order, like [{"id":1,"text":"..."},{"id":2,"text":"..."}], where "id" is the line number shown below and "text" is the ${lang} string for that line. Count the objects before you answer: never merge two lines into one object and never leave a number out (a short or filler line still gets its own very short text). Keep exactly one output string per input line, in the same order and count (never merge, split or skip lines; if a line is only filler, still output a very short natural phrase for it, never an empty string). Write natural, smooth spoken ${lang} that is easy for a text-to-speech voice to read aloud (no brackets, symbols, emoji or hard-to-pronounce abbreviations). Everything else below (names, JSON-only output, formatting) still applies, and where it says "subtitle style" this translation style takes priority.\n\n` + prompt;
+    if (a > 0) { // ids are the real cue numbers (Part 2 starts right after Part 1 ends), not a restart at 1
+      prompt = prompt.split('[{"id":1,"text":"..."},{"id":2,"text":"..."}]').join(`[{"id":${a + 1},"text":"..."},{"id":${a + 2},"text":"..."}]`);
+      prompt = `NUMBERING: the numbered lines below run from ${a + 1} to ${b}. Every "id" in your answer must be exactly the number printed in front of its line (${a + 1} to ${b}); never restart at 1.\n\n` + prompt;
+    }
     return prompt;
   }
   [['#rsCpTr', false, 'Translate prompt'], ['#rsCpRt', true, 'Retell prompt'], ['#rsCpSh', 'short', 'Short recap prompt'], ['#rsCpDl', 'dialogue', 'Dialogue prompt'], ['#rsCpCa', 'casual', 'Casual prompt'], ['#rsCpCu', 'custom', 'Custom prompt'], ['#rsCpDe', 'detailed', 'Detailed prompt'], ['#rsCpFa', 'fast', 'Fast-paced prompt'], ['#rsCpCi', 'cinematic', 'Cinematic prompt'], ['#rsCpEm', 'emotional', 'Emotional prompt'], ['#rsCpDr', 'dramatic', 'Dramatic prompt'], ['#rsCpCo', 'comedy', 'Comedy prompt'], ['#rsCpLi', 'literal', 'Literal prompt'], ['#rsCpEx', 'explainer', 'Explainer prompt'], ['#rsCpHy', 'hybrid', 'Hybrid prompt']].forEach(([id, retell, label]) => run(id, async () => {
@@ -1061,6 +1065,20 @@
     else { box.value = prompt; box.hidden = false; box.focus(); box.select(); log('⚠ Auto copy မရပါ — အောက်က box ထဲက စာကို ရွေးပြီး ကိုယ်တိုင် copy လုပ်ပါ'); }
   }));
 
+  // Last resort for "almost JSON" that JSON.parse rejects (very common with Burmese dialogue): a trailing comma, a plain " inside a
+  // subtitle that was not escaped, ' quotes instead of ", unquoted keys, or an answer that was cut off before the closing ].
+  // Instead of failing the whole paste it pulls every complete {id, text} pair out one by one (missing numbers are left blank by Import).
+  function salvageObjects(t) {
+    const s = String(t).replace(/[\u201c\u201d]/g, '"');
+    const re = /\{\s*["']?id["']?\s*:\s*["']?(\d+)["']?\s*,\s*["']?(?:text|translation|translatedText|t|output)["']?\s*:\s*(["'])([\s\S]*?)\2\s*,?\s*\}/g;
+    const unesc = x => {
+      x = x.replace(/[ \t]*[\r\n]+[ \t]*/g, ' ');
+      try { return JSON.parse('"' + x.replace(/\\"|"/g, '\\"') + '"'); } catch (e) { return x.replace(/\\n/g, '\n').replace(/\\"/g, '"'); }
+    };
+    const out = []; let m;
+    while ((m = re.exec(s)) !== null) out.push({ id: +m[1], text: unesc(m[3]) });
+    return out.length ? out : null;
+  }
   // Accepts a JSON array of strings (what the prompt asks for), an object holding such an array, an array of
   // {id,text}-style objects, or a plain numbered list — whatever the other AI happened to return.
   function parseImported(raw) {
@@ -1077,6 +1095,7 @@
     let arr = read(t);
     if (!arr) { t = t.replace(/[\u201c\u201d]/g, '"'); arr = read(t); }
     if (!arr) { try { arr = extractJsonArray(t); } catch (e) { /* try numbered lines */ } }
+    if (!arr) arr = salvageObjects(t); // almost-JSON: trailing comma, un-escaped " inside a subtitle, ' quotes, or output cut off before the closing ]
     if (!arr) { const nl = t.split(/\r?\n/).map(x => x.match(/^\s*(\d+)\s*[.)\]:-]\s*(.+)$/)).filter(Boolean); if (nl.length) arr = nl.map(m => m[2].trim().replace(/^"|",?$/g, '')); }
     if (!arr) throw new Error('JSON ဖတ်မရပါ — [ ] ထဲက စာတန်းတွေပါတဲ့ JSON array ကို paste လုပ်ပါ');
     const pick = x => typeof x === 'string' ? x : x && typeof x === 'object' ? String(x.text ?? x.translation ?? x.translatedText ?? x.t ?? x.output ?? '') : String(x ?? '');
@@ -1093,12 +1112,13 @@
     if (!ST.subs.length) throw new Error('Transcription အရင်လုပ်ပါ (Step 2)');
     let items = parseImported($('#rsPaste').value), [a, b] = partRange(), need = b - a;
     let from = a, count = need;
+    if (items.ids && a > 0 && items.ids.every(n => Number.isInteger(n) && n >= a + 1 && n <= b)) items.ids = items.ids.map(n => n - a); // real cue numbers -> position inside this Part
     if (items.length === ST.subs.length && ST.subs.length !== need) { from = 0; count = ST.subs.length; } // whole file pasted while a part is selected
     else if (items.length !== need) {
       if (items.ids && items.ids.every(n => Number.isInteger(n) && n >= 1 && n <= need)) { // lines carry their own numbers: put each text on its own line, leave the missing numbers blank
         const al = new Array(need).fill(''); items.forEach((t, i) => { al[items.ids[i] - 1] = t; });
         const miss = al.map((t, i) => String(t).trim() ? 0 : i + 1).filter(Boolean); items = al;
-        log(`⚠ ပါလာတဲ့ နံပါတ်အတိုင်း ထည့်ပြီး — မပါတဲ့ ${miss.length} ကြောင်း ဗလာထားတယ် (#${miss.join(', #')})`);
+        log(`⚠ ပါလာတဲ့ နံပါတ်အတိုင်း ထည့်ပြီး — မပါတဲ့ ${miss.length} ကြောင်း ဗလာထားတယ် (#${miss.map(n => n + a).join(', #')})`);
       } else throw new Error(`စာကြောင်းရေ မကိုက်ပါ — ပါလာတာ ${items.length} ကြောင်း၊ လိုတာ ${need} ကြောင်း (Part ရွေးထားတာ မှန်လား စစ်ပါ)`);
     }
     items.slice(0, count).forEach((t, i) => { ST.subs[from + i].translatedText = applyGlossary(String(t).trim()); });
