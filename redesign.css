@@ -742,3 +742,19 @@ html[data-theme] .rs-ctest.on{background:#20234A;box-shadow:inset 0 0 0 1.5px va
 html[data-theme] .rs.rs-subs .rs-steps2 .rs-step[data-s="4"]{display:none!important}
 .rs.rs-subs .rs-role,.rs.rs-subs .rs-cast{display:none!important}
 .rs.rs-subs .rs-ibar .rs-tab[data-t="sub"]{order:-1}
+
+/* ===== Combine Clips menu box (floating menu) ===== */
+html[data-theme] #appMenu button.nm-combine{position:relative;display:flex!important;align-items:center;justify-content:flex-start;gap:16px;width:100%;min-width:244px;min-height:92px;margin:6px 0 8px;padding:14px 18px 14px 14px!important;
+  border:1.5px solid transparent!important;border-radius:32px!important;
+  background:linear-gradient(#141418,#141418) padding-box,linear-gradient(125deg,rgba(236,43,47,.95) 0%,rgba(255,122,47,.55) 38%,rgba(255,122,47,.2) 100%) border-box!important;
+  box-shadow:0 8px 20px rgba(229,50,45,.16)!important;color:#fff!important;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .12s ease,box-shadow .18s ease}
+html[data-theme] #appMenu button.nm-combine:hover{background:linear-gradient(#18181d,#18181d) padding-box,linear-gradient(125deg,rgba(236,43,47,1) 0%,rgba(255,122,47,.7) 38%,rgba(255,122,47,.3) 100%) border-box!important;box-shadow:0 10px 24px rgba(229,50,45,.26)!important}
+html[data-theme] #appMenu button.nm-combine:active{transform:scale(.97);background:linear-gradient(#141418,#141418) padding-box,linear-gradient(125deg,rgba(236,43,47,1) 0%,rgba(255,122,47,.7) 38%,rgba(255,122,47,.3) 100%) border-box!important}
+html[data-theme] #appMenu button.nm-combine:focus-visible{outline:2px solid #ff7a2f;outline-offset:3px}
+html[data-theme] #appMenu .nm-combine .nm-cb-ic{flex:none;width:62px;height:62px;display:grid;place-items:center;border-radius:21px;background:linear-gradient(135deg,#ec2b2f 0%,#ff7a2f 100%);box-shadow:0 6px 16px rgba(236,43,47,.35)}
+html[data-theme] #appMenu .nm-combine .nm-cb-ic svg{display:block}
+html[data-theme] #appMenu .nm-combine .nm-cb-tx{display:flex;flex-direction:column;gap:3px;min-width:0}
+html[data-theme] #appMenu .nm-combine .nm-cb-t{display:block;color:#fff;font-size:20px;font-weight:800;line-height:1.12;letter-spacing:0}
+html[data-theme] #appMenu .nm-combine .nm-cb-s{display:block;color:#9c98ad;font-size:15px;font-weight:500;line-height:1.2}
+html[data-theme] #appMenu .nm-combine .nm-cb-new{position:absolute;top:-9px;right:20px;padding:3px 11px;border-radius:999px;background:linear-gradient(90deg,#ff3b2f,#ff7a2f);color:#fff;font-size:12px;font-weight:800;line-height:1.35;letter-spacing:.04em;box-shadow:0 4px 12px rgba(255,90,40,.45)}
+@media(prefers-reduced-motion:reduce){html[data-theme] #appMenu button.nm-combine{transition:none}}

@@ -49,7 +49,7 @@
     </script>
 
     <link rel="stylesheet" href="style.css">
-    <link rel="stylesheet" href="redesign.css?v=33">
+    <link rel="stylesheet" href="redesign.css?v=34">
     <script>try{if(!localStorage.getItem('neoyangon_theme'))localStorage.setItem('neoyangon_theme','light')}catch(e){}</script>
 </head>
 
@@ -101,6 +101,26 @@
                 <span>MODEL: <strong id="modelBadge" class="text-white">-</strong></span>
             </div>
         </div>
+        <!-- Combine Clips menu box (featured card). Tap fires "combineclips:open"; combine-clips.js opens the Combine Clips screen. -->
+        <button id="nmCombineBtn" class="nm-combine" type="button" aria-label="Combine Clips - Join videos">
+            <span class="nm-cb-ic" aria-hidden="true">
+                <svg viewBox="0 0 32 24" width="30" height="23" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <rect x="2.2" y="2.2" width="12.6" height="19.6" rx="4" stroke="#fff" stroke-width="2.4"/>
+                    <rect x="17.2" y="2.2" width="12.6" height="19.6" rx="4" stroke="#fff" stroke-width="2.4"/>
+                    <circle cx="6.4" cy="7.2" r="1.35" fill="#fff"/>
+                    <circle cx="6.4" cy="12" r="1.35" fill="#fff"/>
+                    <circle cx="6.4" cy="16.8" r="1.35" fill="#fff"/>
+                    <circle cx="25.6" cy="7.2" r="1.35" fill="#fff"/>
+                    <circle cx="25.6" cy="12" r="1.35" fill="#fff"/>
+                    <circle cx="25.6" cy="16.8" r="1.35" fill="#fff"/>
+                </svg>
+            </span>
+            <span class="nm-cb-tx">
+                <span class="nm-cb-t">Combine<br>Clips</span>
+                <span class="nm-cb-s">Join videos</span>
+            </span>
+            <span class="nm-cb-new">NEW</span>
+        </button>
         <!-- Tool tabs inside the menu: each item clicks the original (hidden) tab button, so all existing tab logic keeps working -->
         <div id="nmTabs" class="nm-tabs">
             <button type="button" class="nm-tab" data-nm-tab="tabTranscribeBtn"><i class="fa-solid fa-microphone-lines"></i><span>မီဒီယာ → SRT</span></button>
@@ -1228,6 +1248,7 @@
     <script src="history.js?v=12"></script>
     <script src="episode-maker.js?v=5"></script>
     <script src="storage.js?v=1"></script>
+    <script src="combine-clips.js?v=1"></script>
     <script>
     (function () {
         var fab = document.getElementById('appMenuFab'), menu = document.getElementById('appMenu'), scrim = document.getElementById('appMenuScrim');
@@ -1375,6 +1396,16 @@
         function buzz(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { /* not supported */ } }
         fab.addEventListener('click', function () { buzz(18); });
         menu.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('button')) buzz(18); });
+    })();
+    </script>
+    <script>
+    // Combine Clips menu box: a tap announces "combineclips:open"; combine-clips.js listens for it.
+    (function () {
+        var btn = document.getElementById('nmCombineBtn');
+        if (!btn) return;
+        btn.addEventListener('click', function () {
+            try { window.dispatchEvent(new CustomEvent('combineclips:open')); } catch (e) { /* not supported */ }
+        });
     })();
     </script>
     <script>if('serviceWorker' in navigator){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));}</script>
