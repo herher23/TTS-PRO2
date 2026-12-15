@@ -612,12 +612,12 @@
         root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', 'Combine Clips');
         root.innerHTML = `
 <section class="cc-screen" data-s="home">
-  <header class="cc-hd">
+  <div class="cc-hd" role="banner">
     <button class="cc-ib" data-a="back" aria-label="Back">${ICON.back}</button>
     <h1>Combine Clips</h1>
     <span class="cc-cnt" data-r="cnt">0 / ${MAX_CLIPS}</span>
     <button class="cc-add" data-a="pick" data-r="plus" aria-label="Add videos" hidden>${ICON.plus}</button>
-  </header>
+  </div>
   <div class="cc-body">
     <div data-r="empty">
       <div class="cc-hero"><span class="cc-strip cc-s1"></span><span class="cc-strip cc-s2"></span><span class="cc-spark"></span></div>
