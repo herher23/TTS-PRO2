@@ -3018,6 +3018,72 @@ if (transcribeMaxCharsInput) {
     if (saved >= 8 && saved <= 30) transcribeMaxCharsInput.value = saved;
     transcribeMaxCharsInput.addEventListener('change', () => { applyCueMaxChars(); safeLsSet(LS_CUE_MAX_CHARS, String(PHRASE_OPTS.cjk.maxChars)); });
 }
+// ---- Subtitle start delay ----
+// Provider timestamps (Whisper / Gemini / Gladia / AssemblyAI) usually put a cue a little BEFORE the voice really starts,
+// so a subtitle shows up early. Every cue made by assemblePhraseSubs() and by the Gemini transcribe path is moved later
+// by this many milliseconds (the same value is used by Media -> SRT, AI Recap Step 2 and Subtitles mode; saved on this phone).
+// 0 = no shift, a negative number = earlier. It is applied once, when the cues are first made, so pressing WAVEFORM FIX
+// or RETRY MISSING never shifts the old cues again.
+const LS_CUE_DELAY_MS = 'neoyangon_cue_delay_ms';
+const CUE_DELAY_DEFAULT_MS = 250;
+function getCueDelaySec() {
+    let v = parseInt(safeLsGet(LS_CUE_DELAY_MS), 10);
+    if (!isFinite(v)) v = CUE_DELAY_DEFAULT_MS;
+    return Math.min(3000, Math.max(-3000, v)) / 1000;
+}
+// {timeLine,textLines} subs -> every cue moved by the delay (end never goes past maxEndSec when it is given)
+function shiftSubsByDelay(subs, maxEndSec) {
+    const d = getCueDelaySec();
+    if (!d || !subs) return subs;
+    subs.forEach(s => {
+        const p = String(s.timeLine || '').split('-->').map(x => x.trim());
+        const a = p.length === 2 ? parseSrtTimestampToMs(p[0]) : null;
+        const b = p.length === 2 ? parseSrtTimestampToMs(p[1]) : null;
+        if (a === null || b === null) return;
+        const st = Math.max(0, a / 1000 + d);
+        let en = b / 1000 + d;
+        if (maxEndSec && isFinite(maxEndSec) && maxEndSec > 0) en = Math.min(en, maxEndSec);
+        if (en <= st) return;
+        s.timeLine = `${formatSrtTimestamp(st)} --> ${formatSrtTimestamp(en)}`;
+    });
+    return subs;
+}
+// Media -> SRT tab: a small box next to "Max chars / cue" to change the delay (created here, so index.html stays as it is)
+if (transcribeMaxCharsInput) {
+    const host = transcribeMaxCharsInput.closest('label') || transcribeMaxCharsInput.parentElement;
+    if (host && host.parentNode && !document.getElementById('transcribeCueDelay')) {
+        const wrap = document.createElement(host.tagName === 'LABEL' ? 'label' : 'div');
+        wrap.className = host.className;
+        // same look as the "Max chars / cue" caption above it (a <label> sitting just before the input)
+        const capSrc = transcribeMaxCharsInput.previousElementSibling;
+        const cap = document.createElement(host.tagName === 'LABEL' ? 'span' : 'label');
+        cap.className = capSrc && capSrc.tagName === 'LABEL' ? capSrc.className : '';
+        cap.textContent = 'စာတန်း နောက်ရွှေ့ချိန် (ms — စောနေရင် တိုးပါ၊ နောက်ကျနေရင် လျှော့ပါ) ';
+        cap.htmlFor = 'transcribeCueDelay';
+        wrap.appendChild(cap);
+        const inp = document.createElement('input');
+        inp.id = 'transcribeCueDelay';
+        inp.type = 'text';
+        inp.inputMode = 'numeric';
+        inp.maxLength = 5;
+        inp.autocomplete = 'off';
+        inp.placeholder = String(CUE_DELAY_DEFAULT_MS);
+        inp.className = transcribeMaxCharsInput.className;
+        inp.value = String(Math.round(getCueDelaySec() * 1000));
+        inp.addEventListener('input', () => {
+            const d = inp.value.replace(/[^\d-]/g, '').replace(/(?!^)-/g, '').slice(0, 5);
+            if (d !== inp.value) inp.value = d;
+        });
+        inp.addEventListener('change', () => {
+            const raw = parseInt(inp.value, 10);
+            const n = isFinite(raw) ? Math.min(3000, Math.max(-3000, raw)) : CUE_DELAY_DEFAULT_MS;
+            inp.value = String(n);
+            safeLsSet(LS_CUE_DELAY_MS, String(n));
+        });
+        wrap.appendChild(inp);
+        host.parentNode.insertBefore(wrap, host.nextSibling);
+    }
+}
 const transcribeWaveformSyncToggle = document.getElementById('transcribeWaveformSyncToggle');
 const clearTranscribeBtn = document.getElementById('clearTranscribeBtn');
 const transcribeBtn = document.getElementById('transcribeBtn');
@@ -3647,10 +3713,14 @@ function assemblePhraseSubs(results, language, envelope, onLog) {
     }
 
     const subs = [];
+    const cueDelay = getCueDelaySec(); // cues made from provider timestamps are moved later by this (see getCueDelaySec)
+    const cueCap = envelope && envelope.duration > 0 ? envelope.duration : Infinity;
     cues.forEach(c => {
         const text = finalizeCueText(c.text, mode, simplify);
         if (!text || c.end <= c.start) return;
-        subs.push({ timeLine: `${formatSrtTimestamp(c.start)} --> ${formatSrtTimestamp(c.end)}`, textLines: [text] });
+        const cs = Math.max(0, c.start + cueDelay), ce = Math.min(cueCap, c.end + cueDelay);
+        if (ce <= cs) return;
+        subs.push({ timeLine: `${formatSrtTimestamp(cs)} --> ${formatSrtTimestamp(ce)}`, textLines: [text] });
     });
     if (onLog) {
         onLog(`Phrase cue: word ${words.length} လုံး + segment ${segs.length} ခု → cue ${subs.length} ခု (${mode === 'cjk' ? 'CJK' : 'Latin'} mode${simplify ? ', Simplified ပြောင်းပြီး' : ''})`, 'ok');
@@ -5815,6 +5885,7 @@ async function geminiTranscribeWithWorkers(audioBuffer, chunkSizeSec, workerCoun
 
     const mergedSubs = [];
     results.forEach(r => { if (r) mergedSubs.push(...r); });
+    shiftSubsByDelay(mergedSubs, audioBuffer.duration); // same start delay as the phrase-cue path
     validateMergedSubs(mergedSubs, audioBuffer.duration, onLog);
 
     let finalSubs = mergedSubs;

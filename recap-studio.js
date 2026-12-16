@@ -93,6 +93,7 @@
       <label>Cue အရှည် (စာလုံးရေ — ကိုယ်လိုသလို ရိုက်ထည့်ပါ)<input id="rsTrLen" class="rs-in" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" placeholder="36" autocomplete="off"></label>
       <div class="rs-cuepre" id="rsTrPre">${[['14', 'တို'], ['24', 'အလယ်'], ['36', 'ရှည်'], ['50', 'အရှည်ဆုံး']].map(([v, t]) => `<div class="rs-tile" data-v="${v}" tabindex="0">${t} (${v})</div>`).join('')}</div>
       <p class="rs-note" id="rsTrCueNote">5 – 200 ကြား ဂဏန်း ရိုက်နိုင်ပါတယ်။ ဂဏန်းသေးရင် cue တိုတိုလေးတွေ၊ ကြီးရင် ရှည်ရှည်တွေ ထွက်ပါမယ်။</p>
+      <label>စာတန်း နောက်ရွှေ့ချိန် (ms — စာတန်း စောနေရင် ဂဏန်းတိုးပါ၊ နောက်ကျနေရင် လျှော့ပါ)<input id="rsTrDelay" class="rs-in" type="text" inputmode="numeric" maxlength="5" placeholder="250" autocomplete="off"></label>
       <button id="rsTr" class="rs-btn">စာထုတ်မည်</button>
       <div class="rs-tools"><button id="rsTrTs" class="rs-btn">TIMESTAMP CHECK</button><button id="rsTrChk" class="rs-btn">CHECK COMPLETE</button><button id="rsTrRetry" class="rs-btn">RETRY MISSING</button><button id="rsTrDl" class="rs-btn">Download</button><button id="rsTrCp" class="rs-btn">Copy</button></div>
       <div id="rsTrRep" class="rs-rep"></div>
@@ -632,6 +633,13 @@
   cueEl.addEventListener('input', () => { const d = cueEl.value.replace(/\D/g, '').slice(0, 3); if (d !== cueEl.value) cueEl.value = d; cuePaint(); });
   cueEl.addEventListener('change', () => { cueEl.value = String(cueVal()); cuePaint(); safeLsSet(cueKey(), cueEl.value); });
   $$('#rsTrPre .rs-tile').forEach(x => click(x, () => { cueEl.value = x.dataset.v; cuePaint(); safeLsSet(cueKey(), cueEl.value); }));
+  // Subtitle start delay (same saved value as the Media -> SRT box): every cue Step 2 makes is moved later by this many ms
+  const dlyEl = $('#rsTrDelay'), DLY_KEY = 'neoyangon_cue_delay_ms', DLY_DEF = typeof CUE_DELAY_DEFAULT_MS === 'number' ? CUE_DELAY_DEFAULT_MS : 250;
+  if (dlyEl) {
+    const sv = parseInt(safeLsGet(DLY_KEY), 10); dlyEl.value = String(isFinite(sv) ? clamp(sv, -3000, 3000) : DLY_DEF);
+    dlyEl.addEventListener('input', () => { const d = dlyEl.value.replace(/[^\d-]/g, '').replace(/(?!^)-/g, '').slice(0, 5); if (d !== dlyEl.value) dlyEl.value = d; });
+    dlyEl.addEventListener('change', () => { const raw = parseInt(dlyEl.value, 10), n = isFinite(raw) ? clamp(raw, -3000, 3000) : DLY_DEF; dlyEl.value = String(n); safeLsSet(DLY_KEY, String(n)); });
+  }
 
   // ---- step list / pages ----
   function refreshList(extra) {
