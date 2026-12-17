@@ -3584,6 +3584,28 @@ function emptyUnits() { return { words: [], segs: [] }; }
 // One chunk's provider result → units on the FULL media timeline. `offsetSec` is where the sent
 // audio started (chunk start minus padding); `core` is the chunk's own [start,end) range — words /
 // segments whose centre lies outside it belong to the neighbouring chunk and are dropped.
+// Whisper-style providers invent "credit / outro" lines over music, effects and silence (they come from the subtitle
+// files the model was trained on). These are never dialogue: 字幕志愿者 杨栋梁, "Thanks for watching", Amara.org ...
+// Text is compared with spaces and punctuation removed. Phrases that could also be real speech ("thanks for
+// watching" and the like) only count when they are the WHOLE cue.
+const KNOWN_HALLU_RES = [
+    /字幕志愿者|字幕志願者/,
+    /中文字幕由|字幕由.{0,20}(提供|制作|製作)/,
+    /amaraorg/i,
+    /请不吝点赞|請不吝點贊|請不吝點讚|点赞订阅|點贊訂閱|點讚訂閱|订阅转发|訂閱轉發/,
+    /明镜与点点栏目|明鏡與點點欄目|明镜需要您的支持|明鏡需要您的支持/,
+    /优优独播剧场|優優獨播劇場|yoyotelevisionseries/i,
+    /^(谢谢|感谢|感謝|謝謝)(大家)?(观看|收看|觀看)$/,
+    /^(thanksforwatching|thankyouforwatching|pleasesubscribe|likeandsubscribe|subtitlesbytheamaraorgcommunity)$/i,
+    /^(ご視聴ありがとうございました|チャンネル登録(お願いします)?)$/,
+    /^(시청해주셔서감사합니다|구독과좋아요)$/
+];
+function isKnownHallucinationText(text) {
+    let t = '';
+    try { t = String(text || '').replace(/[\s\p{P}\p{S}]+/gu, ''); } catch (e) { t = String(text || '').replace(/\s+/g, ''); }
+    return !!t && KNOWN_HALLU_RES.some(re => re.test(t));
+}
+
 function providerResultToUnits(result, offsetSec, core) {
     const keep = (s, e) => { const m = (s + e) / 2; return m >= core.start && m < core.end; };
 
@@ -3598,8 +3620,10 @@ function providerResultToUnits(result, offsetSec, core) {
         }).filter(Boolean);
     }
     rawSegs = rawSegs.filter(s => (s.text || '').trim());
+    const halluRanges = rawSegs.filter(s => isKnownHallucinationText(s.text)).map(s => [s.start, s.end]);
+    if (halluRanges.length) rawSegs = rawSegs.filter(s => !isKnownHallucinationText(s.text));
 
-    const rawWords = result.words || [];
+    const rawWords = (result.words || []).filter(w => !halluRanges.some(([a, b]) => ((w.start + w.end) / 2) >= a && ((w.start + w.end) / 2) < b));
     // Providers sometimes return a word list that skips whole stretches (Whisper alignment drop-outs).
     // Any segment whose words cover under half of its text is rebuilt from the segment instead, and
     // the few stray words inside it are discarded so nothing is duplicated.
@@ -3684,6 +3708,8 @@ function assemblePhraseSubs(results, language, envelope, onLog) {
     segs.forEach(s => segmentToCues(s, mode).forEach(c => cues.push(c)));
     cues.sort((a, b) => a.start - b.start);
     cues = mergeTinyCues(cues, mode);
+    let halluDropped = 0;
+    cues = cues.filter(c => { if (isKnownHallucinationText(c.text)) { halluDropped++; return false; } return true; });
 
     // Cues over (almost) pure silence are Whisper hallucinations (music / noise → "imp", "col", …).
     // Real but quiet lines must survive, so only cues that ALSO look like garbage are dropped: no
@@ -3702,14 +3728,18 @@ function assemblePhraseSubs(results, language, envelope, onLog) {
     }
     cues = cues.filter(c => { if (mode === 'cjk' && isLoop(String(c.text || ''))) { noSpeech++; return false; } return true; });
     if (envelope && typeof envelope.silenceRatio === 'function') {
+        const droppedTexts = [];
         const kept = cues.filter((c, i) => {
             if (envelope.silenceRatio(c.start, c.end) < 0.9) return true;
+            // provider timestamps can sit a little off the voice: if speech is within 0.7 s of the cue, keep it
+            if (envelope.speechRatio(Math.max(0, c.start - 0.7), c.end + 0.7) >= 0.15) return true;
             const prevGap = i > 0 ? c.start - cues[i - 1].end : Infinity;
             const nextGap = i + 1 < cues.length ? cues[i + 1].start - c.end : Infinity;
-            if ((prevGap >= 4 && nextGap >= 4) || lenOfText(String(c.text || ''), mode) <= 6) { noSpeech++; return false; }
+            if ((prevGap >= 4 && nextGap >= 4) || lenOfText(String(c.text || ''), mode) <= 6) { noSpeech++; droppedTexts.push(`${formatTime(c.start)} ${String(c.text || '').slice(0, 12)}`); return false; }
             return true;
         });
         cues = kept;
+        if (onLog && droppedTexts.length) onLog(`ဖယ်လိုက်တဲ့ cue: ${droppedTexts.slice(0, 10).join(' | ')}${droppedTexts.length > 10 ? ' …' : ''}`, 'warn');
     }
 
     const subs = [];
@@ -3725,6 +3755,7 @@ function assemblePhraseSubs(results, language, envelope, onLog) {
     if (onLog) {
         onLog(`Phrase cue: word ${words.length} လုံး + segment ${segs.length} ခု → cue ${subs.length} ခု (${mode === 'cjk' ? 'CJK' : 'Latin'} mode${simplify ? ', Simplified ပြောင်းပြီး' : ''})`, 'ok');
         if (noSpeech > 0) onLog(`အသံမရှိတဲ့ နေရာက cue ${noSpeech} ခု (hallucination) ကို ဖယ်လိုက်သည်`, 'warn');
+        if (halluDropped > 0) onLog(`AI က ဖန်တီးတတ်တဲ့ အမှားစာ (字幕志愿者 စသည်) cue ${halluDropped} ခု ဖယ်လိုက်သည်`, 'warn');
     }
     return subs;
 }
@@ -4109,6 +4140,7 @@ async function transcribeMediaWithWorkers(audioBuffer, chunkSizeSec, workerCount
             try {
                 const sliceBuf = sliceAudioBuffer(audioBuffer, padStart, padEnd);
                 const resampled = await resampleTo16kMono(sliceBuf);
+                try { boostSpeechForTranscribe(resampled.getChannelData(0), 6); } catch (e) { /* send the chunk untouched */ }
                 chunkFile = new File([audioBufferToWavBlob(resampled)], `chunk_${myIdx + 1}.wav`, { type: 'audio/wav' });
             } catch (e) {
                 onLog(`Chunk ${myIdx + 1} audio encode မအောင်မြင်ပါ: ${e.message}`, 'err');
@@ -4366,7 +4398,7 @@ function analyzeTranscribeCompleteness(subs, env, retriedEmpty) {
         if (t) cues.push({ idx, start: t.start, end: t.end, text: s.textLines.join(' ') });
     });
     const mode = detectCueMode(cues.map(c => c.text).join(''));
-    const isBad = (c) => isLoopText(c.text) || (mode === 'cjk' && !CJK_ANY_RE.test(c.text));
+    const isBad = (c) => isLoopText(c.text) || isKnownHallucinationText(c.text) || (mode === 'cjk' && !CJK_ANY_RE.test(c.text));
     const good = cues.filter(c => !isBad(c));
     const bad = cues.filter(isBad);
     const silent = findSilentCues(good.slice().sort((a, b) => a.start - b.start), env);
@@ -4463,6 +4495,32 @@ function normalizeSpeechForRetry(data, maxGain) {
     }
     return gain;
 }
+// First-pass speech clean-up (music / effects loud over dialogue make Whisper-style providers skip the speech).
+// Cuts rumble below ~120 Hz and hiss above ~4.5 kHz (speech lives in between) and then lifts the speech level
+// with normalizeSpeechForRetry. Works in place on 16 kHz mono samples. It cannot split speech from music, but it
+// makes the voice stand out more. Switch off with localStorage 'neoyangon_transcribe_boost' = '0'.
+function biquadInPlace(data, type, freq, q, sr) {
+    const w0 = 2 * Math.PI * freq / sr, cosw = Math.cos(w0), alpha = Math.sin(w0) / (2 * q);
+    let b0, b1, b2;
+    if (type === 'hp') { b0 = (1 + cosw) / 2; b1 = -(1 + cosw); b2 = (1 + cosw) / 2; }
+    else { b0 = (1 - cosw) / 2; b1 = 1 - cosw; b2 = (1 - cosw) / 2; }
+    const a0 = 1 + alpha, a1 = -2 * cosw, a2 = 1 - alpha;
+    const nb0 = b0 / a0, nb1 = b1 / a0, nb2 = b2 / a0, na1 = a1 / a0, na2 = a2 / a0;
+    let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+    for (let i = 0; i < data.length; i++) {
+        const x0 = data[i];
+        const y0 = nb0 * x0 + nb1 * x1 + nb2 * x2 - na1 * y1 - na2 * y2;
+        x2 = x1; x1 = x0; y2 = y1; y1 = y0;
+        data[i] = y0;
+    }
+}
+function isSpeechBoostOn() { return safeLsGet('neoyangon_transcribe_boost') !== '0'; }
+function boostSpeechForTranscribe(data, maxGain) {
+    if (!isSpeechBoostOn()) return normalizeSpeechForRetry(data, maxGain);
+    biquadInPlace(data, 'hp', 120, 0.707, 16000);
+    biquadInPlace(data, 'lp', 4500, 0.707, 16000);
+    return normalizeSpeechForRetry(data, maxGain);
+}
 // ---- B17 PURE END ----
 
 function renderCompletenessReport(res, ctx) {
@@ -4531,7 +4589,7 @@ async function transcribeRangeToUnits(audioBuffer, a, b, lang, maxRetries, timeo
     const padEnd = Math.min(audioBuffer.duration, b + CHUNK_PAD_SEC);
     const sliceBuf = sliceAudioBuffer(audioBuffer, padStart, padEnd);
     const resampled = await resampleTo16kMono(sliceBuf);
-    normalizeSpeechForRetry(resampled.getChannelData(0), maxGain || 12);
+    boostSpeechForTranscribe(resampled.getChannelData(0), maxGain || 12);
     const file = new File([audioBufferToWavBlob(resampled)], `retry_${Math.round(a)}.wav`, { type: 'audio/wav' });
     const result = await transcribeChunkWithRotation(file, lang, maxRetries, timeoutSec, onLog);
     return providerResultToUnits(result, padStart, { start: a, end: b });
