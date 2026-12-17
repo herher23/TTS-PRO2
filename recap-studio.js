@@ -1000,7 +1000,7 @@
     finally { window.updateTranscribeChunkProgress = keepTP; window.applyCueMaxChars = keepFn; Object.assign(PHRASE_OPTS.cjk, keep.cjk); Object.assign(PHRASE_OPTS.latin, keep.latin); }
     ST.subs = res.srt ? parseSrt(res.srt) : []; if (!ST.subs.length) throw new Error('စာ မထွက်ပါ'); ST.subSig = sigOf();
     ST.ctx = res.ctx ? Object.assign({}, res.ctx, { fileName: ST.file.name, duration: ST.dur, chunkSizeSec: chunkSec, workerCount: workers, maxRetries, timeoutSec, useWaveformSync: true, retriedEmpty: [] }) : null;
-    await autoFillGaps(); // Step 2 ပြီးတာနဲ့ အသံရှိပြီး စာမပါတဲ့ နေရာကို တစ်ကြိမ် အလိုအလျောက် ပြန်ဖြည့်မယ် (ပိတ်ချင်ရင် localStorage 'neoyangon_recap_autofill' = '0')
+    await autoFillGaps(); // Step 2 ပြီးတာနဲ့ အသံရှိပြီး စာမပါတဲ့ နေရာကို တစ်ကြိမ် အလိုအလျောက် ပြန်ဖြည့်မယ် (default ပိတ်ထားသည်၊ ဖွင့်ချင်ရင် localStorage 'neoyangon_recap_autofill' = '1')
     const used = Object.entries(res.providerCounts || {}).map(([p, c]) => p.toUpperCase() + ':' + c).join(' ');
     renderSegs(); mark(2); prog('Step 2 · Transcribe ✓', 1, ST.subs.length + ' segments'); log('✓ Segments ' + ST.subs.length + ' ခု' + (used ? ' · ' + used : ''));
   });
@@ -1330,7 +1330,7 @@
   }
   run('#rsTrRetry', async () => { await trAct(retryMissingCore)(); gapScan(false).catch(() => {}); });
   async function autoFillGaps() {
-    if (safeLsGet('neoyangon_recap_autofill') === '0' || !ST.file || !ST.subs.length || !ST.ctx || !ST.ctx.env) return;
+    if (safeLsGet('neoyangon_recap_autofill') !== '1' || !ST.file || !ST.subs.length || !ST.ctx || !ST.ctx.env) return; // default OFF (slow: it re-decodes the whole media) — localStorage 'neoyangon_recap_autofill' = '1' turns it on
     try {
       const n0 = ST.subs.length;
       log('အသံရှိပြီး စာမပါတဲ့ နေရာတွေကို အလိုအလျောက် စစ်ပြီး တစ်ကြိမ် ပြန်ဖြည့်မည်...'); prog('Step 2 · ပျောက်နေတဲ့ နေရာ ဖြည့်နေသည်', null, 'အသံနဲ့ တိုက်စစ်နေသည်');
