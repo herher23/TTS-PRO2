@@ -1000,6 +1000,7 @@
     finally { window.updateTranscribeChunkProgress = keepTP; window.applyCueMaxChars = keepFn; Object.assign(PHRASE_OPTS.cjk, keep.cjk); Object.assign(PHRASE_OPTS.latin, keep.latin); }
     ST.subs = res.srt ? parseSrt(res.srt) : []; if (!ST.subs.length) throw new Error('စာ မထွက်ပါ'); ST.subSig = sigOf();
     ST.ctx = res.ctx ? Object.assign({}, res.ctx, { fileName: ST.file.name, duration: ST.dur, chunkSizeSec: chunkSec, workerCount: workers, maxRetries, timeoutSec, useWaveformSync: true, retriedEmpty: [] }) : null;
+    await autoFillGaps(); // Step 2 ပြီးတာနဲ့ အသံရှိပြီး စာမပါတဲ့ နေရာကို တစ်ကြိမ် အလိုအလျောက် ပြန်ဖြည့်မယ် (ပိတ်ချင်ရင် localStorage 'neoyangon_recap_autofill' = '0')
     const used = Object.entries(res.providerCounts || {}).map(([p, c]) => p.toUpperCase() + ':' + c).join(' ');
     renderSegs(); mark(2); prog('Step 2 · Transcribe ✓', 1, ST.subs.length + ' segments'); log('✓ Segments ' + ST.subs.length + ' ခု' + (used ? ' · ' + used : ''));
   });
@@ -1318,7 +1319,7 @@
   const trAct = fn => async () => { if (!ST.subs.length) return log('⚠ Transcription အရင်လုပ်ပါ (Step 2)'); $('#rsTrRep').innerHTML = ''; trSync(); await fn(); if (lastTranscribeCtx) ST.ctx = lastTranscribeCtx; };
   run('#rsTrTs', trAct(async () => { checkTranscribeTimestampsBtn.click(); }));
   run('#rsTrChk', async () => { await trAct(() => handleCheckCompleteness())(); gapScan(false).catch(() => {}); });
-  run('#rsTrRetry', async () => { await trAct(async () => {
+  async function retryMissingCore() {
     if (!ST.file) return log('⚠ ဗီဒီယိုဖိုင်ကို Step 1 မှာ ပြန်ရွေးပါ (ပျောက်တဲ့အပိုင်းကို အသံကနေ ပြန်ဖြတ်ရမှာမို့)');
     const before = currentTranscribeResult.srt; await handleRetryMissing(); const after = currentTranscribeResult.srt;
     if (after && after !== before) {
@@ -1326,7 +1327,17 @@
       if (had) { ST.done[3] = false; log('⚠ စာ ပြောင်းသွားလို့ Step 3 ကို ပြန်လုပ်ပါ'); }
       if (window.History2) History2.recapDirty();
     }
-  })(); gapScan(false).catch(() => {}); });
+  }
+  run('#rsTrRetry', async () => { await trAct(retryMissingCore)(); gapScan(false).catch(() => {}); });
+  async function autoFillGaps() {
+    if (safeLsGet('neoyangon_recap_autofill') === '0' || !ST.file || !ST.subs.length || !ST.ctx || !ST.ctx.env) return;
+    try {
+      const n0 = ST.subs.length;
+      log('အသံရှိပြီး စာမပါတဲ့ နေရာတွေကို အလိုအလျောက် စစ်ပြီး တစ်ကြိမ် ပြန်ဖြည့်မည်...'); prog('Step 2 · ပျောက်နေတဲ့ နေရာ ဖြည့်နေသည်', null, 'အသံနဲ့ တိုက်စစ်နေသည်');
+      await trAct(retryMissingCore)();
+      log('✓ အလိုအလျောက် ဖြည့်ပြီး — cue ' + n0 + ' → ' + ST.subs.length + (ST.subs.length === n0 ? ' (ပြောင်းလဲမှု မရှိ)' : ''));
+    } catch (e) { log('⚠ အလိုအလျောက် ဖြည့်တာ မအောင်မြင်ပါ: ' + ((e && e.message) || e)); }
+  }
   $('#rsTrDl').addEventListener('click', () => { if (!ST.subs.length) return log('⚠ Transcription အရင်လုပ်ပါ'); saveBlob(new Blob([origSrt()], { type: 'text/plain;charset=utf-8' }), baseName() + '.srt'); });
   $('#rsTrCp').addEventListener('click', () => { if (!ST.subs.length) return log('⚠ Transcription အရင်လုပ်ပါ'); x_copyText(origSrt()); });
 
