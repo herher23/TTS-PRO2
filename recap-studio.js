@@ -113,7 +113,8 @@
         <button id="rsImport" class="rs-btn" disabled>Import JSON</button></div>
       <div class="rs-tools"><button id="rsTlStop" class="rs-btn">STOP</button><button id="rsTlDl" class="rs-btn">Download</button><button id="rsTlCp" class="rs-btn">Copy</button></div>
       <h4 class="rs-h4">ဘာသာပြန်ပြီးမှ လုပ်မယ့်အချက်</h4>
-      <div class="rs-tools"><button id="rsTlStrip" class="rs-btn">။ ၊ ! ? ဖယ်ရန် (STRIP)</button><button id="rsTlSpd" class="rs-btn">READING SPEED FIX</button><button id="rsTlTs" class="rs-btn">TIMESTAMP CHECK</button><button id="rsTlUn" class="rs-btn">ဘာသာမပြန်ရသေးတာ CHECK</button><button id="rsTlRetry" class="rs-btn">ကျန်တာပြန်ဘာသာပြန်ရန် (RETRY)</button></div>
+      <div class="rs-tools"><button id="rsTlStrip" class="rs-btn">။ ၊ ! ? ဖယ်ရန် (STRIP)</button><button id="rsTlSpd" class="rs-btn">READING SPEED FIX</button><button id="rsTlTs" class="rs-btn">TIMESTAMP CHECK</button><button id="rsTlUn" class="rs-btn">ဘာသာမပြန်ရသေးတာ CHECK</button><button id="rsTlRetry" class="rs-btn">ကျန်တာပြန်ဘာသာပြန်ရန် (RETRY)</button><button id="rsTlNv" class="rs-btn">အသံမပါတဲ့ စာကြောင်း CHECK</button></div>
+      <div id="rsNvBox" class="rs-nvbox" hidden><p class="rs-note" id="rsNvTitle"></p><div class="rs-tools"><button id="rsNvAll" class="rs-btn rs-delbtn" type="button">အားလုံး ဖျက်မည်</button><button id="rsNvUndo" class="rs-btn" type="button">↶ Undo</button></div><div id="rsNvList" class="rs-segs"></div></div>
       <div class="rs-wcard" id="rsRoleBar">
         <div class="rs-wt"><div><b>ယောက်ျား / မိန်းမ အသံ ခွဲရန်</b><small id="rsRoleCnt">Narrator 0 · ♂ ယောက်ျား 0 · ♀ မိန်းမ 0</small></div></div>
         <p class="rs-note">အောက်က စာကြောင်းတစ်ကြောင်းစီမှာ Narrator / ♂ ယောက်ျား / ♀ မိန်းမ ကို နှိပ်ရွေးပါ။ ဇာတ်ကောင် စကားပြောတာကို ကျား/မ ခွဲရင် Step 4 မှာ အသံ အသီးသီး ရွေးလို့ရပါတယ်။ တစ်ခါတည်း AI နဲ့လည်း ခွဲခိုင်းလို့ရတယ်။</p>
@@ -711,6 +712,107 @@
   }
   $('#rsSegs3').addEventListener('click', e => { const b = e.target.closest && e.target.closest('.rs-orgplay'); if (b) orgPlay(+b.dataset.i, b); });
 
+  // ---- Step 3: စာကြောင်းတစ်ကြောင်းချင်းစီမှာ Delete ခလုတ် + အသံမပါတဲ့ စာကြောင်း CHECK + Undo ----
+  // • Delete  — အသံမပါ / အမှိုက်စာတန်း (ဥပမာ 字幕) စာကြောင်းကို စာရင်းထဲက ဖယ်တယ် (Step 2 စာရင်းကနေလည်း ပျောက်မယ်)
+  // • Undo    — ဖျက်ထားတာကို မူလနေရာမှာပဲ ပြန်ထည့်တယ် (ဖျက်ထားတဲ့ အကြိမ်တိုင်း တစ်ဆင့်စီ ပြန်နိုင်တယ်)
+  // • CHECK   — Step 2 ရဲ့ အသံ envelope နဲ့ cue တစ်ခုချင်းကို တိုက်စစ်ပြီး အသံမပါတာ၊ ထပ်နေတာ/hallucination စာတန်းတွေကို အနီရောင်ပြတယ်
+  const NV_MARGIN = 0.25, NV_MIN_SPEECH = 0.15;
+  const nvMap = new Map();        // sub (object) -> အကြောင်းရင်း  (index မဟုတ်လို့ ဖျက်ပြီး နံပါတ်ရွှေ့သွားလည်း မမှားဘူး)
+  const delUndo = [];             // [{ arr, items: [{ s, at }] }]
+  if (!document.getElementById('rsDelCss')) {
+    const st = document.createElement('style'); st.id = 'rsDelCss';
+    st.textContent = '.rs-delbtn,html[data-theme] .rs-seg .rs-delbtn,html[data-theme] .rs-btn.rs-delbtn{margin-left:8px;height:30px;min-height:0;padding:0 12px;border-radius:15px;border:0;cursor:pointer;background:linear-gradient(135deg,#ff2d55,#c2185b)!important;color:#fff!important;font-size:12px;vertical-align:middle;box-shadow:0 0 10px rgba(255,45,85,.45)}'
+      + 'html[data-theme] .rs-tools>button.rs-delbtn,.rs-btn.rs-delbtn{height:auto;min-height:38px;margin-left:0;border-radius:20px;font-size:13px;padding:9px 8px}'
+      + 'html[data-theme] main button.rs-delbtn:not(.nv-card):not(.rs-stop):not(.rs-ic):not(:disabled){background:linear-gradient(110deg,#ff7a00,#ff2d55)!important;border:1px solid rgba(255,255,255,.24)!important;box-shadow:0 0 14px rgba(255,45,85,.45),inset 0 1px rgba(255,255,255,.22)!important}'
+      + '.rs-seg.rs-nv{border-color:#ff2d55;box-shadow:0 0 0 1px rgba(255,45,85,.55) inset}'
+      + '.rs-nvtag{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:10px;background:rgba(255,45,85,.18);color:#ff6b86;font-size:11px;vertical-align:middle}'
+      + '.rs-nvbox{margin:10px 0}.rs-nvbox .rs-segs{margin-top:8px;max-height:34vh}';
+    document.head.appendChild(st);
+  }
+  const subTxt = s => (s.textLines || []).join(' ');
+  function nvPaint() {
+    const box = $('#rsNvBox'); if (!box) return;
+    if (delUndo.length && delUndo[delUndo.length - 1].arr !== ST.subs) delUndo.length = 0;   // စာကြောင်းစာရင်းကို တခြားနေရာက အစားထိုးသွားရင် Undo မှတ်တမ်း မှားမယ်၊ ဖယ်
+    const n = ST.subs.filter(s => nvMap.has(s)).length, u = delUndo.reduce((k, d) => k + d.items.length, 0);
+    box.hidden = !n && !delUndo.length;
+    $('#rsNvAll').hidden = !n; $('#rsNvAll').textContent = '🗑 အားလုံး ဖျက်မည် (' + n + ')';
+    $('#rsNvUndo').hidden = !delUndo.length; $('#rsNvUndo').textContent = '↶ Undo (ဖျက်ထားတာ ' + u + ' ကြောင်း)';
+    $('#rsNvTitle').textContent = n ? '⚠ အသံမပါ / အမှိုက်ဖြစ်နိုင်တဲ့ စာကြောင်း ' + n + ' ကြောင်း တွေ့သည် — org နှိပ်ပြီး နားထောင်ကြည့်ပါ၊ မလိုရင် Delete နှိပ်ပါ' : 'ဖျက်ထားတာ ' + u + ' ကြောင်း — မှားဖျက်မိရင် Undo နှိပ်ပါ';
+    const list = $('#rsNvList'); list.innerHTML = '';
+    const NV_SHOW = 60; let shown = 0;
+    ST.subs.forEach((s, i) => {
+      if (!nvMap.has(s)) return;
+      if (++shown > NV_SHOW) return;
+      const t = srtCueTimes(s), d = document.createElement('div'); d.className = 'rs-seg rs-nv';
+      d.innerHTML = '<small></small><div></div>'; d.firstChild.textContent = '#' + (i + 1) + ' · ' + (t ? formatSrtTimestamp(t.start) : '') + ' · ' + nvMap.get(s);
+      if (t) { const pb = document.createElement('button'); pb.type = 'button'; pb.className = 'rs-orgplay'; pb.dataset.i = i; pb.setAttribute('aria-label', 'မူရင်းအသံ နားထောင်'); pb.innerHTML = ORG_PLAY + ' org'; d.firstChild.appendChild(pb); }
+      d.firstChild.appendChild(delBtn(i)); d.lastChild.textContent = subTxt(s); list.appendChild(d);
+    });
+    if (n > NV_SHOW) { const m = document.createElement('p'); m.className = 'rs-note'; m.textContent = '... နောက်ထပ် ' + (n - NV_SHOW) + ' ကြောင်း (အပေါ်ကဟာတွေ ဖျက်ပြီးရင် ဆက်ပေါ်မယ်၊ ဒါမှမဟုတ် “အားလုံး ဖျက်မည်” နှိပ်ပါ)'; list.appendChild(m); }
+  }
+  function delBtn(i) { const b = document.createElement('button'); b.type = 'button'; b.className = 'rs-delbtn'; b.dataset.i = i; b.setAttribute('aria-label', 'ဒီစာကြောင်းကို ဖျက်မည်'); b.innerHTML = '<i class="fa-solid fa-trash"></i> Delete'; return b; }
+  // စာကြောင်းတွေ ပြောင်းသွားရင် (ဖျက်/Undo) နံပါတ်ပြန်စီ၊ စာရင်းပြန်ဆွဲ (scroll နေရာမပျောက်စေဘူး)၊ Part စာရင်းတွေ ပြန်တွက်
+  function subsChanged() {
+    ST.subs.forEach((s, k) => { s.originalIndex = String(k + 1); });
+    const box = $('#rsSegs3'), top = box.scrollTop; renderSegs(); box.scrollTop = top;
+    try { if (!$('#rsTlManual').hidden) refreshParts(); } catch (e) { /* manual card not ready */ }
+    try { refreshRoleParts(); } catch (e) { /* role card not ready */ }
+    try { refreshCastParts(); } catch (e) { /* cast card not ready */ }
+    try { roleStat(); } catch (e) { /* role card not ready */ }
+    try { castStat(); } catch (e) { /* cast card not ready */ }
+    refreshList(); if (window.History2) History2.recapDirty();   // (nvPaint က renderSegs ထဲက အလိုလို ခေါ်တယ်)
+  }
+  function delSubs(list) {
+    const set = new Set(list), items = [];
+    ST.subs.forEach((s, at) => { if (set.has(s)) items.push({ s, at }); });
+    if (!items.length) return 0;
+    orgStop(); try { gapStop(); } catch (e) { /* gap player not ready */ }
+    for (let k = ST.subs.length - 1; k >= 0; k--) if (set.has(ST.subs[k])) ST.subs.splice(k, 1);
+    items.forEach(it => nvMap.delete(it.s));
+    delUndo.push({ arr: ST.subs, items }); if (delUndo.length > 30) delUndo.shift();
+    subsChanged();
+    log('🗑 စာကြောင်း ' + items.length + ' ကြောင်း ဖျက်ပြီး (ကျန် ' + ST.subs.length + ') — မှားရင် Undo နှိပ်ပါ');
+    let made = false; try { made = !!ST.mixed || voResults.length > 0; } catch (e) { /* voice state not ready */ }
+    if (made) log('⚠ Step 4 အသံ ထုတ်ပြီးသားဆိုရင် စာကြောင်းရေ ပြောင်းသွားလို့ Step 4 ကို ပြန်ထုတ်ပါ');
+    return items.length;
+  }
+  function undoDel() {
+    const last = delUndo.pop(); if (!last) return;
+    if (last.arr !== ST.subs) { delUndo.length = 0; nvPaint(); return log('⚠ စာကြောင်းစာရင်း ပြောင်းသွားလို့ Undo မလုပ်နိုင်တော့ပါ'); }
+    last.items.forEach(it => { ST.subs.splice(Math.min(it.at, ST.subs.length), 0, it.s); });
+    subsChanged(); log('↶ ပြန်ထည့်ပြီး — စာကြောင်း ' + last.items.length + ' ကြောင်း (စုစုပေါင်း ' + ST.subs.length + ')');
+  }
+  async function nvCheck() {
+    if (!ST.subs.length) return log('⚠ Transcription အရင်လုပ်ပါ (Step 2)');
+    if (!ST.file) return log('⚠ ဗီဒီယိုဖိုင်ကို Step 1 မှာ ပြန်ရွေးပါ (အသံနဲ့ တိုက်စစ်ရမှာမို့ လိုပါတယ်)');
+    log('အသံမပါတဲ့ စာကြောင်း စစ်နေသည်...');
+    const env = await gapEnv(); nvMap.clear();
+    let loop = 0, quiet = 0;
+    ST.subs.forEach(s => {
+      const text = subTxt(s);
+      if (isLoopText(text) || isKnownHallucinationText(text)) { nvMap.set(s, 'ထပ်နေ / အမှိုက်စာတန်း'); loop++; return; }
+      const t = srtCueTimes({ timeLine: s.srcTime || s.timeLine }); if (!t) return;
+      const f0 = env.frameAtTime(t.start - NV_MARGIN), f1 = Math.max(f0, env.frameAtTime(t.end + NV_MARGIN)); let n = 0, c = 0;
+      for (let f = f0; f <= f1; f++) { n++; if (env.isSpeechAtFrame(f)) c++; }
+      const ratio = n ? c / n : 1;
+      if (ratio < NV_MIN_SPEECH || env.silenceRatio(t.start, t.end) >= 0.9) { nvMap.set(s, 'အသံမပါ (စကားပြော ' + Math.round(ratio * 100) + '%)'); quiet++; }
+    });
+    const box = $('#rsSegs3'), top = box.scrollTop; renderSegs(); box.scrollTop = top;
+    log(nvMap.size ? '✓ စစ်ပြီး — အသံမပါ ' + quiet + ' ကြောင်း၊ ထပ်နေ/အမှိုက် ' + loop + ' ကြောင်း (အနီရောင်နဲ့ ပြထားသည်)' : '✓ စစ်ပြီး — အသံမပါတဲ့ စာကြောင်း မတွေ့ပါ');
+  }
+  const nvClick = e => {
+    const b = e.target.closest && e.target.closest('.rs-delbtn'); if (!b || b.id === 'rsNvAll') return;
+    const s = ST.subs[+b.dataset.i]; if (s) delSubs([s]);
+  };
+  $('#rsSegs3').addEventListener('click', nvClick);
+  $('#rsNvList').addEventListener('click', e => { nvClick(e); const b = e.target.closest && e.target.closest('.rs-orgplay'); if (b) orgPlay(+b.dataset.i, b); });
+  $('#rsNvAll').addEventListener('click', () => {
+    const list = ST.subs.filter(s => nvMap.has(s)); if (!list.length) return;
+    if (!confirm('အနီရောင်ပြထားတဲ့ စာကြောင်း ' + list.length + ' ကြောင်းကို ဖျက်မလား? (Undo နဲ့ ပြန်ယူလို့ရပါတယ်)')) return;
+    delSubs(list);
+  });
+  $('#rsNvUndo').addEventListener('click', undoDel);
+
   function renderSegs() {
     orgStop();
     ['#rsSegs2', '#rsSegs3'].forEach((id, k) => {
@@ -719,6 +821,10 @@
         const d = document.createElement('div'); d.className = 'rs-seg'; const t = srtCueTimes(s);
         d.innerHTML = `<small>#${i + 1} · ${t ? formatSrtTimestamp(t.start) : ''}</small><div></div>`; d.lastChild.textContent = (s.textLines || []).join(' ');
         if (k === 1 && t) { const pb = document.createElement('button'); pb.type = 'button'; pb.className = 'rs-orgplay'; pb.dataset.i = i; pb.setAttribute('aria-label', 'မူရင်းအသံ နားထောင်'); pb.innerHTML = ORG_PLAY + ' org'; d.firstChild.appendChild(pb); }
+        if (k === 1) {   // Delete ခလုတ် (အသံမပါ / အမှိုက်စာကြောင်းကို ဖျက်ဖို့) + CHECK က အနီရောင်မှတ်ထားရင် အကြောင်းရင်းပြ
+          d.firstChild.appendChild(delBtn(i));
+          if (nvMap.has(s)) { d.classList.add('rs-nv'); const tg = document.createElement('span'); tg.className = 'rs-nvtag'; tg.textContent = '⚠ ' + nvMap.get(s); d.firstChild.appendChild(tg); }
+        }
         if (k === 1 && s.translatedText !== undefined) {
           const ta = document.createElement('textarea'); ta.className = 'rs-in'; ta.value = s.translatedText; ta.addEventListener('input', () => { s.translatedText = ta.value; }); d.appendChild(ta); d.appendChild(roleRow(s, i)); d.appendChild(castRow(s, i));
         }
@@ -726,6 +832,7 @@
       });
     });
     try { gapScan(false).catch(() => {}); } catch (e) { /* gap panel not ready yet */ }
+    try { nvPaint(); } catch (e) { /* no-voice panel not ready yet */ }
   }
 
   // ---- 1 Import ----
@@ -1553,6 +1660,7 @@
   run('#rsTlTs', tlAct(async () => { checkTimestampsOutputBtn.click(); }));
   run('#rsTlUn', tlAct(async () => { checkUntranslatedBtn.click(); }));
   run('#rsTlRetry', tlAct(async () => { retryUntranslatedBtn.click(); await waitFlag(() => isRetryingUntranslated); }));
+  run('#rsTlNv', nvCheck);   // အသံမပါတဲ့ စာကြောင်း CHECK — ဘာသာမပြန်ရသေးဘဲ Step 3 မှာ စစ်လို့ရတယ် (ဘာသာပြန်ပြီးမှ မလိုပါ)
   $('#rsTlStop').addEventListener('click', () => { translationAborted = true; try { handleStopTranslate(); } catch (e) { /* nothing running */ } log('ရပ်တန့်လိုက်သည်'); });
   $('#rsTlDl').addEventListener('click', () => { if (!hasTr()) return log('⚠ ဘာသာပြန်အရင်လုပ်ပါ'); saveBlob(new Blob([syncTr()], { type: 'text/plain;charset=utf-8' }), baseName() + '.my.srt'); });
   $('#rsTlCp').addEventListener('click', () => { if (!hasTr()) return log('⚠ ဘာသာပြန်အရင်လုပ်ပါ'); x_copyText(syncTr()); });
