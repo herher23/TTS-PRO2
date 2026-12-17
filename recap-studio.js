@@ -303,7 +303,7 @@
           ${rng('subStrokeW', 'Outline thickness', 0, 10, 1, 4, '')}${rng('subSize', 'Subtitle size', 60, 160, 5, 100, '%')}${rng('subY', 'Subtitle position (အပေါ် / အောက်)', 5, 98, 1, 92, '%')}${rng('subX', 'Subtitle position (ဘယ် / ညာ)', 5, 95, 1, 50, '%')}<button id="rsSubPosReset" class="rs-btn" type="button">နေရာ မူလအတိုင်း ပြန်ထား</button><p class="rs-note">Preview ပေါ်က စာတန်းကို လက်နဲ့ ဖိဆွဲပြီး ရွှေ့လို့ရပါတယ်။</p></div>
         <div class="rs-panel" data-t="extras" hidden><h4 class="rs-h4">EXTRAS</h4>${rng('orig', 'မူရင်းအသံ', 0, 1, 0.05, 0, 'x')}${sel('autoSrt', 'Auto-save SRT', [['1', 'On'], ['0', 'Off']])}
           <div class="rs-wmrow" id="rsWmOpen" tabindex="0"><div><b>Watermarks</b><small id="rsWmSum">Off</small></div><i class="fa-solid fa-chevron-right"></i></div>
-          <div class="rs-wmrow" id="rsLaOpen" tabindex="0"><div><b>Logo animation</b><small id="rsLaSum">Off</small></div><i class="fa-solid fa-chevron-right"></i></div><h4 class="rs-h4">FAST RENDER SPEED</h4>${tiles('fastBoost', [['2', '×2'], ['3', '×3'], ['4', '×4'], ['6', '×6']])}<div class="rs-note">×2 = ပုံမှန်။ ဂဏန်းကြီးလေ ပိုမြန်ပါတယ်။ ဗီဒီယိုထွက်ပြီး ရွေ့လျားမှု မချောရင် ×2 ကို ပြန်ရွေးပါ။</div><h4 class="rs-h4">FAST RENDER FPS</h4>${tiles('fastFps', [['auto', 'Auto (input အတိုင်း)'], ['24', '24 fps'], ['30', '30 fps']])}<h4 class="rs-h4">FAST RENDER AUDIO</h4>${tiles('fastSr', [['44100', '44.1 kHz'], ['32000', '32 kHz'], ['22050', '22 kHz']])}<div class="rs-note">fps နိမ့်ရင် ပိုမြန်ပေမယ့် ရွေ့လျားမှု မချောပါ။ kHz နိမ့်ရင် RAM သက်သာပေမယ့် အသံအရည်အသွေး ကျပါတယ်။</div></div>
+          <div class="rs-wmrow" id="rsLaOpen" tabindex="0"><div><b>Logo animation</b><small id="rsLaSum">Off</small></div><i class="fa-solid fa-chevron-right"></i></div><h4 class="rs-h4">FAST RENDER SPEED</h4>${tiles('fastBoost', [['2', '×2'], ['3', '×3'], ['4', '×4'], ['6', '×6']])}<div class="rs-note">×2 = ပုံမှန်။ ဂဏန်းကြီးလေ ပိုမြန်ပါတယ်။ ဗီဒီယိုထွက်ပြီး ရွေ့လျားမှု မချောရင် ×2 ကို ပြန်ရွေးပါ။</div><h4 class="rs-h4">FAST RENDER FPS</h4>${tiles('fastFps', [['auto', 'Auto (input အတိုင်း)'], ['24', '24 fps'], ['30', '30 fps']])}<div class="rs-note" id="rsFpsInfo"></div><h4 class="rs-h4">FAST RENDER AUDIO</h4>${tiles('fastSr', [['44100', '44.1 kHz'], ['32000', '32 kHz'], ['22050', '22 kHz']])}<div class="rs-note">fps နိမ့်ရင် ပိုမြန်ပေမယ့် ရွေ့လျားမှု မချောပါ။ kHz နိမ့်ရင် RAM သက်သာပေမယ့် အသံအရည်အသွေး ကျပါတယ်။</div></div>
       </div>
       <div class="rs-tabs rs-ibar">${[['ratio', 'RATIO'], ['thumb', 'THUMBNAIL'], ['size', 'SIZE'], ['quality', 'QUALITY'], ['move', 'MOVE'], ['zoom', 'ZOOM'], ['rotate', 'ROTATE'], ['fill', 'FILL'], ['mirror', 'MIRROR'], ['frame', 'FRAME'], ['fairuse', 'FAIR USE'], ['look', 'LOOK'], ['overlay', 'OVERLAY'], ['music', 'MUSIC'], ['sub', 'SUBTITLE'], ['extras', 'EXTRAS']].map(([t, n]) => `<div class="rs-tab" data-t="${t}" tabindex="0"><i class="fa-solid ${({ ratio: 'fa-crop-simple', thumb: 'fa-photo-film', size: 'fa-image', quality: 'fa-gauge-high', move: 'fa-up-down-left-right', zoom: 'fa-magnifying-glass-plus', rotate: 'fa-rotate', fill: 'fa-border-all', mirror: 'fa-table-columns', frame: 'fa-vector-square', fairuse: 'fa-expand', look: 'fa-wand-magic-sparkles', overlay: 'fa-layer-group', music: 'fa-music', sub: 'fa-closed-captioning', extras: 'fa-sliders' })[t]}"></i><span>${n}</span></div>`).join('')}</div>
       <div class="rs-act2"><button id="rsRender" class="rs-btn rs-big"><i class="fa-solid fa-play"></i> Start render</button><button id="rsStopR" class="rs-btn rs-big rs-stop" disabled><i class="fa-solid fa-stop"></i> Stop</button></div>
@@ -740,7 +740,7 @@
     v.onloadedmetadata = () => {
       Object.assign(ST, { dur: v.duration || 0, w: v.videoWidth, h: v.videoHeight, srcDur: v.duration || 0 });
       ST.clips = ST.srcDur ? [{ a: 0, b: ST.srcDur, vol: 1 }] : []; ST.subSig = null;
-      paintChips(); edLoad();
+      ST.srcFps = 0; paintChips(); detectSrcFps(f); edLoad();
       mark(1); drawPrev(); prog('Step 1 · ဗီဒီယို ✓', 1, fmtT(ST.dur) + ' · ' + (f.size / 1048576).toFixed(1) + ' MB');
     };
   });
@@ -792,9 +792,23 @@
   const clone = () => JSON.parse(JSON.stringify(ST.clips));
   const edMsg = t => { const n = $('#edTh'); n.textContent = t; clearTimeout(E.msgT); E.msgT = setTimeout(() => { n.textContent = ''; }, 4000); };
   const edPP = () => { $('#edPP').innerHTML = '<i class="fa-solid fa-' + (edV.paused ? 'play' : 'pause') + '"></i>'; };
+  // ---- frame rate of the INPUT video (MP4 / MOV): shown in the Step 1 chips and in the Step 5 fps note ----
+  function fmtFps(x) { return String(+(+x).toFixed(2)); }
+  function autoFpsOf(raw) { let f = Math.round(raw); while (f > 30) f = Math.round(f / 2); return raw > 0 && f >= 12 ? f : 0; } // 23.976 -> 24, 29.97 -> 30, 50 -> 25, 60 -> 30, unreadable -> 0
+  async function detectSrcFps(file) {
+    let raw = 0; try { raw = await fastMp4.videoFps(file); } catch (e) { raw = 0; /* not a plain MP4 / MOV: the fps stays unknown */ }
+    if (ST.file !== file) return; // another video was chosen meanwhile
+    ST.srcFps = raw > 0 ? raw : 0; paintChips(); showFpsInfo();
+  }
+  function showFpsInfo() {
+    const n = $('#rsFpsInfo'); if (!n) return;
+    const src = ST.srcFps || 0, a = autoFpsOf(src), auto = S.fastFps === 'auto', fast = auto ? (a || 30) : (+S.fastFps || 30);
+    n.textContent = 'Input video: ' + (src ? fmtFps(src) + ' fps' : 'မသိရ (MP4 / MOV မဟုတ်ဘူး ဒါမှမဟုတ် ဖတ်မရ)') + ' → Fast render output: ' + fast + ' fps' + (auto ? (a ? ' (Auto)' : ' (Auto က input fps မဖတ်နိုင်လို့ 30)') : '') + ' · Start render output: 30 fps (ပုံသေ)';
+  }
   function paintChips() {
     if (!ST.file) return;
     const x = [fmtT(ST.dur), `${ST.w}×${ST.h}`, (ST.file.size / 1048576).toFixed(1) + ' MB', 'Audio'];
+    if (ST.srcFps) x.splice(2, 0, fmtFps(ST.srcFps) + ' fps');
     if (ST.clips.length > 1 || isCut()) x.push('✂ ' + ST.clips.length + ' clips');
     $('#rsChips').innerHTML = x.map(t => `<span>${t}</span>`).join('');
   }
@@ -2981,7 +2995,7 @@
   $$('.rs-tab').forEach(t => click(t, () => { $$('.rs-tab').forEach(x => x.classList.toggle('on', x === t)); $$('.rs-panel').forEach(p => { p.hidden = p.dataset.t !== t.dataset.t; }); drawPrev(); }));
   $('.rs-tab').classList.add('on');
   $$('.rs-tiles').forEach(box => { const k = box.dataset.k, paintOn = () => box.querySelectorAll('.rs-tile').forEach(x => x.classList.toggle('on', x.dataset.v === S[k]));
-    box._paint = paintOn; box.querySelectorAll('.rs-tile').forEach(x => click(x, () => { S[k] = x.dataset.v; paintOn(); if (k === 'subBg') { $('#rsSubBgOpt').hidden = S.subBg === 'none'; saveStyle(); } if (k === 'subKaraoke') { $('#rsKaraokeOpt').hidden = S.subKaraoke !== '1'; saveStyle(); } drawPrev(); if (k === 'quality') safeLsSet('neoyangon_recap_quality', S.quality); if (k === 'fastBoost') safeLsSet('neoyangon_recap_fastboost', S.fastBoost); if (k === 'fastFps') safeLsSet('neoyangon_recap_fastfps', S.fastFps); if (k === 'fastSr') safeLsSet('neoyangon_recap_fastsr', S.fastSr); if (k === 'quality' || k === 'size' || k === 'ratio') showQEst(); })); paintOn(); });
+    box._paint = paintOn; box.querySelectorAll('.rs-tile').forEach(x => click(x, () => { S[k] = x.dataset.v; paintOn(); if (k === 'subBg') { $('#rsSubBgOpt').hidden = S.subBg === 'none'; saveStyle(); } if (k === 'subKaraoke') { $('#rsKaraokeOpt').hidden = S.subKaraoke !== '1'; saveStyle(); } drawPrev(); if (k === 'quality') safeLsSet('neoyangon_recap_quality', S.quality); if (k === 'fastBoost') safeLsSet('neoyangon_recap_fastboost', S.fastBoost); if (k === 'fastFps') { safeLsSet('neoyangon_recap_fastfps', S.fastFps); showFpsInfo(); } if (k === 'fastSr') safeLsSet('neoyangon_recap_fastsr', S.fastSr); if (k === 'quality' || k === 'size' || k === 'ratio') showQEst(); })); paintOn(); });
   showQEst();
   // ---- Frame border + Fair Use: show/hide sub options, remember on this phone ----
   const FX_KEYS = ['fb', 'fbColor', 'fbW', 'fbGap', 'fbV', 'fbVOp', 'fu', 'fuMir', 'fuZoom', 'fuSmart', 'fuN', 'fuInt', 'fuDur', 'fuPow', 'fuSub', 'fuSubStyle', 'fuSubAt', 'fuSubStay', 'fuSubEvery', 'fuSubSize', 'fuSubX', 'fuSubY', 'fz', 'fzEvery', 'fzDur', 'fzPow', 'fzGr', 'fzBf', 'fzBfLen', 'fzBfPow', 'fillOp', 'fillBlur', 'fillBg'], FX_KEY = 'neoyangon_recap_fx';
@@ -3678,7 +3692,7 @@
     const mime = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find(m => MediaRecorder.isTypeSupported(m)) || '';
     const rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: BR, audioBitsPerSecond: AB } : { videoBitsPerSecond: BR, audioBitsPerSecond: AB });
     log('Quality: ' + S.quality + ' · ' + W + '×' + H + ' · ' + (BR / 1e6).toFixed(1) + ' Mbps'); safeLsSet('neoyangon_recap_quality', S.quality);
-    const parts = []; rec.ondataavailable = e => { if (e.data.size) parts.push(e.data); };
+    log('Render FPS: input ' + (ST.srcFps ? fmtFps(ST.srcFps) + ' fps' : 'မသိရ') + ' → output 30 fps (Start render ပုံသေ)'); const parts = []; rec.ondataavailable = e => { if (e.data.size) parts.push(e.data); };
     const plan = ST.plan, cues = ST.cues, last = plan[plan.length - 1], total = last ? last.o + last.len : 1; let pi = -1, t0 = 0, ended = false;
     let wake = null; try { wake = await navigator.wakeLock.request('screen'); } catch (e) { /* optional */ }
     const btn = $('#rsStopR'); btn.disabled = false;
@@ -3938,13 +3952,9 @@
     const chk = () => { if (cancelErr) throw cancelErr; }; // a step of the sound / finishing part that gets stuck is given up after a time limit, and Stop can cancel it
     const guard = (pr, ms, what) => { let tm; const lim = new Promise((ok, no) => { tm = setTimeout(() => no(new Error(what + ' — ' + Math.round(ms / 1000) + ' စက္ကန့်ကျော်ပေမယ့် မပြီးလို့ ရပ်လိုက်သည်')), ms); }); return Promise.race([pr, lim, cancelP]).finally(() => clearTimeout(tm)); };
     let wantFps = +S.fastFps; // 'auto' = the input video's own frame rate (23.976 -> 24, 29.97 -> 30, 50 -> 25, 60 -> 30), 30 if it cannot be read
-    if (S.fastFps === 'auto') {
-      let raw = 0; try { raw = await fastMp4.videoFps(ST.file); } catch (e) { raw = 0; /* not a plain MP4: the default below is used */ }
-      let af = Math.round(raw); while (af > 30) af = Math.round(af / 2);
-      if (raw > 0 && af >= 12) { wantFps = af; log('Fast render: fps Auto -> input ' + raw.toFixed(2) + ' fps -> ' + af + ' fps'); }
-      else { wantFps = 0; log('Fast render: fps Auto -> input fps ကို မဖတ်နိုင်လို့ ' + FAST.fps + ' fps သုံးမည်'); }
-    }
-    FAST.fps = wantFps || FAST.fps; FAST.sr = +S.fastSr || FAST.sr; const FPS = FAST.fps, SR = FAST.sr, t00 = performance.now();
+    let inFps = ST.srcFps || 0; if (!inFps) { try { inFps = await fastMp4.videoFps(ST.file); } catch (e) { inFps = 0; /* not a plain MP4: unknown */ } }
+    if (S.fastFps === 'auto') wantFps = autoFpsOf(inFps);
+    FAST.fps = wantFps || FAST.fps; FAST.sr = +S.fastSr || FAST.sr; const FPS = FAST.fps, SR = FAST.sr, t00 = performance.now(); log('Fast render FPS: input ' + (inFps > 0 ? fmtFps(inFps) + ' fps' : 'မသိရ') + ' → output ' + FPS + ' fps' + (S.fastFps === 'auto' ? (wantFps ? ' (Auto)' : ' (Auto က input fps မဖတ်နိုင်လို့ ' + FPS + ')') : ''));
     prog('Fast render · ပြင်ဆင်နေသည်', null, 'encoder / ဖောင့် စစ်နေသည်'); pv.pause();
     await loadFont(S.subFont); for (const id of new Set([...S.items.filter(x => x.type === 'text').map(x => x.font || 'def'), ...S.coverTexts.map(x => x.font)])) await loadFont(id); await document.fonts.ready;
     const L = { 480: 854, 720: 1280, 1080: 1920 }[S.size], [W, H] = dims(L), BR = vBits(W, H), AB = qOf().ab;
@@ -4245,7 +4255,7 @@
         ST.file = new File([rec.src], rec.srcName || 'video.mp4', { type: rec.src.type });
         if (ST.url) URL.revokeObjectURL(ST.url); ST.url = URL.createObjectURL(ST.file);
         $('#rsInV').hidden = true; pv.src = ST.url; pv.load(); // the edited preview now lives inside Step 1
-        paintChips();
+        ST.srcFps = 0; paintChips(); detectSrcFps(ST.file);
       } else { ST.file = null; $('#rsChips').innerHTML = '<span>ဗီဒီယိုဖိုင်ကို မသိမ်းထားပါ — Step 1 မှာ ပြန်ရွေးပါ</span>'; }
       edLoad(); dropVoices(); if (rec.vo) S.keepLen = rec.keep ? '1' : '0';
       if (rec.vo) {
