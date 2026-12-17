@@ -399,9 +399,16 @@ if (typeof window !== 'undefined') window.Mp4Split = Mp4Split;
     const title = ($('#epTitle').value.trim() || 'Episode').replace(/[\\/:*?"<>|]+/g, '_'), auto = $('#epAuto').checked, w = segs.length > 99 ? 3 : 2;
     let ok = 0, lost = false;
     say('Video ဖိုင်ကို ဖတ်လို့ရမရ စစ်နေသည်...');
-    const pr = await probeFile(file);
+    let pr = await probeFile(file);
+    // A read that fails right away is sometimes only short-lived (Android re-opens the file a moment later), so wait and
+    // test again a few times (1 s, 2 s, 3 s, 4 s, 5 s) before giving up; STOP ends the waiting at once.
+    for (let t = 1; pr.bad && t <= 5 && !stopFlag; t++) {
+      say('Video ဖိုင်ကို ပြန်ဖတ်ဖို့ ကြိုးစားနေသည်... (' + t + '/5)');
+      await new Promise(r => setTimeout(r, 1000 * t));
+      pr = await probeFile(file);
+    }
     if (pr.bad) {
-      say(READ_HINT + '\nစစ်ချက်: ' + pr.line);
+      say(stopFlag ? 'ရပ်လိုက်ပါပြီ' : READ_HINT + '\nစစ်ချက်: ' + pr.line);
       running = false; $('#epStop').disabled = true; refresh();
       return;
     }
