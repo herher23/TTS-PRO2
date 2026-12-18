@@ -3702,18 +3702,14 @@ function assemblePhraseSubs(results, language, envelope, onLog) {
     }
     cues = cues.filter(c => { if (mode === 'cjk' && isLoop(String(c.text || ''))) { noSpeech++; return false; } return true; });
     if (envelope && typeof envelope.silenceRatio === 'function') {
-        const droppedTexts = [];
         const kept = cues.filter((c, i) => {
             if (envelope.silenceRatio(c.start, c.end) < 0.9) return true;
-            // provider timestamps can sit a little off the voice: if speech is within 0.7 s of the cue, keep it
-            if (envelope.speechRatio(Math.max(0, c.start - 0.7), c.end + 0.7) >= 0.15) return true;
             const prevGap = i > 0 ? c.start - cues[i - 1].end : Infinity;
             const nextGap = i + 1 < cues.length ? cues[i + 1].start - c.end : Infinity;
-            if ((prevGap >= 4 && nextGap >= 4) || lenOfText(String(c.text || ''), mode) <= 6) { noSpeech++; droppedTexts.push(`${formatTime(c.start)} ${String(c.text || '').slice(0, 12)}`); return false; }
+            if ((prevGap >= 4 && nextGap >= 4) || lenOfText(String(c.text || ''), mode) <= 6) { noSpeech++; return false; }
             return true;
         });
         cues = kept;
-        if (onLog && droppedTexts.length) onLog(`ဖယ်လိုက်တဲ့ cue: ${droppedTexts.slice(0, 10).join(' | ')}${droppedTexts.length > 10 ? ' …' : ''}`, 'warn');
     }
 
     const subs = [];
@@ -4113,7 +4109,6 @@ async function transcribeMediaWithWorkers(audioBuffer, chunkSizeSec, workerCount
             try {
                 const sliceBuf = sliceAudioBuffer(audioBuffer, padStart, padEnd);
                 const resampled = await resampleTo16kMono(sliceBuf);
-                try { boostSpeechForTranscribe(resampled.getChannelData(0), 6); } catch (e) { /* send the chunk untouched */ }
                 chunkFile = new File([audioBufferToWavBlob(resampled)], `chunk_${myIdx + 1}.wav`, { type: 'audio/wav' });
             } catch (e) {
                 onLog(`Chunk ${myIdx + 1} audio encode မအောင်မြင်ပါ: ${e.message}`, 'err');
@@ -4468,32 +4463,6 @@ function normalizeSpeechForRetry(data, maxGain) {
     }
     return gain;
 }
-// First-pass speech clean-up (music / effects loud over dialogue make Whisper-style providers skip the speech).
-// Cuts rumble below ~120 Hz and hiss above ~4.5 kHz (speech lives in between) and then lifts the speech level
-// with normalizeSpeechForRetry. Works in place on 16 kHz mono samples. It cannot split speech from music, but it
-// makes the voice stand out more. Switch off with localStorage 'neoyangon_transcribe_boost' = '0'.
-function biquadInPlace(data, type, freq, q, sr) {
-    const w0 = 2 * Math.PI * freq / sr, cosw = Math.cos(w0), alpha = Math.sin(w0) / (2 * q);
-    let b0, b1, b2;
-    if (type === 'hp') { b0 = (1 + cosw) / 2; b1 = -(1 + cosw); b2 = (1 + cosw) / 2; }
-    else { b0 = (1 - cosw) / 2; b1 = 1 - cosw; b2 = (1 - cosw) / 2; }
-    const a0 = 1 + alpha, a1 = -2 * cosw, a2 = 1 - alpha;
-    const nb0 = b0 / a0, nb1 = b1 / a0, nb2 = b2 / a0, na1 = a1 / a0, na2 = a2 / a0;
-    let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
-    for (let i = 0; i < data.length; i++) {
-        const x0 = data[i];
-        const y0 = nb0 * x0 + nb1 * x1 + nb2 * x2 - na1 * y1 - na2 * y2;
-        x2 = x1; x1 = x0; y2 = y1; y1 = y0;
-        data[i] = y0;
-    }
-}
-function isSpeechBoostOn() { return safeLsGet('neoyangon_transcribe_boost') !== '0'; }
-function boostSpeechForTranscribe(data, maxGain) {
-    if (!isSpeechBoostOn()) return normalizeSpeechForRetry(data, maxGain);
-    biquadInPlace(data, 'hp', 120, 0.707, 16000);
-    biquadInPlace(data, 'lp', 4500, 0.707, 16000);
-    return normalizeSpeechForRetry(data, maxGain);
-}
 // ---- B17 PURE END ----
 
 function renderCompletenessReport(res, ctx) {
@@ -4562,7 +4531,7 @@ async function transcribeRangeToUnits(audioBuffer, a, b, lang, maxRetries, timeo
     const padEnd = Math.min(audioBuffer.duration, b + CHUNK_PAD_SEC);
     const sliceBuf = sliceAudioBuffer(audioBuffer, padStart, padEnd);
     const resampled = await resampleTo16kMono(sliceBuf);
-    boostSpeechForTranscribe(resampled.getChannelData(0), maxGain || 12);
+    normalizeSpeechForRetry(resampled.getChannelData(0), maxGain || 12);
     const file = new File([audioBufferToWavBlob(resampled)], `retry_${Math.round(a)}.wav`, { type: 'audio/wav' });
     const result = await transcribeChunkWithRotation(file, lang, maxRetries, timeoutSec, onLog);
     return providerResultToUnits(result, padStart, { start: a, end: b });
