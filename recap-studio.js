@@ -95,6 +95,7 @@
       <p class="rs-note" id="rsTrCueNote">5 – 200 ကြား ဂဏန်း ရိုက်နိုင်ပါတယ်။ ဂဏန်းသေးရင် cue တိုတိုလေးတွေ၊ ကြီးရင် ရှည်ရှည်တွေ ထွက်ပါမယ်။</p>
       <label>စာတန်း နောက်ရွှေ့ချိန် (ms — စာတန်း စောနေရင် ဂဏန်းတိုးပါ၊ နောက်ကျနေရင် လျှော့ပါ)<input id="rsTrDelay" class="rs-in" type="text" inputmode="numeric" maxlength="5" placeholder="250" autocomplete="off"></label>
       <button id="rsTr" class="rs-btn">စာထုတ်မည်</button>
+      <div class="rs-tools"><button id="rsTrStop" class="rs-btn rs-stop" type="button" disabled>■ STOP</button><button id="rsTrResume" class="rs-btn" type="button" hidden>▶ RESUME (ဆက်လုပ်မည်)</button></div>
       <div class="rs-tools"><button id="rsTrTs" class="rs-btn">TIMESTAMP CHECK</button><button id="rsTrChk" class="rs-btn">CHECK COMPLETE</button><button id="rsTrRetry" class="rs-btn">RETRY MISSING</button><button id="rsTrDl" class="rs-btn">Download</button><button id="rsTrCp" class="rs-btn">Copy</button></div>
       <div id="rsTrRep" class="rs-rep"></div>
       <div id="rsTrGaps" class="rs-gaps"><div class="rsg-head"><b>အသံရှိပြီး စာမပါတဲ့ အပိုင်းများ</b><button type="button" id="rsGapScan" class="rs-btn">အသံနဲ့ စစ်မည်</button></div><div id="rsGapList"></div></div>
@@ -1085,10 +1086,35 @@
   /*ED-END*/
 
   // ---- 2 Transcribe: uses the Media→SRT tab's own settings (they are linked above) ----
+  // ---- Step 2: STOP / RESUME ----
+  // STOP   — Media→SRT tab ရဲ့ ရပ်တန့်စနစ်ကိုပဲ သုံးတယ် (လက်ရှိ chunk တွေကို ချက်ချင်းရပ်၊ ရပြီးသား စာတွေ မပျက်ဘူး)
+  // RESUME — ရပ်ထားတဲ့ နောက် ရပြီးသားစာတွေကို မဖျက်ဘဲ၊ မပြီးသေးတဲ့ အသံအပိုင်းတွေကိုပဲ ဆက်စာထုတ်တယ် (RETRY MISSING ရဲ့ code ကို သုံးတယ်)
+  let trStoppedFor = null;   // ရပ်ထားချိန်က (တစ်ပိုင်းတစ်စ) ST.subs array — identity နဲ့ မှတ်တယ်၊ တခြား project / file ပြောင်းရင် Resume အလိုလို ပျောက်မယ်
+  const TR_JOBS = ['#rsTr', '#rsTrRetry', '#rsTrResume'];
+  const trBusy = () => TR_JOBS.some(id => $(id).disabled);
+  function trCtlPaint() {
+    $('#rsTrStop').disabled = !trBusy();
+    $('#rsTrResume').hidden = !(trStoppedFor && trStoppedFor === ST.subs && ST.subs.length && !trBusy());
+  }
+  TR_JOBS.forEach(id => new MutationObserver(trCtlPaint).observe($(id), { attributes: true, attributeFilter: ['disabled'] }));
+  $('#rsTrStop').addEventListener('click', () => {
+    if (!trBusy()) return;
+    try { handleStopTranscribe(); } catch (e) { transcribeAborted = true; }
+    $('#rsTrStop').disabled = true; log('■ ရပ်နေသည်... (ရပြီးသားစာတွေ မပျက်ပါ — ပြီးရင် RESUME နှိပ်ပြီး ဆက်လုပ်နိုင်ပါတယ်)');
+  });
+  trCtlPaint();
+  if (!document.getElementById('rsTrCtlCss')) {   // STOP: ပြေးနေတုန်း အနီအစိုင်း၊ မပြေးတုန်း မီးခိုးရောင်နဲ့ စာဖတ်လို့ရအောင် (Step 5 ရဲ့ Stop နဲ့ တူအောင်)
+    const st = document.createElement('style'); st.id = 'rsTrCtlCss';
+    st.textContent = 'html[data-theme] main button#rsTrStop{background:#d6282b!important;color:#fff!important;border:1px solid #d6282b!important;opacity:1!important;box-shadow:0 6px 16px rgba(214,40,43,.28)!important;cursor:pointer}'
+      + 'html[data-theme] main button#rsTrStop *{color:#fff!important}'
+      + 'html[data-theme] main button#rsTrStop:disabled{background:rgba(255,255,255,.08)!important;color:#aab0d6!important;border:1px solid rgba(255,255,255,.18)!important;box-shadow:none!important;opacity:1!important;cursor:not-allowed}'
+      + 'html[data-theme] main button#rsTrStop:disabled *{color:#aab0d6!important}';
+    document.head.appendChild(st);
+  }
   run('#rsTr', async () => {
     if (!ST.file) return log('⚠ ဗီဒီယို အရင်ရွေးပါ (Step 1)');
     if (!getTranscribeCredentialPool().length) return log('⚠ Gladia / Groq / AssemblyAI key မရှိပါ — အပေါ်က API KEYS မှာ ထည့်ပါ');
-    transcribeAborted = false;
+    transcribeAborted = false; trStoppedFor = null; trCtlPaint();
     const num = (inp, d, min) => Math.max(parseInt(inp && inp.value, 10) || d, min);
     const maxRetries = num(transcribeMaxRetriesInput, 2, 1), timeoutSec = num(transcribeTimeoutSecInput, 120, 10), chunkSec = num(transcribeChunkSizeInput, 60, 15), workers = num(transcribeWorkerCountInput, 3, 1);
     log('Audio decode လုပ်နေသည်...'); prog('Step 2 · Audio decode', null, 'ဗီဒီယိုထဲက အသံကို ဖတ်နေသည် (' + (ST.file.size / 1048576).toFixed(0) + ' MB)');
@@ -1105,8 +1131,13 @@
     window.updateTranscribeChunkProgress = (d, t) => { if (keepTP) keepTP(d, t); prog('Step 2 · စာထုတ်နေသည်', t ? d / t : 0, d + ' / ' + t + ' အပိုင်း'); };
     try { res = await transcribeMediaWithWorkers(buf, chunkSec, workers, transcribeLangSelect.value, maxRetries, timeoutSec, m => log(m), true); }
     finally { window.updateTranscribeChunkProgress = keepTP; window.applyCueMaxChars = keepFn; Object.assign(PHRASE_OPTS.cjk, keep.cjk); Object.assign(PHRASE_OPTS.latin, keep.latin); }
+    if (transcribeAborted && !(res.srt && parseSrt(res.srt).length)) { prog('Step 2 · ရပ်လိုက်သည်', null, 'စာ မရသေးပါ'); return log('■ ရပ်လိုက်သည် — စာ မရသေးပါ (စာထုတ်မည် ကို ပြန်နှိပ်ပါ)'); }
     ST.subs = res.srt ? parseSrt(res.srt) : []; if (!ST.subs.length) throw new Error('စာ မထွက်ပါ'); ST.subSig = sigOf();
     ST.ctx = res.ctx ? Object.assign({}, res.ctx, { fileName: ST.file.name, duration: ST.dur, chunkSizeSec: chunkSec, workerCount: workers, maxRetries, timeoutSec, useWaveformSync: true, retriedEmpty: [] }) : null;
+    if (transcribeAborted) { // STOP နှိပ်ထားတယ် — ရပြီးသား cue တွေကို ထားပြီး RESUME ပေါ်စေ၊ Step 2 ကို မပြီးသေးဘူးလို့ မှတ်
+      trStoppedFor = ST.subs; renderSegs(); refreshList(); trCtlPaint(); prog('Step 2 · ရပ်ထားသည်', null, ST.subs.length + ' segments (တစ်ပိုင်း)'); if (window.History2) History2.recapDirty();
+      return log('■ ရပ်ထားသည် — ရပြီးသား cue ' + ST.subs.length + ' ခု ကျန်ပါတယ်။ ကျန်တာကို RESUME နှိပ်ပြီး ဆက်လုပ်ပါ');
+    }
     await autoFillGaps(); // Step 2 ပြီးတာနဲ့ အသံရှိပြီး စာမပါတဲ့ နေရာကို တစ်ကြိမ် အလိုအလျောက် ပြန်ဖြည့်မယ် (default ပိတ်ထားသည်၊ ဖွင့်ချင်ရင် localStorage 'neoyangon_recap_autofill' = '1')
     const used = Object.entries(res.providerCounts || {}).map(([p, c]) => p.toUpperCase() + ':' + c).join(' ');
     renderSegs(); mark(2); prog('Step 2 · Transcribe ✓', 1, ST.subs.length + ' segments'); log('✓ Segments ' + ST.subs.length + ' ခု' + (used ? ' · ' + used : ''));
@@ -1436,6 +1467,15 @@
     }
   }
   run('#rsTrRetry', async () => { await trAct(retryMissingCore)(); gapScan(false).catch(() => {}); });
+  run('#rsTrResume', async () => {   // ရပ်ထားတဲ့ Step 2 ကို ဆက်လုပ် — ရပြီးသားစာ မဖျက်ဘူး၊ အသံရှိပြီး စာမပါသေးတဲ့ အပိုင်းတွေကိုပဲ ဆက်စာထုတ်မယ်
+    if (!ST.file) return log('⚠ ဗီဒီယိုဖိုင်ကို Step 1 မှာ ပြန်ရွေးပါ (ဆက်စာထုတ်ဖို့ အသံ လိုပါတယ်)');
+    if (!ST.subs.length) return log('⚠ ဆက်လုပ်စရာ မရှိပါ — စာထုတ်မည် ကို နှိပ်ပါ');
+    const n0 = ST.subs.length; log('▶ ဆက်လုပ်နေသည် — cue ' + n0 + ' ခု ထားပြီး ကျန်တဲ့ အပိုင်းကို စာထုတ်မည်...'); prog('Step 2 · ဆက်လုပ်နေသည်', null, 'မပြီးသေးတဲ့ အပိုင်းကို ရှာနေသည်');
+    await trAct(retryMissingCore)();
+    if (transcribeAborted) { trStoppedFor = ST.subs; prog('Step 2 · ရပ်ထားသည်', null, ST.subs.length + ' segments (တစ်ပိုင်း)'); log('■ ထပ်ရပ်ထားသည် — cue ' + ST.subs.length + ' ခု၊ RESUME နှိပ်ပြီး ဆက်လုပ်နိုင်သည်'); }
+    else { trStoppedFor = null; mark(2); prog('Step 2 · Transcribe ✓', 1, ST.subs.length + ' segments'); log('✓ ဆက်လုပ်ပြီး — cue ' + n0 + ' → ' + ST.subs.length); }
+    trCtlPaint(); gapScan(false).catch(() => {});
+  });
   async function autoFillGaps() {
     if (safeLsGet('neoyangon_recap_autofill') !== '1' || !ST.file || !ST.subs.length || !ST.ctx || !ST.ctx.env) return; // default OFF (slow: it re-decodes the whole media) — localStorage 'neoyangon_recap_autofill' = '1' turns it on
     try {
