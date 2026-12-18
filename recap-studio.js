@@ -1119,14 +1119,14 @@
     };
   }
   // mono Float32Array (16 kHz) -> သန့်စင်ပြီး Float32Array အသစ် (အရှည် တူတူ၊ အချိန် မရွှေ့ဘူး)
-  async function nrDenoise(x, level, onProg, stop) {
+  async function nrDenoise(x, level, onProg, stop, outArr) {
     const P = NR_LV[level]; if (!P || !x.length) return x;
     const N = NR_N, H = NR_H, K = NR_BINS, len = x.length, fft = nrFftMaker(N);
     const win = new Float32Array(N); for (let i = 0; i < N; i++) win[i] = Math.sin(Math.PI * i / N);   // sqrt-Hann: analysis × synthesis = Hann, hop N/2 → ပြန်ပေါင်းရင် မူရင်းအတိုင်း
-    const xp = new Float32Array(len + 2 * N); xp.set(x, N);
-    const nF = Math.floor((xp.length - N) / H) + 1, out = new Float32Array(xp.length);
+    const nF = Math.floor((len + 2 * N - N) / H) + 1, out = outArr && outArr.length === len ? outArr : new Float32Array(len);   // memory သက်သာအောင် input ကို ကူးမထားဘူး၊ အစ/အဆုံး ပတ်လည်ကို သုံညအဖြစ် ယူတယ်
+    const at = p => (p >= 0 && p < len ? x[p] : 0), put = (q, v) => { if (q >= 0 && q < len) out[q] += v; };
     const re = new Float32Array(N), im = new Float32Array(N);
-    const magOne = f => { re.fill(0); im.fill(0); for (let i = 0; i < N; i++) re[i] = xp[f * H + i] * win[i]; fft(re, im, false); const m = new Float32Array(K); for (let k = 0; k < K; k++) m[k] = Math.hypot(re[k], im[k]); return m; };
+    const magOne = f => { re.fill(0); im.fill(0); for (let i = 0; i < N; i++) re[i] = at(f * H + i - N) * win[i]; fft(re, im, false); const m = new Float32Array(K); for (let k = 0; k < K; k++) m[k] = Math.hypot(re[k], im[k]); return m; };
     const pct = (arr, p) => { arr.sort(); return arr[Math.min(arr.length - 1, Math.floor(arr.length * p))]; };
     // တစ်ဖိုင်လုံးရဲ့ အနိမ့်ဆုံး ဆူညံသံ အတိုင်းအတာ (frame ကို ကျဲကျဲ ယူ၊ ၁၀ percentile)
     const gp = new Float32Array(K), samp = [], sStep = Math.max(1, Math.floor(nF / 600));
@@ -1138,7 +1138,7 @@
       const f1 = Math.min(nF, f0 + NR_BLOCK), B = f1 - f0, mags = new Array(B), spec = new Array(B);
       for (let f = f0; f < f1; f += 2) {   // frame နှစ်ခုကို FFT တစ်ခုနဲ့ (တစ်ခု real၊ တစ်ခု imaginary)
         const g = f + 1 < f1;
-        for (let i = 0; i < N; i++) { re2[i] = xp[f * H + i] * win[i]; im2[i] = g ? xp[(f + 1) * H + i] * win[i] : 0; }
+        for (let i = 0; i < N; i++) { re2[i] = at(f * H + i - N) * win[i]; im2[i] = g ? at((f + 1) * H + i - N) * win[i] : 0; }
         fft(re2, im2, false);
         const A = { re: new Float32Array(K), im: new Float32Array(K) }, C = { re: new Float32Array(K), im: new Float32Array(K) };
         for (let k = 0; k < K; k++) {
@@ -1167,13 +1167,13 @@
         const A = spec[f - f0], g = f + 1 < f1, C = g ? spec[f + 1 - f0] : null;
         for (let k = 0; k < K; k++) { re2[k] = A.re[k] - (g ? C.im[k] : 0); im2[k] = A.im[k] + (g ? C.re[k] : 0); if (k > 0 && k < K - 1) { re2[N - k] = A.re[k] + (g ? C.im[k] : 0); im2[N - k] = -A.im[k] + (g ? C.re[k] : 0); } }
         fft(re2, im2, true);
-        for (let i = 0; i < N; i++) { out[f * H + i] += re2[i] * win[i]; if (g) out[(f + 1) * H + i] += im2[i] * win[i]; }
+        for (let i = 0; i < N; i++) { put(f * H + i - N, re2[i] * win[i]); if (g) put((f + 1) * H + i - N, im2[i] * win[i]); }
       }
       if (onProg) onProg(f1 / nF);
       await new Promise(r => setTimeout(r, 0));   // UI မခဏ မရပ်အောင်
       if (stop && stop()) return x;               // STOP နှိပ်ရင် ချက်ချင်းရပ်
     }
-    return out.slice(N, N + len);
+    return out;
   }
   const NR_NAMES = ['ပိတ်', 'အနည်း', 'အလယ်', 'ပြင်း'], NR_NOTES = ['ပိတ် — မူရင်းအသံအတိုင်း စာထုတ်မယ်', 'အနည်း — အသံ အတော်သန့်ရင် (နည်းနည်းပဲ လျှော့)', 'အလယ် — အများစုအတွက် အကြံပြု', 'ပြင်း — ဆူညံသံ အရမ်းများရင် (စကားသံ နည်းနည်း ပျော့သွားနိုင်)'];
   const nrPaint = () => { const v = nrLevel(); $$('#rsTrNr .rs-tile').forEach(x => x.classList.toggle('on', +x.dataset.v === v)); $('#rsTrNrNote').textContent = NR_NOTES[v]; };
@@ -1184,9 +1184,10 @@
     const lv = nrLevel(); if (!lv || !buf) return buf;
     try {
       log('🔇 Noise လျှော့နေသည်... (' + NR_NAMES[lv] + ')'); prog('Step 2 · Noise လျှော့နေသည်', 0, 'အသံကို သန့်စင်နေသည်');
-      const mono = await resampleTo16kMono(buf), sr = mono.sampleRate;
-      const d = await nrDenoise(mono.getChannelData(0), lv, p => prog('Step 2 · Noise လျှော့နေသည်', p, Math.round(p * 100) + '%'), () => transcribeAborted);
-      const ob = new OfflineAudioContext(1, d.length, sr).createBuffer(1, d.length, sr); ob.copyToChannel(d, 0);
+      const mono = buf.numberOfChannels === 1 && buf.sampleRate === 16000 ? buf : await resampleTo16kMono(buf), sr = mono.sampleRate, src = mono.getChannelData(0);   // 16 kHz mono ဖြစ်ပြီးသားဆိုရင် ပြန်မကူးဘူး (memory သက်သာ)
+      const ob = new OfflineAudioContext(1, src.length, sr).createBuffer(1, src.length, sr);   // ရလဒ်ကို ဒီ buffer ထဲ တိုက်ရိုက်ရေး
+      const d = await nrDenoise(src, lv, p => prog('Step 2 · Noise လျှော့နေသည်', p, Math.round(p * 100) + '%'), () => transcribeAborted, ob.getChannelData(0));
+      if (d === src) return buf;   // STOP နှိပ်ထားလို့ မလုပ်တော့ဘူး
       log('✓ Noise လျှော့ပြီး'); return ob;
     } catch (e) { log('⚠ Noise လျှော့လို့ မရပါ — မူရင်းအသံနဲ့ပဲ ဆက်လုပ်မည်: ' + ((e && e.message) || e)); return buf; }
   }
