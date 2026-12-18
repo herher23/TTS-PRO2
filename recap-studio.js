@@ -94,10 +94,14 @@
       <div class="rs-cuepre" id="rsTrPre">${[['14', 'တို'], ['24', 'အလယ်'], ['36', 'ရှည်'], ['50', 'အရှည်ဆုံး']].map(([v, t]) => `<div class="rs-tile" data-v="${v}" tabindex="0">${t} (${v})</div>`).join('')}</div>
       <p class="rs-note" id="rsTrCueNote">5 – 200 ကြား ဂဏန်း ရိုက်နိုင်ပါတယ်။ ဂဏန်းသေးရင် cue တိုတိုလေးတွေ၊ ကြီးရင် ရှည်ရှည်တွေ ထွက်ပါမယ်။</p>
       <label>စာတန်း နောက်ရွှေ့ချိန် (ms — စာတန်း စောနေရင် ဂဏန်းတိုးပါ၊ နောက်ကျနေရင် လျှော့ပါ)<input id="rsTrDelay" class="rs-in" type="text" inputmode="numeric" maxlength="5" placeholder="250" autocomplete="off"></label>
+      <label>Noise လျှော့မည် (စာမထုတ်ခင် အသံကို သန့်စင်ပေးတယ် — လေသံ / ဆူညံသံ များရင် စာမှား၊ အမှိုက်စာ လျော့စေတယ်)</label>
+      <div class="rs-cuepre" id="rsTrNr"><div class="rs-tile" data-v="0" tabindex="0">ပိတ်</div><div class="rs-tile" data-v="1" tabindex="0">အနည်း</div><div class="rs-tile" data-v="2" tabindex="0">အလယ်</div><div class="rs-tile" data-v="3" tabindex="0">ပြင်း</div></div>
+      <p class="rs-note" id="rsTrNrNote"></p>
       <button id="rsTr" class="rs-btn">စာထုတ်မည်</button>
       <div class="rs-tools"><button id="rsTrStop" class="rs-btn rs-stop" type="button" disabled>■ STOP</button><button id="rsTrResume" class="rs-btn" type="button" hidden>▶ RESUME (ဆက်လုပ်မည်)</button></div>
-      <div class="rs-tools"><button id="rsTrTs" class="rs-btn">TIMESTAMP CHECK</button><button id="rsTrChk" class="rs-btn">CHECK COMPLETE</button><button id="rsTrRetry" class="rs-btn">RETRY MISSING</button><button id="rsTrDl" class="rs-btn">Download</button><button id="rsTrCp" class="rs-btn">Copy</button></div>
+      <div class="rs-tools"><button id="rsTrTs" class="rs-btn">TIMESTAMP CHECK</button><button id="rsTrChk" class="rs-btn">CHECK COMPLETE</button><button id="rsTrRetry" class="rs-btn">RETRY MISSING</button><button id="rsTrNv" class="rs-btn">အသံမပါတဲ့ စာကြောင်း CHECK</button><button id="rsTrDl" class="rs-btn">Download</button><button id="rsTrCp" class="rs-btn">Copy</button></div>
       <div id="rsTrRep" class="rs-rep"></div>
+      <div id="rsNvBox2" class="rs-nvbox" hidden><p class="rs-note nv-title"></p><div class="rs-tools"><button class="rs-btn rs-delbtn nv-all" type="button">အားလုံး ဖျက်မည်</button><button class="rs-btn nv-undo" type="button">↶ Undo</button></div><div class="rs-segs nv-list"></div></div>
       <div id="rsTrGaps" class="rs-gaps"><div class="rsg-head"><b>အသံရှိပြီး စာမပါတဲ့ အပိုင်းများ</b><button type="button" id="rsGapScan" class="rs-btn">အသံနဲ့ စစ်မည်</button></div><div id="rsGapList"></div></div>
       <div id="rsSegs2" class="rs-segs"></div></section>
     <section class="rs-card holo-glass" data-p="3"><div class="rs-grid" id="rsTlSet"></div>
@@ -115,7 +119,7 @@
       <div class="rs-tools"><button id="rsTlStop" class="rs-btn">STOP</button><button id="rsTlDl" class="rs-btn">Download</button><button id="rsTlCp" class="rs-btn">Copy</button></div>
       <h4 class="rs-h4">ဘာသာပြန်ပြီးမှ လုပ်မယ့်အချက်</h4>
       <div class="rs-tools"><button id="rsTlStrip" class="rs-btn">။ ၊ ! ? ဖယ်ရန် (STRIP)</button><button id="rsTlSpd" class="rs-btn">READING SPEED FIX</button><button id="rsTlTs" class="rs-btn">TIMESTAMP CHECK</button><button id="rsTlUn" class="rs-btn">ဘာသာမပြန်ရသေးတာ CHECK</button><button id="rsTlRetry" class="rs-btn">ကျန်တာပြန်ဘာသာပြန်ရန် (RETRY)</button><button id="rsTlNv" class="rs-btn">အသံမပါတဲ့ စာကြောင်း CHECK</button></div>
-      <div id="rsNvBox" class="rs-nvbox" hidden><p class="rs-note" id="rsNvTitle"></p><div class="rs-tools"><button id="rsNvAll" class="rs-btn rs-delbtn" type="button">အားလုံး ဖျက်မည်</button><button id="rsNvUndo" class="rs-btn" type="button">↶ Undo</button></div><div id="rsNvList" class="rs-segs"></div></div>
+      <div id="rsNvBox" class="rs-nvbox" hidden><p class="rs-note nv-title"></p><div class="rs-tools"><button class="rs-btn rs-delbtn nv-all" type="button">အားလုံး ဖျက်မည်</button><button class="rs-btn nv-undo" type="button">↶ Undo</button></div><div class="rs-segs nv-list"></div></div>
       <div class="rs-wcard" id="rsRoleBar">
         <div class="rs-wt"><div><b>ယောက်ျား / မိန်းမ အသံ ခွဲရန်</b><small id="rsRoleCnt">Narrator 0 · ♂ ယောက်ျား 0 · ♀ မိန်းမ 0</small></div></div>
         <p class="rs-note">အောက်က စာကြောင်းတစ်ကြောင်းစီမှာ Narrator / ♂ ယောက်ျား / ♀ မိန်းမ ကို နှိပ်ရွေးပါ။ ဇာတ်ကောင် စကားပြောတာကို ကျား/မ ခွဲရင် Step 4 မှာ အသံ အသီးသီး ရွေးလို့ရပါတယ်။ တစ်ခါတည်း AI နဲ့လည်း ခွဲခိုင်းလို့ရတယ်။</p>
@@ -732,30 +736,31 @@
   }
   const subTxt = s => (s.textLines || []).join(' ');
   function nvPaint() {
-    const box = $('#rsNvBox'); if (!box) return;
     if (delUndo.length && delUndo[delUndo.length - 1].arr !== ST.subs) delUndo.length = 0;   // စာကြောင်းစာရင်းကို တခြားနေရာက အစားထိုးသွားရင် Undo မှတ်တမ်း မှားမယ်၊ ဖယ်
     const n = ST.subs.filter(s => nvMap.has(s)).length, u = delUndo.reduce((k, d) => k + d.items.length, 0);
-    box.hidden = !n && !delUndo.length;
-    $('#rsNvAll').hidden = !n; $('#rsNvAll').textContent = '🗑 အားလုံး ဖျက်မည် (' + n + ')';
-    $('#rsNvUndo').hidden = !delUndo.length; $('#rsNvUndo').textContent = '↶ Undo (ဖျက်ထားတာ ' + u + ' ကြောင်း)';
-    $('#rsNvTitle').textContent = n ? '⚠ အသံမပါ / အမှိုက်ဖြစ်နိုင်တဲ့ စာကြောင်း ' + n + ' ကြောင်း တွေ့သည် — org နှိပ်ပြီး နားထောင်ကြည့်ပါ၊ မလိုရင် Delete နှိပ်ပါ' : 'ဖျက်ထားတာ ' + u + ' ကြောင်း — မှားဖျက်မိရင် Undo နှိပ်ပါ';
-    const list = $('#rsNvList'); list.innerHTML = '';
-    const NV_SHOW = 60; let shown = 0;
-    ST.subs.forEach((s, i) => {
-      if (!nvMap.has(s)) return;
-      if (++shown > NV_SHOW) return;
-      const t = srtCueTimes(s), d = document.createElement('div'); d.className = 'rs-seg rs-nv';
-      d.innerHTML = '<small></small><div></div>'; d.firstChild.textContent = '#' + (i + 1) + ' · ' + (t ? formatSrtTimestamp(t.start) : '') + ' · ' + nvMap.get(s);
-      if (t) { const pb = document.createElement('button'); pb.type = 'button'; pb.className = 'rs-orgplay'; pb.dataset.i = i; pb.setAttribute('aria-label', 'မူရင်းအသံ နားထောင်'); pb.innerHTML = ORG_PLAY + ' org'; d.firstChild.appendChild(pb); }
-      d.firstChild.appendChild(delBtn(i)); d.lastChild.textContent = subTxt(s); list.appendChild(d);
+    $$('.rs-nvbox').forEach(box => {   // Step 2 နဲ့ Step 3 နှစ်နေရာလုံးက panel တူတူ
+      const q = c => box.querySelector(c); box.hidden = !n && !delUndo.length;
+      q('.nv-all').hidden = !n; q('.nv-all').textContent = '🗑 အားလုံး ဖျက်မည် (' + n + ')';
+      q('.nv-undo').hidden = !delUndo.length; q('.nv-undo').textContent = '↶ Undo (ဖျက်ထားတာ ' + u + ' ကြောင်း)';
+      q('.nv-title').textContent = n ? '⚠ အသံမပါ / အမှိုက်ဖြစ်နိုင်တဲ့ စာကြောင်း ' + n + ' ကြောင်း တွေ့သည် — org နှိပ်ပြီး နားထောင်ကြည့်ပါ၊ မလိုရင် Delete နှိပ်ပါ' : 'ဖျက်ထားတာ ' + u + ' ကြောင်း — မှားဖျက်မိရင် Undo နှိပ်ပါ';
+      const list = q('.nv-list'); list.innerHTML = '';
+      const NV_SHOW = 60; let shown = 0;
+      ST.subs.forEach((s, i) => {
+        if (!nvMap.has(s)) return;
+        if (++shown > NV_SHOW) return;
+        const t = srtCueTimes(s), d = document.createElement('div'); d.className = 'rs-seg rs-nv';
+        d.innerHTML = '<small></small><div></div>'; d.firstChild.textContent = '#' + (i + 1) + ' · ' + (t ? formatSrtTimestamp(t.start) : '') + ' · ' + nvMap.get(s);
+        if (t) { const pb = document.createElement('button'); pb.type = 'button'; pb.className = 'rs-orgplay'; pb.dataset.i = i; pb.setAttribute('aria-label', 'မူရင်းအသံ နားထောင်'); pb.innerHTML = ORG_PLAY + ' org'; d.firstChild.appendChild(pb); }
+        d.firstChild.appendChild(delBtn(i)); d.lastChild.textContent = subTxt(s); list.appendChild(d);
+      });
+      if (n > NV_SHOW) { const m = document.createElement('p'); m.className = 'rs-note'; m.textContent = '... နောက်ထပ် ' + (n - NV_SHOW) + ' ကြောင်း (အပေါ်ကဟာတွေ ဖျက်ပြီးရင် ဆက်ပေါ်မယ်၊ ဒါမှမဟုတ် “အားလုံး ဖျက်မည်” နှိပ်ပါ)'; list.appendChild(m); }
     });
-    if (n > NV_SHOW) { const m = document.createElement('p'); m.className = 'rs-note'; m.textContent = '... နောက်ထပ် ' + (n - NV_SHOW) + ' ကြောင်း (အပေါ်ကဟာတွေ ဖျက်ပြီးရင် ဆက်ပေါ်မယ်၊ ဒါမှမဟုတ် “အားလုံး ဖျက်မည်” နှိပ်ပါ)'; list.appendChild(m); }
   }
   function delBtn(i) { const b = document.createElement('button'); b.type = 'button'; b.className = 'rs-delbtn'; b.dataset.i = i; b.setAttribute('aria-label', 'ဒီစာကြောင်းကို ဖျက်မည်'); b.innerHTML = '<i class="fa-solid fa-trash"></i> Delete'; return b; }
   // စာကြောင်းတွေ ပြောင်းသွားရင် (ဖျက်/Undo) နံပါတ်ပြန်စီ၊ စာရင်းပြန်ဆွဲ (scroll နေရာမပျောက်စေဘူး)၊ Part စာရင်းတွေ ပြန်တွက်
   function subsChanged() {
     ST.subs.forEach((s, k) => { s.originalIndex = String(k + 1); });
-    const box = $('#rsSegs3'), top = box.scrollTop; renderSegs(); box.scrollTop = top;
+    const tops = ['#rsSegs2', '#rsSegs3'].map(id => $(id).scrollTop); renderSegs(); ['#rsSegs2', '#rsSegs3'].forEach((id, k) => { $(id).scrollTop = tops[k]; });
     try { if (!$('#rsTlManual').hidden) refreshParts(); } catch (e) { /* manual card not ready */ }
     try { refreshRoleParts(); } catch (e) { /* role card not ready */ }
     try { refreshCastParts(); } catch (e) { /* cast card not ready */ }
@@ -798,21 +803,24 @@
       const ratio = n ? c / n : 1;
       if (ratio < NV_MIN_SPEECH || env.silenceRatio(t.start, t.end) >= 0.9) { nvMap.set(s, 'အသံမပါ (စကားပြော ' + Math.round(ratio * 100) + '%)'); quiet++; }
     });
-    const box = $('#rsSegs3'), top = box.scrollTop; renderSegs(); box.scrollTop = top;
+    const tops = ['#rsSegs2', '#rsSegs3'].map(id => $(id).scrollTop); renderSegs(); ['#rsSegs2', '#rsSegs3'].forEach((id, k) => { $(id).scrollTop = tops[k]; });
     log(nvMap.size ? '✓ စစ်ပြီး — အသံမပါ ' + quiet + ' ကြောင်း၊ ထပ်နေ/အမှိုက် ' + loop + ' ကြောင်း (အနီရောင်နဲ့ ပြထားသည်)' : '✓ စစ်ပြီး — အသံမပါတဲ့ စာကြောင်း မတွေ့ပါ');
   }
   const nvClick = e => {
-    const b = e.target.closest && e.target.closest('.rs-delbtn'); if (!b || b.id === 'rsNvAll') return;
+    const b = e.target.closest && e.target.closest('.rs-delbtn'); if (!b || b.classList.contains('nv-all')) return;
     const s = ST.subs[+b.dataset.i]; if (s) delSubs([s]);
   };
-  $('#rsSegs3').addEventListener('click', nvClick);
-  $('#rsNvList').addEventListener('click', e => { nvClick(e); const b = e.target.closest && e.target.closest('.rs-orgplay'); if (b) orgPlay(+b.dataset.i, b); });
-  $('#rsNvAll').addEventListener('click', () => {
-    const list = ST.subs.filter(s => nvMap.has(s)); if (!list.length) return;
-    if (!confirm('အနီရောင်ပြထားတဲ့ စာကြောင်း ' + list.length + ' ကြောင်းကို ဖျက်မလား? (Undo နဲ့ ပြန်ယူလို့ရပါတယ်)')) return;
-    delSubs(list);
+  ['#rsSegs2', '#rsSegs3'].forEach(id => $(id).addEventListener('click', nvClick));
+  $('#rsSegs2').addEventListener('click', e => { const b = e.target.closest && e.target.closest('.rs-orgplay'); if (b) orgPlay(+b.dataset.i, b); });
+  $$('.rs-nvbox').forEach(box => {
+    box.querySelector('.nv-list').addEventListener('click', e => { nvClick(e); const b = e.target.closest && e.target.closest('.rs-orgplay'); if (b) orgPlay(+b.dataset.i, b); });
+    box.querySelector('.nv-all').addEventListener('click', () => {
+      const list = ST.subs.filter(s => nvMap.has(s)); if (!list.length) return;
+      if (!confirm('အနီရောင်ပြထားတဲ့ စာကြောင်း ' + list.length + ' ကြောင်းကို ဖျက်မလား? (Undo နဲ့ ပြန်ယူလို့ရပါတယ်)')) return;
+      delSubs(list);
+    });
+    box.querySelector('.nv-undo').addEventListener('click', undoDel);
   });
-  $('#rsNvUndo').addEventListener('click', undoDel);
 
   function renderSegs() {
     orgStop();
@@ -821,8 +829,8 @@
       ST.subs.forEach((s, i) => {
         const d = document.createElement('div'); d.className = 'rs-seg'; const t = srtCueTimes(s);
         d.innerHTML = `<small>#${i + 1} · ${t ? formatSrtTimestamp(t.start) : ''}</small><div></div>`; d.lastChild.textContent = (s.textLines || []).join(' ');
-        if (k === 1 && t) { const pb = document.createElement('button'); pb.type = 'button'; pb.className = 'rs-orgplay'; pb.dataset.i = i; pb.setAttribute('aria-label', 'မူရင်းအသံ နားထောင်'); pb.innerHTML = ORG_PLAY + ' org'; d.firstChild.appendChild(pb); }
-        if (k === 1) {   // Delete ခလုတ် (အသံမပါ / အမှိုက်စာကြောင်းကို ဖျက်ဖို့) + CHECK က အနီရောင်မှတ်ထားရင် အကြောင်းရင်းပြ
+        if (t) { const pb = document.createElement('button'); pb.type = 'button'; pb.className = 'rs-orgplay'; pb.dataset.i = i; pb.setAttribute('aria-label', 'မူရင်းအသံ နားထောင်'); pb.innerHTML = ORG_PLAY + ' org'; d.firstChild.appendChild(pb); }
+        {   // Delete ခလုတ် (အသံမပါ / အမှိုက်စာကြောင်းကို ဖျက်ဖို့) — Step 2 နဲ့ Step 3 စာရင်းနှစ်ခုလုံးမှာ + CHECK က အနီရောင်မှတ်ထားရင် အကြောင်းရင်းပြ
           d.firstChild.appendChild(delBtn(i));
           if (nvMap.has(s)) { d.classList.add('rs-nv'); const tg = document.createElement('span'); tg.className = 'rs-nvtag'; tg.textContent = '⚠ ' + nvMap.get(s); d.firstChild.appendChild(tg); }
         }
@@ -1086,6 +1094,103 @@
   /*ED-END*/
 
   // ---- 2 Transcribe: uses the Media→SRT tab's own settings (they are linked above) ----
+  // ---- Step 2: Noise လျှော့ — Transcribe မတိုင်ခင် အသံကို သန့်စင်ပေးတယ် (spectral noise gate) ----
+  // • အသံထဲက မပြောင်းလဲတဲ့ နောက်ခံဆူညံသံ (လေသံ၊ fan၊ hiss၊ hum၊ ပတ်ဝန်းကျင်ညံသံ) ကို တိုင်းပြီး လျှော့တယ်၊ စကားသံကို ထိန်းထားတယ်
+  // • BGM ဇာတ်ကြောင်းတေးဂီတလို အပြောင်းအလဲများတဲ့ အသံကို အပြည့်အဝ မဖယ်နိုင်ပါ (လျှော့ပေးတာပဲ)
+  // • မူရင်းဗီဒီယို / Step 5 Render အသံကို လုံးဝ မထိပါ — စာထုတ်ဖို့ (API ကို ပို့မယ့်) အသံကိုပဲ သန့်စင်တာ
+  // • Level: 0 ပိတ် / 1 အနည်း / 2 အလယ် / 3 ပြင်း
+  const NR_KEY = 'neoyangon_recap_nr', NR_DEF = 2, NR_LV = [null, { a: 1.0, b: 0.30 }, { a: 1.7, b: 0.18 }, { a: 2.5, b: 0.10 }], NR_N = 512, NR_H = 256, NR_BINS = 257, NR_BLOCK = 400;
+  const nrLevel = () => { const v = parseInt(safeLsGet(NR_KEY), 10); return v >= 0 && v <= 3 ? v : NR_DEF; };
+  function nrFftMaker(N) {
+    const bits = Math.round(Math.log2(N)), rev = new Uint32Array(N), cs = new Float32Array(N / 2), sn = new Float32Array(N / 2);
+    for (let i = 0; i < N; i++) { let r = 0; for (let b = 0; b < bits; b++) r |= ((i >> b) & 1) << (bits - 1 - b); rev[i] = r; }
+    for (let i = 0; i < N / 2; i++) { cs[i] = Math.cos(2 * Math.PI * i / N); sn[i] = Math.sin(2 * Math.PI * i / N); }
+    return (re, im, inverse) => {
+      for (let i = 0; i < N; i++) { const j = rev[i]; if (j > i) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+      for (let size = 2; size <= N; size <<= 1) {
+        const half = size >> 1, step = N / size;
+        for (let i = 0; i < N; i += size) for (let j = 0, k = 0; j < half; j++, k += step) {
+          const wr = cs[k], wi = inverse ? sn[k] : -sn[k], a = i + j, b = a + half;
+          const tr = re[b] * wr - im[b] * wi, ti = re[b] * wi + im[b] * wr;
+          re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti;
+        }
+      }
+      if (inverse) for (let i = 0; i < N; i++) { re[i] /= N; im[i] /= N; }
+    };
+  }
+  // mono Float32Array (16 kHz) -> သန့်စင်ပြီး Float32Array အသစ် (အရှည် တူတူ၊ အချိန် မရွှေ့ဘူး)
+  async function nrDenoise(x, level, onProg, stop) {
+    const P = NR_LV[level]; if (!P || !x.length) return x;
+    const N = NR_N, H = NR_H, K = NR_BINS, len = x.length, fft = nrFftMaker(N);
+    const win = new Float32Array(N); for (let i = 0; i < N; i++) win[i] = Math.sin(Math.PI * i / N);   // sqrt-Hann: analysis × synthesis = Hann, hop N/2 → ပြန်ပေါင်းရင် မူရင်းအတိုင်း
+    const xp = new Float32Array(len + 2 * N); xp.set(x, N);
+    const nF = Math.floor((xp.length - N) / H) + 1, out = new Float32Array(xp.length);
+    const re = new Float32Array(N), im = new Float32Array(N);
+    const magOne = f => { re.fill(0); im.fill(0); for (let i = 0; i < N; i++) re[i] = xp[f * H + i] * win[i]; fft(re, im, false); const m = new Float32Array(K); for (let k = 0; k < K; k++) m[k] = Math.hypot(re[k], im[k]); return m; };
+    const pct = (arr, p) => { arr.sort(); return arr[Math.min(arr.length - 1, Math.floor(arr.length * p))]; };
+    // တစ်ဖိုင်လုံးရဲ့ အနိမ့်ဆုံး ဆူညံသံ အတိုင်းအတာ (frame ကို ကျဲကျဲ ယူ၊ ၁၀ percentile)
+    const gp = new Float32Array(K), samp = [], sStep = Math.max(1, Math.floor(nF / 600));
+    for (let f = 0; f < nF; f += sStep) samp.push(magOne(f));
+    for (let k = 0; k < K; k++) { const col = new Float32Array(samp.length); for (let s = 0; s < samp.length; s++) col[s] = samp[s][k]; gp[k] = pct(col, 0.10); }
+    const prev = new Float32Array(K).fill(1), hop2 = new Float32Array(N), re2 = new Float32Array(N), im2 = new Float32Array(N);
+    const hz = [0, 0.2, 0.5];   // 0–60 Hz (hum / ဗုံးသံ) ကို ပိုလျှော့
+    for (let f0 = 0; f0 < nF; f0 += NR_BLOCK) {
+      const f1 = Math.min(nF, f0 + NR_BLOCK), B = f1 - f0, mags = new Array(B), spec = new Array(B);
+      for (let f = f0; f < f1; f += 2) {   // frame နှစ်ခုကို FFT တစ်ခုနဲ့ (တစ်ခု real၊ တစ်ခု imaginary)
+        const g = f + 1 < f1;
+        for (let i = 0; i < N; i++) { re2[i] = xp[f * H + i] * win[i]; im2[i] = g ? xp[(f + 1) * H + i] * win[i] : 0; }
+        fft(re2, im2, false);
+        const A = { re: new Float32Array(K), im: new Float32Array(K) }, C = { re: new Float32Array(K), im: new Float32Array(K) };
+        for (let k = 0; k < K; k++) {
+          const nk = (N - k) % N, zr = re2[k], zi = im2[k], yr = re2[nk], yi = im2[nk];
+          A.re[k] = (zr + yr) / 2; A.im[k] = (zi - yi) / 2; C.re[k] = (zi + yi) / 2; C.im[k] = (yr - zr) / 2;
+        }
+        spec[f - f0] = A; mags[f - f0] = Float32Array.from(A.re, (v, k) => Math.hypot(v, A.im[k]));
+        if (g) { spec[f + 1 - f0] = C; mags[f + 1 - f0] = Float32Array.from(C.re, (v, k) => Math.hypot(v, C.im[k])); }
+      }
+      // ဒီ block ရဲ့ ဆူညံသံ အတိုင်းအတာ = ၂၀ percentile (စကားမပြောတဲ့ ကြားအချိန်တွေကနေ)၊ ဖိုင်လုံးရဲ့ အနိမ့်ဆုံးထက် ၂.၅ ဆ မကျော်စေ (စကားသံကို ဆူညံသံလို့ မှားမတွက်အောင်)
+      const nz = new Float32Array(K);
+      for (let k = 0; k < K; k++) { const col = new Float32Array(B); for (let b = 0; b < B; b++) col[b] = mags[b][k]; nz[k] = Math.min(pct(col, 0.20), 2.5 * gp[k] + 1e-6); }
+      const nzs = new Float32Array(K); for (let k = 0; k < K; k++) nzs[k] = (nz[Math.max(0, k - 1)] + nz[k] + nz[Math.min(K - 1, k + 1)]) / 3;
+      const G = new Float32Array(K);
+      for (let b = 0; b < B; b++) {
+        const m = mags[b], S = spec[b];
+        for (let k = 0; k < K; k++) G[k] = Math.max(P.b, 1 - P.a * nzs[k] / (m[k] + 1e-9));
+        for (let k = 0; k < K; k++) {   // ကြိမ်နှုန်း အနီးအနား ချောမွေ့စေ + အချိန်အလိုက် release နှေးနှေး (musical noise လျှော့)
+          let g = (G[Math.max(0, k - 1)] + 2 * G[k] + G[Math.min(K - 1, k + 1)]) / 4;
+          g = g >= prev[k] ? g : prev[k] * 0.7 + g * 0.3; prev[k] = g;
+          if (k < 3) g *= hz[k];
+          S.re[k] *= g; S.im[k] *= g;
+        }
+      }
+      for (let f = f0; f < f1; f += 2) {   // ပြန်ပေါင်း (inverse FFT တစ်ခုနဲ့ frame နှစ်ခု) + overlap-add
+        const A = spec[f - f0], g = f + 1 < f1, C = g ? spec[f + 1 - f0] : null;
+        for (let k = 0; k < K; k++) { re2[k] = A.re[k] - (g ? C.im[k] : 0); im2[k] = A.im[k] + (g ? C.re[k] : 0); if (k > 0 && k < K - 1) { re2[N - k] = A.re[k] + (g ? C.im[k] : 0); im2[N - k] = -A.im[k] + (g ? C.re[k] : 0); } }
+        fft(re2, im2, true);
+        for (let i = 0; i < N; i++) { out[f * H + i] += re2[i] * win[i]; if (g) out[(f + 1) * H + i] += im2[i] * win[i]; }
+      }
+      if (onProg) onProg(f1 / nF);
+      await new Promise(r => setTimeout(r, 0));   // UI မခဏ မရပ်အောင်
+      if (stop && stop()) return x;               // STOP နှိပ်ရင် ချက်ချင်းရပ်
+    }
+    return out.slice(N, N + len);
+  }
+  const NR_NAMES = ['ပိတ်', 'အနည်း', 'အလယ်', 'ပြင်း'], NR_NOTES = ['ပိတ် — မူရင်းအသံအတိုင်း စာထုတ်မယ်', 'အနည်း — အသံ အတော်သန့်ရင် (နည်းနည်းပဲ လျှော့)', 'အလယ် — အများစုအတွက် အကြံပြု', 'ပြင်း — ဆူညံသံ အရမ်းများရင် (စကားသံ နည်းနည်း ပျော့သွားနိုင်)'];
+  const nrPaint = () => { const v = nrLevel(); $$('#rsTrNr .rs-tile').forEach(x => x.classList.toggle('on', +x.dataset.v === v)); $('#rsTrNrNote').textContent = NR_NOTES[v]; };
+  $$('#rsTrNr .rs-tile').forEach(x => click(x, () => { safeLsSet(NR_KEY, x.dataset.v); nrPaint(); }));
+  nrPaint();
+  // Transcribe ပို့မယ့် အသံကို (16 kHz mono) သန့်စင်ပြီး ပြန်ပေး — မအောင်ရင် မူရင်းအသံနဲ့ပဲ ဆက်လုပ် (စာထုတ်တာ မပျက်စေဖို့)
+  async function nrPrepare(buf) {
+    const lv = nrLevel(); if (!lv || !buf) return buf;
+    try {
+      log('🔇 Noise လျှော့နေသည်... (' + NR_NAMES[lv] + ')'); prog('Step 2 · Noise လျှော့နေသည်', 0, 'အသံကို သန့်စင်နေသည်');
+      const mono = await resampleTo16kMono(buf), sr = mono.sampleRate;
+      const d = await nrDenoise(mono.getChannelData(0), lv, p => prog('Step 2 · Noise လျှော့နေသည်', p, Math.round(p * 100) + '%'), () => transcribeAborted);
+      const ob = new OfflineAudioContext(1, d.length, sr).createBuffer(1, d.length, sr); ob.copyToChannel(d, 0);
+      log('✓ Noise လျှော့ပြီး'); return ob;
+    } catch (e) { log('⚠ Noise လျှော့လို့ မရပါ — မူရင်းအသံနဲ့ပဲ ဆက်လုပ်မည်: ' + ((e && e.message) || e)); return buf; }
+  }
+
   // ---- Step 2: STOP / RESUME ----
   // STOP   — Media→SRT tab ရဲ့ ရပ်တန့်စနစ်ကိုပဲ သုံးတယ် (လက်ရှိ chunk တွေကို ချက်ချင်းရပ်၊ ရပြီးသား စာတွေ မပျက်ဘူး)
   // RESUME — ရပ်ထားတဲ့ နောက် ရပြီးသားစာတွေကို မဖျက်ဘဲ၊ မပြီးသေးတဲ့ အသံအပိုင်းတွေကိုပဲ ဆက်စာထုတ်တယ် (RETRY MISSING ရဲ့ code ကို သုံးတယ်)
@@ -1119,6 +1224,7 @@
     const maxRetries = num(transcribeMaxRetriesInput, 2, 1), timeoutSec = num(transcribeTimeoutSecInput, 120, 10), chunkSec = num(transcribeChunkSizeInput, 60, 15), workers = num(transcribeWorkerCountInput, 3, 1);
     log('Audio decode လုပ်နေသည်...'); prog('Step 2 · Audio decode', null, 'ဗီဒီယိုထဲက အသံကို ဖတ်နေသည် (' + (ST.file.size / 1048576).toFixed(0) + ' MB)');
     const buf = await decodeMediaToAudioBuffer(ST.file, m => log(m)); ST.dur = buf.duration;
+    const trBuf = await nrPrepare(buf);   // Noise လျှော့ (ပိတ်ထားရင် မူရင်းအတိုင်း)
     log('စာထုတ်နေသည်...'); prog('Step 2 · စာထုတ်နေသည်', 0, 'chunk များ စတင်နေသည်');
     const n = cueVal(); cueEl.value = String(n); cuePaint(); safeLsSet(cueKey(), String(n));
     const dur = [Math.min(20, Math.round((2.5 + n * 0.15) * 10) / 10), Math.min(24, Math.round((4 + n * 0.16) * 10) / 10)]; // same values as the old 14/24/36/50 presets, interpolated for any number
@@ -1129,7 +1235,7 @@
     };
     let res; const keepTP = window.updateTranscribeChunkProgress; // script.js reports finished chunks here -> mirror them on the card
     window.updateTranscribeChunkProgress = (d, t) => { if (keepTP) keepTP(d, t); prog('Step 2 · စာထုတ်နေသည်', t ? d / t : 0, d + ' / ' + t + ' အပိုင်း'); };
-    try { res = await transcribeMediaWithWorkers(buf, chunkSec, workers, transcribeLangSelect.value, maxRetries, timeoutSec, m => log(m), true); }
+    try { res = await transcribeMediaWithWorkers(trBuf, chunkSec, workers, transcribeLangSelect.value, maxRetries, timeoutSec, m => log(m), true); }
     finally { window.updateTranscribeChunkProgress = keepTP; window.applyCueMaxChars = keepFn; Object.assign(PHRASE_OPTS.cjk, keep.cjk); Object.assign(PHRASE_OPTS.latin, keep.latin); }
     if (transcribeAborted && !(res.srt && parseSrt(res.srt).length)) { prog('Step 2 · ရပ်လိုက်သည်', null, 'စာ မရသေးပါ'); return log('■ ရပ်လိုက်သည် — စာ မရသေးပါ (စာထုတ်မည် ကို ပြန်နှိပ်ပါ)'); }
     ST.subs = res.srt ? parseSrt(res.srt) : []; if (!ST.subs.length) throw new Error('စာ မထွက်ပါ'); ST.subSig = sigOf();
@@ -1141,6 +1247,7 @@
     await autoFillGaps(); // Step 2 ပြီးတာနဲ့ အသံရှိပြီး စာမပါတဲ့ နေရာကို တစ်ကြိမ် အလိုအလျောက် ပြန်ဖြည့်မယ် (default ပိတ်ထားသည်၊ ဖွင့်ချင်ရင် localStorage 'neoyangon_recap_autofill' = '1')
     const used = Object.entries(res.providerCounts || {}).map(([p, c]) => p.toUpperCase() + ':' + c).join(' ');
     renderSegs(); mark(2); prog('Step 2 · Transcribe ✓', 1, ST.subs.length + ' segments'); log('✓ Segments ' + ST.subs.length + ' ခု' + (used ? ' · ' + used : ''));
+    try { await nvCheck(); } catch (e) { /* အမှိုက်စာ အလိုအလျောက်စစ်တာ မရရင် ကျော် — အောက်က CHECK ခလုတ်နဲ့ ကိုယ်တိုင် စစ်လို့ရ */ }
   });
 
   // ---- 3 Translate: the SRT Translator tab's own engine + prompt + settings ----
@@ -1459,7 +1566,10 @@
   run('#rsTrChk', async () => { await trAct(() => handleCheckCompleteness())(); gapScan(false).catch(() => {}); });
   async function retryMissingCore() {
     if (!ST.file) return log('⚠ ဗီဒီယိုဖိုင်ကို Step 1 မှာ ပြန်ရွေးပါ (ပျောက်တဲ့အပိုင်းကို အသံကနေ ပြန်ဖြတ်ရမှာမို့)');
-    const before = currentTranscribeResult.srt; await handleRetryMissing(); const after = currentTranscribeResult.srt;
+    const before = currentTranscribeResult.srt, keepDec = window.decodeMediaToAudioBuffer;
+    if (nrLevel()) window.decodeMediaToAudioBuffer = async (...a) => nrPrepare(await keepDec(...a));   // ဆက်စာထုတ်တဲ့ အသံကိုလည်း Step 2 နဲ့ အတူတူ သန့်စင်
+    try { await handleRetryMissing(); } finally { window.decodeMediaToAudioBuffer = keepDec; }
+    const after = currentTranscribeResult.srt;
     if (after && after !== before) {
       const had = ST.subs.some(x => x.translatedText), startOf = x => String(x.timeLine).split('-->')[0].trim(), orig = new Map(ST.subs.filter(x => x.srcTime).map(x => [startOf(x), x.srcTime])); ST.subs = parseSrt(after); ST.subs.forEach(x => { if (orig.has(startOf(x))) x.srcTime = orig.get(startOf(x)); }); renderSegs(); refreshList();
       if (had) { ST.done[3] = false; log('⚠ စာ ပြောင်းသွားလို့ Step 3 ကို ပြန်လုပ်ပါ'); }
@@ -1473,7 +1583,7 @@
     const n0 = ST.subs.length; log('▶ ဆက်လုပ်နေသည် — cue ' + n0 + ' ခု ထားပြီး ကျန်တဲ့ အပိုင်းကို စာထုတ်မည်...'); prog('Step 2 · ဆက်လုပ်နေသည်', null, 'မပြီးသေးတဲ့ အပိုင်းကို ရှာနေသည်');
     await trAct(retryMissingCore)();
     if (transcribeAborted) { trStoppedFor = ST.subs; prog('Step 2 · ရပ်ထားသည်', null, ST.subs.length + ' segments (တစ်ပိုင်း)'); log('■ ထပ်ရပ်ထားသည် — cue ' + ST.subs.length + ' ခု၊ RESUME နှိပ်ပြီး ဆက်လုပ်နိုင်သည်'); }
-    else { trStoppedFor = null; mark(2); prog('Step 2 · Transcribe ✓', 1, ST.subs.length + ' segments'); log('✓ ဆက်လုပ်ပြီး — cue ' + n0 + ' → ' + ST.subs.length); }
+    else { trStoppedFor = null; mark(2); prog('Step 2 · Transcribe ✓', 1, ST.subs.length + ' segments'); log('✓ ဆက်လုပ်ပြီး — cue ' + n0 + ' → ' + ST.subs.length); try { await nvCheck(); } catch (e) { /* ကိုယ်တိုင် CHECK နှိပ်လို့ရ */ } }
     trCtlPaint(); gapScan(false).catch(() => {});
   });
   async function autoFillGaps() {
@@ -1700,7 +1810,7 @@
   run('#rsTlTs', tlAct(async () => { checkTimestampsOutputBtn.click(); }));
   run('#rsTlUn', tlAct(async () => { checkUntranslatedBtn.click(); }));
   run('#rsTlRetry', tlAct(async () => { retryUntranslatedBtn.click(); await waitFlag(() => isRetryingUntranslated); }));
-  run('#rsTlNv', nvCheck);   // အသံမပါတဲ့ စာကြောင်း CHECK — ဘာသာမပြန်ရသေးဘဲ Step 3 မှာ စစ်လို့ရတယ် (ဘာသာပြန်ပြီးမှ မလိုပါ)
+  run('#rsTlNv', nvCheck); run('#rsTrNv', nvCheck);   // အသံမပါတဲ့ စာကြောင်း CHECK — ဘာသာမပြန်ရသေးဘဲ Step 3 မှာ စစ်လို့ရတယ် (ဘာသာပြန်ပြီးမှ မလိုပါ)
   $('#rsTlStop').addEventListener('click', () => { translationAborted = true; try { handleStopTranslate(); } catch (e) { /* nothing running */ } log('ရပ်တန့်လိုက်သည်'); });
   $('#rsTlDl').addEventListener('click', () => { if (!hasTr()) return log('⚠ ဘာသာပြန်အရင်လုပ်ပါ'); saveBlob(new Blob([syncTr()], { type: 'text/plain;charset=utf-8' }), baseName() + '.my.srt'); });
   $('#rsTlCp').addEventListener('click', () => { if (!hasTr()) return log('⚠ ဘာသာပြန်အရင်လုပ်ပါ'); x_copyText(syncTr()); });
