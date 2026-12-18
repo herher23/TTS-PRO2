@@ -3584,28 +3584,6 @@ function emptyUnits() { return { words: [], segs: [] }; }
 // One chunk's provider result → units on the FULL media timeline. `offsetSec` is where the sent
 // audio started (chunk start minus padding); `core` is the chunk's own [start,end) range — words /
 // segments whose centre lies outside it belong to the neighbouring chunk and are dropped.
-// Whisper-style providers invent "credit / outro" lines over music, effects and silence (they come from the subtitle
-// files the model was trained on). These are never dialogue: 字幕志愿者 杨栋梁, "Thanks for watching", Amara.org ...
-// Text is compared with spaces and punctuation removed. Phrases that could also be real speech ("thanks for
-// watching" and the like) only count when they are the WHOLE cue.
-const KNOWN_HALLU_RES = [
-    /字幕志愿者|字幕志願者/,
-    /中文字幕由|字幕由.{0,20}(提供|制作|製作)/,
-    /amaraorg/i,
-    /请不吝点赞|請不吝點贊|請不吝點讚|点赞订阅|點贊訂閱|點讚訂閱|订阅转发|訂閱轉發/,
-    /明镜与点点栏目|明鏡與點點欄目|明镜需要您的支持|明鏡需要您的支持/,
-    /优优独播剧场|優優獨播劇場|yoyotelevisionseries/i,
-    /^(谢谢|感谢|感謝|謝謝)(大家)?(观看|收看|觀看)$/,
-    /^(thanksforwatching|thankyouforwatching|pleasesubscribe|likeandsubscribe|subtitlesbytheamaraorgcommunity)$/i,
-    /^(ご視聴ありがとうございました|チャンネル登録(お願いします)?)$/,
-    /^(시청해주셔서감사합니다|구독과좋아요)$/
-];
-function isKnownHallucinationText(text) {
-    let t = '';
-    try { t = String(text || '').replace(/[\s\p{P}\p{S}]+/gu, ''); } catch (e) { t = String(text || '').replace(/\s+/g, ''); }
-    return !!t && KNOWN_HALLU_RES.some(re => re.test(t));
-}
-
 function providerResultToUnits(result, offsetSec, core) {
     const keep = (s, e) => { const m = (s + e) / 2; return m >= core.start && m < core.end; };
 
@@ -3620,10 +3598,8 @@ function providerResultToUnits(result, offsetSec, core) {
         }).filter(Boolean);
     }
     rawSegs = rawSegs.filter(s => (s.text || '').trim());
-    const halluRanges = rawSegs.filter(s => isKnownHallucinationText(s.text)).map(s => [s.start, s.end]);
-    if (halluRanges.length) rawSegs = rawSegs.filter(s => !isKnownHallucinationText(s.text));
 
-    const rawWords = (result.words || []).filter(w => !halluRanges.some(([a, b]) => ((w.start + w.end) / 2) >= a && ((w.start + w.end) / 2) < b));
+    const rawWords = result.words || [];
     // Providers sometimes return a word list that skips whole stretches (Whisper alignment drop-outs).
     // Any segment whose words cover under half of its text is rebuilt from the segment instead, and
     // the few stray words inside it are discarded so nothing is duplicated.
@@ -3708,8 +3684,6 @@ function assemblePhraseSubs(results, language, envelope, onLog) {
     segs.forEach(s => segmentToCues(s, mode).forEach(c => cues.push(c)));
     cues.sort((a, b) => a.start - b.start);
     cues = mergeTinyCues(cues, mode);
-    let halluDropped = 0;
-    cues = cues.filter(c => { if (isKnownHallucinationText(c.text)) { halluDropped++; return false; } return true; });
 
     // Cues over (almost) pure silence are Whisper hallucinations (music / noise → "imp", "col", …).
     // Real but quiet lines must survive, so only cues that ALSO look like garbage are dropped: no
@@ -3755,7 +3729,6 @@ function assemblePhraseSubs(results, language, envelope, onLog) {
     if (onLog) {
         onLog(`Phrase cue: word ${words.length} လုံး + segment ${segs.length} ခု → cue ${subs.length} ခု (${mode === 'cjk' ? 'CJK' : 'Latin'} mode${simplify ? ', Simplified ပြောင်းပြီး' : ''})`, 'ok');
         if (noSpeech > 0) onLog(`အသံမရှိတဲ့ နေရာက cue ${noSpeech} ခု (hallucination) ကို ဖယ်လိုက်သည်`, 'warn');
-        if (halluDropped > 0) onLog(`AI က ဖန်တီးတတ်တဲ့ အမှားစာ (字幕志愿者 စသည်) cue ${halluDropped} ခု ဖယ်လိုက်သည်`, 'warn');
     }
     return subs;
 }
@@ -4398,7 +4371,7 @@ function analyzeTranscribeCompleteness(subs, env, retriedEmpty) {
         if (t) cues.push({ idx, start: t.start, end: t.end, text: s.textLines.join(' ') });
     });
     const mode = detectCueMode(cues.map(c => c.text).join(''));
-    const isBad = (c) => isLoopText(c.text) || isKnownHallucinationText(c.text) || (mode === 'cjk' && !CJK_ANY_RE.test(c.text));
+    const isBad = (c) => isLoopText(c.text) || (mode === 'cjk' && !CJK_ANY_RE.test(c.text));
     const good = cues.filter(c => !isBad(c));
     const bad = cues.filter(isBad);
     const silent = findSilentCues(good.slice().sort((a, b) => a.start - b.start), env);
