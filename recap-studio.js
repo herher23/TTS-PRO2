@@ -4025,22 +4025,7 @@
     if (!window.VideoEncoder || !window.AudioEncoder || !window.VideoFrame || !window.AudioData) throw new Error('ဒီ browser မှာ WebCodecs မရှိပါ');
     if (!('requestVideoFrameCallback' in HTMLVideoElement.prototype)) throw new Error('ဒီ browser မှာ requestVideoFrameCallback မရှိပါ');
     const big = W * H > 1280 * 736, names = FAST.fps > 30 ? ['avc1.64002a', 'avc1.4d002a', 'avc1.42002a'] : big ? ['avc1.640028', 'avc1.4d0028', 'avc1.42002a'] : ['avc1.64001f', 'avc1.4d001f', 'avc1.42001f']; // 50 / 60 fps needs H.264 level 4.2 let vcfg = null;
-    // Prefer a hardware video encoder for Turbo. Try the low-latency hardware path first,
-    // then progressively fall back to browser-supported configurations without changing output codec.
-    for (const codec of names) {
-      const base = { codec, width: W, height: H, bitrate: BR, framerate: FAST.fps, avc: { format: 'avc' } };
-      const tries = [
-        Object.assign({}, base, { hardwareAcceleration: 'prefer-hardware', latencyMode: 'realtime' }),
-        Object.assign({}, base, { hardwareAcceleration: 'prefer-hardware' }),
-        Object.assign({}, base, { latencyMode: 'realtime' }),
-        base
-      ];
-      for (const c of tries) {
-        try { const r = await VideoEncoder.isConfigSupported(c); if (r && r.supported) { vcfg = c; break; } }
-        catch (e) { /* try the next supported encoder mode */ }
-      }
-      if (vcfg) break;
-    }
+    for (const codec of names) { const c = { codec, width: W, height: H, bitrate: BR, framerate: FAST.fps, avc: { format: 'avc' } }; try { const r = await VideoEncoder.isConfigSupported(c); if (r && r.supported) { vcfg = c; break; } } catch (e) { /* try the next profile */ } }
     if (!vcfg) throw new Error('H.264 encoder မရပါ (' + W + '×' + H + ')');
     const acfg = { codec: 'mp4a.40.2', sampleRate: FAST.sr, numberOfChannels: 2, bitrate: AB}; let ok = false; try { const r = await AudioEncoder.isConfigSupported(acfg); ok = !!(r && r.supported); } catch (e) { /* no */ }
     if (!ok) throw new Error('AAC audio encoder မရပါ');
@@ -4282,21 +4267,15 @@
         try { if (G.dec.state !== 'closed') G.dec.close(); } catch (e) { /* closed */ }
         G.q.splice(0).forEach(f => { try { f.close(); } catch (e) { /* closed */ } }); ping(G); if (G.room) { const r = G.room; G.room = null; r(); }
       };
-      // Turbo chunk pipeline: read contiguous MP4 samples in bounded batches while the same
-      // decoder stays open across batch boundaries (so GOP/keyframe dependencies and timestamps remain intact).
-      // A small adaptive frame queue overlaps file reads, hardware decode, subtitle painting and encoding
-      // without creating multiple hardware decoders or allowing RAM to grow without a limit.
-      const turboFrameQueue = Math.max(4, Math.min(8, Math.floor((navigator.hardwareConcurrency || 4) / 2) + 2));
-      const turboDecodeQueue = turboFrameQueue * 2;
+      // reads the file in pieces and feeds the decoder; at most 4 finished pictures wait for the painter and 6 samples wait in the decoder (a hardware decoder has few buffers)
       const pump = async (G, i) => {
         try {
-          const full = () => G.q.length >= turboFrameQueue || G.dec.decodeQueueSize > turboDecodeQueue;
+          const full = () => G.q.length >= 4 || G.dec.decodeQueueSize > 6;
           while (i < ix.n && !G.dead && !G.err) {
-            // One bounded read = one input chunk: up to 128 adjacent samples / 4 MB.
-            let j = i; while (j + 1 < ix.n && j - i < 127 && ix.off[j] + ix.size[j] === ix.off[j + 1] && ix.off[j + 1] + ix.size[j + 1] - ix.off[i] < 4 * 1048576) j++;
+            let j = i; while (j + 1 < ix.n && j - i < 63 && ix.off[j] + ix.size[j] === ix.off[j + 1] && ix.off[j + 1] + ix.size[j + 1] - ix.off[i] < 2 * 1048576) j++;
             const start = ix.off[i], bytes = new Uint8Array(await file.slice(start, ix.off[j] + ix.size[j]).arrayBuffer());
             for (let k = i; k <= j; k++) {
-              while (full() && !G.dead && !G.err) await new Promise(r => { G.room = r; setTimeout(r, 5); });
+              while (full() && !G.dead && !G.err) await new Promise(r => { G.room = r; setTimeout(r, 15); });
               if (G.dead || G.err) return;
               const o = ix.off[k] - start;
               G.dec.decode(new EncodedVideoChunk({ type: ix.key[k] ? 'key' : 'delta', timestamp: Math.round((ix.pts[k] + 1) * 1e6), data: bytes.subarray(o, o + ix.size[k]) }));
@@ -4421,7 +4400,7 @@
       const pcv = document.createElement('canvas'), pcx = pcv.getContext('2d'); TR.cur = null;
       // paint() wants a <video>: the decoded picture is copied onto this canvas, which carries videoWidth / videoHeight like a <video> does (same idea as the Auto Freeze picture)
       TR.src = () => { const f = TR.cur; if (f) { const fw = f.displayWidth, fh = f.displayHeight; if (pcv.width !== fw || pcv.height !== fh) { pcv.width = fw; pcv.height = fh; } pcx.drawImage(f, 0, 0, fw, fh); pcv.videoWidth = fw; pcv.videoHeight = fh; } return pcv; };
-      log('Turbo render: WebCodecs hardware decoder preference · adaptive chunk pipeline · frame queue ' + Math.max(4, Math.min(8, Math.floor((navigator.hardwareConcurrency || 4) / 2) + 2)) + ' · GOP မဖြတ်ဘဲ timestamp ဆက်တိုက်ထိန်းမည်');
+      log('Turbo render: ဗီဒီယိုကို video decoder (WebCodecs) နဲ့ frame တိုင်း ဆက်တိုက် decode လုပ်မည်');
     }
     const plan = ST.plan, cues = ST.cues, last = plan[plan.length - 1], total = last ? last.o + last.len : 1;
     if (!plan.length) throw new Error('plan မရှိပါ');
@@ -4461,13 +4440,11 @@
     const pvKeep = (c, m) => { try { if (m && m.decoderConfig) pvCfg = m.decoderConfig; const d = new Uint8Array(c.byteLength); c.copyTo(d); pvBuf.push({ type: c.type, ts: c.timestamp, dur: c.duration, d }); if (c.type === 'key') pvTrim(c.timestamp); } catch (e) { /* the clip is optional */ } };
     try {
       venc = new VideoEncoder({ output: (c, m) => { mux.addVideoChunk(c, m); pvKeep(c, m); }, error: e => { encErr = e; fin = true; } }); venc.configure(vcfg);
-      log(NM + ': ' + W + '×' + H + ' · ' + (BR / 1e6).toFixed(1) + ' Mbps · ' + vcfg.codec + ' (WebCodecs)' + (vcfg.hardwareAcceleration ? ' · encoder hardware preference ' + vcfg.hardwareAcceleration : ' · encoder browser default') + (vcfg.latencyMode ? ' · ' + vcfg.latencyMode : ''));
+      log(NM + ': ' + W + '×' + H + ' · ' + (BR / 1e6).toFixed(1) + ' Mbps · ' + vcfg.codec + ' (WebCodecs)');
       try { wake = await navigator.wakeLock.request('screen'); } catch (e) { /* optional */ }
       let fi = 0; const intro = S.cover ? +S.coverDur : 0, nIntro = intro ? Math.round(intro * FPS) : 0, introT = nIntro / FPS;
       const pushFrame = () => { const f = new VideoFrame(cv, { timestamp: Math.round(fi * 1e6 / FPS), duration: Math.round(1e6 / FPS) }); venc.encode(f, { keyFrame: fi % (FPS * 5) === 0 }); f.close(); fi++; };
-      // Let Turbo keep a slightly deeper encoder queue so decode/paint work can overlap encoding;
-      // Fast render retains its original back-pressure to avoid changing its playback pacing.
-      const drain = async () => { const high = turbo ? 10 : 6, low = turbo ? 4 : 2; if (venc.encodeQueueSize <= high) return; if (!turbo) v.pause(); while (venc.encodeQueueSize > low && !encErr) await new Promise(r => setTimeout(r, 5)); if (!turbo && !fin && !stopped && !paused) await v.play().catch(() => {}); };
+      const drain = async () => { if (venc.encodeQueueSize <= 6) return; if (!turbo) v.pause(); while (venc.encodeQueueSize > 2 && !encErr) await new Promise(r => setTimeout(r, 5)); if (!turbo && !fin && !stopped && !paused) await v.play().catch(() => {}); };
       if (nIntro) { drawCover(g, W, H); for (let i = 0; i < nIntro; i++) { pushFrame(); if (venc.encodeQueueSize > 8) await new Promise(r => setTimeout(r, 10)); if (encErr) throw encErr; } }
       // ---- the pictures: the source video plays faster than real time, every presented frame is painted and encoded at its OUTPUT time ----
       const rateOf = p => (p.vb - p.va) / Math.max(p.len, 1e-6), setRate = p => { v.playbackRate = clamp(rateOf(p) * (+S.fastBoost || FAST.boost), 0.0625, 16); };
