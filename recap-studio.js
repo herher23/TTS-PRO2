@@ -4043,6 +4043,43 @@
     if (!ok) throw new Error('AAC audio encoder မရပါ');
     return { vcfg, acfg };
   }
+  // ---- Turbo render: the H.264 ENCODER is half of the work (the video decoder is the other half), so its settings are speed-tested too ----
+  // A short run on made-up moving pictures (the same size as the output) with each setting; the fastest one is used. The setting that was used until now
+  // ('quality') stays unless another one is clearly faster (15 % or more). Anything that fails here just keeps the old setting.
+  async function turboPickEncoder(vcfg, W, H, FPS) {
+    const opts = [['quality', {}], ['realtime', { latencyMode: 'realtime' }], ['hardware+realtime', { latencyMode: 'realtime', hardwareAcceleration: 'prefer-hardware' }], ['software+realtime', { latencyMode: 'realtime', hardwareAcceleration: 'prefer-software' }]];
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
+    const draw = i => { // a moving gradient + many small blocks: not a flat picture, so the encoder has real work to do
+      const x = (i * 29) % W, gr = g.createLinearGradient(x, 0, W - x, H); gr.addColorStop(0, '#2a5bd7'); gr.addColorStop(0.5, '#d72a8e'); gr.addColorStop(1, '#27c4a0'); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+      let r = 12345 + i * 7; const rnd = () => { r = (r * 1103515245 + 12345) & 0x7fffffff; return r / 0x7fffffff; };
+      for (let k = 0; k < 90; k++) { g.fillStyle = 'rgba(' + ((rnd() * 255) | 0) + ',' + ((rnd() * 255) | 0) + ',' + ((rnd() * 255) | 0) + ',0.6)'; g.fillRect(rnd() * W, rnd() * H, 8 + rnd() * W * 0.18, 8 + rnd() * H * 0.08); }
+    };
+    const run = async o => {
+      const cfg = Object.assign({}, vcfg, o); let sup = null;
+      try { sup = await VideoEncoder.isConfigSupported(cfg); } catch (e) { sup = null; }
+      if (!sup || !sup.supported) return -1;
+      let outs = 0, t2 = 0, err = null; const N = 60, enc = new VideoEncoder({ output: () => { outs++; t2 = performance.now(); }, error: e => { err = e; } });
+      try {
+        enc.configure(cfg); const t0 = performance.now();
+        for (let i = 0; i < N && !err && performance.now() - t0 < 9000; i++) {
+          draw(i); const f = new VideoFrame(cv, { timestamp: Math.round(i * 1e6 / FPS), duration: Math.round(1e6 / FPS) }); enc.encode(f, { keyFrame: i === 0 }); f.close();
+          while (enc.encodeQueueSize > 4 && !err && performance.now() - t0 < 9000) await new Promise(r => setTimeout(r, 3));
+        }
+        await Promise.race([enc.flush(), new Promise(r => setTimeout(r, 5000))]).catch(() => {});
+        return !err && outs > 10 ? outs * 1000 / Math.max(t2 - t0, 1) : 0;
+      } catch (e) { return 0; } finally { try { enc.close(); } catch (e) { /* closed */ } }
+    };
+    const tried = []; let best = null;
+    for (const [nm, o] of opts) {
+      if (best && best.fps >= 100) break; // the encoder is not what holds the render back
+      let fps = 0; try { fps = await run(o); } catch (e) { fps = 0; }
+      if (fps < 0) continue; // this setting is not offered by the browser
+      tried.push(nm + ' ' + Math.round(fps) + ' fps');
+      if (!best || fps > best.fps * 1.15) best = { nm, o, fps };
+    }
+    if (!best || !best.fps) return { cfg: vcfg, name: 'quality', fps: 0, tried };
+    return { cfg: Object.assign({}, vcfg, best.o), name: best.nm, fps: best.fps, tried };
+  }
   // ---- Fast render: a long video that uses its ORIGINAL sound (a movie, 2-3 hours) ----
   // decodeAudioData() has to hold the whole sound in memory (2-3 hours = several GB), so for a long video the sound is read straight out of the
   // MP4 / MOV file instead: the sample table comes from the "moov" box, and only the piece of AAC sound that one 60 s output window needs is
@@ -4437,13 +4474,18 @@
     prog('Fast render · ပြင်ဆင်နေသည်', null, 'encoder / ဖောင့် စစ်နေသည်'); pv.pause();
     await loadFont(S.subFont); for (const id of new Set([...S.items.filter(x => x.type === 'text').map(x => x.font || 'def'), ...S.coverTexts.map(x => x.font)])) await loadFont(id); await document.fonts.ready;
     const L = { 480: 854, 720: 1280, 1080: 1920 }[S.size], [W, H] = dims(L), BR = vBits(W, H), AB = qOf().ab;
-    const M = await fastLoadMuxer(), { vcfg, acfg } = await fastPickCodecs(W, H, BR, AB);
+    const M = await fastLoadMuxer(), picked = await fastPickCodecs(W, H, BR, AB), acfg = picked.acfg; let vcfg = picked.vcfg;
     if (turbo) {
       TR = FASTCTL.tr = await turboMp4.open(ST.file);
       const pcv = document.createElement('canvas'), pcx = pcv.getContext('2d'); TR.cur = null;
       // paint() wants a <video>: the decoded picture is copied onto this canvas, which carries videoWidth / videoHeight like a <video> does (same idea as the Auto Freeze picture)
       TR.src = () => { const f = TR.cur; if (f) { const fw = f.displayWidth, fh = f.displayHeight; if (pcv.width !== fw || pcv.height !== fh) { pcv.width = fw; pcv.height = fh; } pcx.drawImage(f, 0, 0, fw, fh); pcv.videoWidth = fw; pcv.videoHeight = fh; } return pcv; };
       log('Turbo render: ဗီဒီယိုကို video decoder (WebCodecs) နဲ့ frame တိုင်း ဆက်တိုက် decode လုပ်မည်');
+      prog('Turbo render · ပြင်ဆင်နေသည်', null, 'encoder speed စမ်းနေသည် (စက္ကန့်အနည်းငယ်)');
+      try {
+        const ep = await turboPickEncoder(vcfg, W, H, FPS); vcfg = ep.cfg;
+        log('Turbo render encoder: ' + ep.name + (ep.fps ? ' · ≈' + Math.round(ep.fps) + ' fps' : '') + (ep.tried.length > 1 ? ' (စမ်းကြည့်ချက်: ' + ep.tried.join(' · ') + ')' : ''));
+      } catch (e) { log('Turbo render encoder: စမ်းလို့မရလို့ ရိုးရိုးပုံစံနဲ့ပဲ သုံးမည်'); }
       if (TR.info) {
         log('Turbo render decoder: ' + TR.info.name + (TR.info.fps ? ' · ≈' + Math.round(TR.info.fps) + ' fps' : '') + ' · မူရင်းဗီဒီယို ' + TR.info.w + '×' + TR.info.h + (TR.info.tried.length > 1 ? ' (စမ်းကြည့်ချက်: ' + TR.info.tried.join(' · ') + ')' : ''));
         if (TR.info.fps && TR.info.fps < FPS * 1.3) log('ℹ ဒီဖုန်းရဲ့ video decoder က ဒီဗီဒီယိုကို ≈' + Math.round(TR.info.fps) + ' fps ပဲ decode လုပ်နိုင်လို့ Turbo render က real-time နီးပါးပဲ မြန်နိုင်ပါတယ် (ဗီဒီယိုရဲ့ resolution / bitrate မြင့်လေ နှေးလေ)');
@@ -4475,7 +4517,7 @@
       catch (e) { sink = null; if (mp4Est > 1e9) throw new Error('ထွက်မယ့် MP4 ဖိုင်က ~' + Math.round(mp4Est / 1048576) + ' MB ရှိမယ် (memory မလောက်နိုင်လို့) Fast render မသုံးနိုင်ပါ — disk ပေါ် ရေးလို့လည်း မရပါ (' + ((e && e.message) || e) + ')'); log('Fast render: disk ပေါ် ရေးလို့ မရလို့ (' + ((e && e.message) || e) + ') memory နဲ့ပဲ ထုတ်မည်'); }
     }
     let mux; try { mux = new M.Muxer({ target: sink ? new M.StreamTarget({ onData: (data, pos) => sink.put(data, pos), chunked: true, chunkSize: 1 << 24 }) : new M.ArrayBufferTarget(), video: { codec: 'avc', width: W, height: H }, audio: { codec: 'aac', numberOfChannels: 2, sampleRate: SR }, fastStart: sink ? false : 'in-memory', firstTimestampBehavior: 'offset' }); } catch (e) { if (sink) { try { await sink.abort(); } catch (e2) { /* closed */ } } throw e; }
-    let encErr = null, venc = null, aenc = null, wake = null, fin = false, stopped = false, paused = false, fail = null; const btn = $('#rsStopR');
+    let encOut = 0, encErr = null, venc = null, aenc = null, wake = null, fin = false, stopped = false, paused = false, fail = null; const btn = $('#rsStopR');
     // the last ~3 minutes (at most ~120 MB) of the encoded pictures are kept as a copy, starting at a key frame: while paused they become a short clip you can play
     const pvBuf = []; let pvCfg = null;
     const pvTrim = nowTs => {
@@ -4486,7 +4528,7 @@
     };
     const pvKeep = (c, m) => { try { if (m && m.decoderConfig) pvCfg = m.decoderConfig; const d = new Uint8Array(c.byteLength); c.copyTo(d); pvBuf.push({ type: c.type, ts: c.timestamp, dur: c.duration, d }); if (c.type === 'key') pvTrim(c.timestamp); } catch (e) { /* the clip is optional */ } };
     try {
-      venc = new VideoEncoder({ output: (c, m) => { mux.addVideoChunk(c, m); pvKeep(c, m); }, error: e => { encErr = e; fin = true; } }); venc.configure(vcfg);
+      venc = new VideoEncoder({ output: (c, m) => { encOut++; mux.addVideoChunk(c, m); pvKeep(c, m); }, error: e => { encErr = e; fin = true; } }); venc.configure(vcfg);
       log(NM + ': ' + W + '×' + H + ' · ' + (BR / 1e6).toFixed(1) + ' Mbps · ' + vcfg.codec + ' (WebCodecs)');
       try { wake = await navigator.wakeLock.request('screen'); } catch (e) { /* optional */ }
       let fi = 0; const intro = S.cover ? +S.coverDur : 0, nIntro = intro ? Math.round(intro * FPS) : 0, introT = nIntro / FPS;
@@ -4517,7 +4559,7 @@
         lastO = o; noteSeg(m, o);
         const vol = volAt(m), talk = keep ? inSpan(spans, e) : false, key = vol + '|' + talk; if (key !== evKey) { evKey = key; ev.push({ o, vol, talk }); }
         await shoot(o);
-        const now = performance.now(); if (now - lastUi > 300 && !paused) { lastUi = now; const sp = o / Math.max((now - t00) / 1000, 0.1); prog(NM + ' · Step 5', clamp(o / total, 0, 1), fmtT(Math.max(o, 0)) + ' / ' + fmtT(total) + ' · ×' + sp.toFixed(1) + ' အမြန်' + ' · ms/frame: decode ' + pf(PERF.dec) + ' · copy ' + pf(PERF.copy) + ' · paint ' + pf(PERF.paint) + ' · push ' + pf(PERF.push) + ' · enc ' + pf(PERF.enc)); }
+        const now = performance.now(); if (now - lastUi > 300 && !paused) { lastUi = now; const sp = o / Math.max((now - t00) / 1000, 0.1); prog(NM + ' · Step 5', clamp(o / total, 0, 1), fmtT(Math.max(o, 0)) + ' / ' + fmtT(total) + ' · ×' + sp.toFixed(1) + ' အမြန်' + ' · ms/frame: decode ' + pf(PERF.dec) + ' · copy ' + pf(PERF.copy) + ' · paint ' + pf(PERF.paint) + ' · push ' + pf(PERF.push) + ' · enc ' + pf(PERF.enc) + ' · lag ' + Math.max(fi - encOut, 0)); }
       };
       setRate(plan[0]); const s0 = e2s(plan[0].va);
       if (!turbo && Math.abs(v.currentTime - s0) > 0.01) await new Promise(ok => { v.onseeked = () => { v.onseeked = null; ok(); }; v.currentTime = s0; });
