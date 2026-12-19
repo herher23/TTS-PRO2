@@ -4267,20 +4267,29 @@
         try { if (G.dec.state !== 'closed') G.dec.close(); } catch (e) { /* closed */ }
         G.q.splice(0).forEach(f => { try { f.close(); } catch (e) { /* closed */ } }); ping(G); if (G.room) { const r = G.room; G.room = null; r(); }
       };
-      // reads the file in pieces and feeds the decoder; at most 4 finished pictures wait for the painter and 6 samples wait in the decoder (a hardware decoder has few buffers)
+      // The sound sits between the pictures in the file (often every single frame), so reading one picture per read would mean hundreds of tiny
+      // file reads a second. Instead ONE read takes a whole stretch of the file (up to 4 MB, sound included) and the pictures are cut out of it;
+      // the next stretch is already being read while this one is decoded.
+      const WIN = 4 * 1048576;
+      const win = i => {
+        const start = ix.off[i]; let j = i, end = start + ix.size[i];
+        while (j + 1 < ix.n && ix.off[j + 1] >= start && ix.off[j + 1] + ix.size[j + 1] <= start + WIN) { j++; end = Math.max(end, ix.off[j] + ix.size[j]); }
+        const p = file.slice(start, end).arrayBuffer(); p.catch(() => {}); return { i, j, start, p };
+      };
+      // feeds the decoder; at most 4 finished pictures wait for the painter and 6 samples wait in the decoder (a hardware decoder has few buffers)
       const pump = async (G, i) => {
         try {
           const full = () => G.q.length >= 4 || G.dec.decodeQueueSize > 6;
-          while (i < ix.n && !G.dead && !G.err) {
-            let j = i; while (j + 1 < ix.n && j - i < 63 && ix.off[j] + ix.size[j] === ix.off[j + 1] && ix.off[j + 1] + ix.size[j + 1] - ix.off[i] < 2 * 1048576) j++;
-            const start = ix.off[i], bytes = new Uint8Array(await file.slice(start, ix.off[j] + ix.size[j]).arrayBuffer());
-            for (let k = i; k <= j; k++) {
+          let w = i < ix.n ? win(i) : null;
+          while (w && !G.dead && !G.err) {
+            const nx = w.j + 1 < ix.n ? win(w.j + 1) : null, bytes = new Uint8Array(await w.p);
+            for (let k = w.i; k <= w.j; k++) {
               while (full() && !G.dead && !G.err) await new Promise(r => { G.room = r; setTimeout(r, 15); });
               if (G.dead || G.err) return;
-              const o = ix.off[k] - start;
+              const o = ix.off[k] - w.start;
               G.dec.decode(new EncodedVideoChunk({ type: ix.key[k] ? 'key' : 'delta', timestamp: Math.round((ix.pts[k] + 1) * 1e6), data: bytes.subarray(o, o + ix.size[k]) }));
             }
-            i = j + 1;
+            w = nx;
           }
           if (!G.dead && !G.err) { await G.dec.flush(); if (!G.dead && !G.err) { G.ended = true; ping(G); } }
         } catch (e) { if (!G.dead) { G.err = e; ping(G); } }
@@ -4397,6 +4406,8 @@
     const M = await fastLoadMuxer(), { vcfg, acfg } = await fastPickCodecs(W, H, BR, AB);
     if (turbo) {
       TR = FASTCTL.tr = await turboMp4.open(ST.file);
+      // ask for a HARDWARE H.264 encoder first (a software encoder is a usual reason for a slow render); if the phone says no, the normal choice stays
+      { const lv = vcfg.codec.slice(-2); for (const nm of [vcfg.codec, 'avc1.4d00' + lv, 'avc1.4200' + lv]) { try { const r = await VideoEncoder.isConfigSupported(Object.assign({}, vcfg, { codec: nm, hardwareAcceleration: 'prefer-hardware' })); if (r && r.supported) { vcfg.codec = nm; vcfg.hardwareAcceleration = 'prefer-hardware'; break; } } catch (e) { /* try the next profile */ } } }
       const pcv = document.createElement('canvas'), pcx = pcv.getContext('2d'); TR.cur = null;
       // paint() wants a <video>: the decoded picture is copied onto this canvas, which carries videoWidth / videoHeight like a <video> does (same idea as the Auto Freeze picture)
       TR.src = () => { const f = TR.cur; if (f) { const fw = f.displayWidth, fh = f.displayHeight; if (pcv.width !== fw || pcv.height !== fh) { pcv.width = fw; pcv.height = fh; } pcx.drawImage(f, 0, 0, fw, fh); pcv.videoWidth = fw; pcv.videoHeight = fh; } return pcv; };
@@ -4443,8 +4454,9 @@
       log(NM + ': ' + W + '×' + H + ' · ' + (BR / 1e6).toFixed(1) + ' Mbps · ' + vcfg.codec + ' (WebCodecs)');
       try { wake = await navigator.wakeLock.request('screen'); } catch (e) { /* optional */ }
       let fi = 0; const intro = S.cover ? +S.coverDur : 0, nIntro = intro ? Math.round(intro * FPS) : 0, introT = nIntro / FPS;
-      const pushFrame = () => { const f = new VideoFrame(cv, { timestamp: Math.round(fi * 1e6 / FPS), duration: Math.round(1e6 / FPS) }); venc.encode(f, { keyFrame: fi % (FPS * 5) === 0 }); f.close(); fi++; };
-      const drain = async () => { if (venc.encodeQueueSize <= 6) return; if (!turbo) v.pause(); while (venc.encodeQueueSize > 2 && !encErr) await new Promise(r => setTimeout(r, 5)); if (!turbo && !fin && !stopped && !paused) await v.play().catch(() => {}); };
+      const TS = { dec: 0, step: 0, push: 0, drain: 0, n: 0, last: performance.now() }; // Turbo: where the time goes (shown in the log every 5 s)
+      const pushFrame = () => { const t1 = performance.now(); const f = new VideoFrame(cv, { timestamp: Math.round(fi * 1e6 / FPS), duration: Math.round(1e6 / FPS) }); venc.encode(f, { keyFrame: fi % (FPS * 5) === 0 }); f.close(); fi++; TS.push += performance.now() - t1; TS.n++; };
+      const drain = async () => { if (venc.encodeQueueSize <= 6) return; const td = performance.now(); if (!turbo) v.pause(); while (venc.encodeQueueSize > 2 && !encErr) await new Promise(r => setTimeout(r, 5)); if (!turbo && !fin && !stopped && !paused) await v.play().catch(() => {}); TS.drain += performance.now() - td; };
       if (nIntro) { drawCover(g, W, H); for (let i = 0; i < nIntro; i++) { pushFrame(); if (venc.encodeQueueSize > 8) await new Promise(r => setTimeout(r, 10)); if (encErr) throw encErr; } }
       // ---- the pictures: the source video plays faster than real time, every presented frame is painted and encoded at its OUTPUT time ----
       const rateOf = p => (p.vb - p.va) / Math.max(p.len, 1e-6), setRate = p => { v.playbackRate = clamp(rateOf(p) * (+S.fastBoost || FAST.boost), 0.0625, 16); };
@@ -4480,9 +4492,15 @@
         try {
           TR.seek(s0);
           while (!stopped && !fin) {
-            const fr = await TR.next(); if (!fr) { fin = true; break; }
-            TR.cur = fr;
-            try { await step(fr.timestamp / 1e6 - 1); } finally { TR.cur = null; fr.close(); }
+            const t1 = performance.now(), fr = await TR.next(); TS.dec += performance.now() - t1; if (!fr) { fin = true; break; }
+            TR.cur = fr; const t2 = performance.now();
+            try { await step(fr.timestamp / 1e6 - 1); } finally { TR.cur = null; fr.close(); TS.step += performance.now() - t2; }
+            const tn = performance.now();
+            if (tn - TS.last > 5000) { // where did the last 5 seconds go?
+              const el = tn - TS.last, pc = x => Math.round(100 * Math.max(x, 0) / el) + '%';
+              log('⏱ Turbo ' + Math.round(TS.n * 1000 / el) + ' fps · decoder စောင့်ချိန် ' + pc(TS.dec) + ' · paint ' + pc(TS.step - TS.push - TS.drain) + ' · encode ပို့ချိန် ' + pc(TS.push) + ' · encoder စောင့်ချိန် ' + pc(TS.drain));
+              TS.dec = TS.step = TS.push = TS.drain = TS.n = 0; TS.last = tn;
+            }
           }
         } catch (e) { fail = e; fin = true; }
       } else
