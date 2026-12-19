@@ -2923,12 +2923,15 @@
     const q = ((Math.round((+S.rot || 0) / 90) % 4) + 4) % 4, sw = q % 2 ? vh : vw, sh = q % 2 ? vw : vh, ang = ((+S.rot || 0) + (+S.rotf || 0)) * Math.PI / 180;
     const putRot = (cx, cy, k) => { g.save(); g.translate(cx, cy); if (ang) g.rotate(ang); g.drawImage(v, -vw * k / 2, -vh * k / 2, vw * k, vh * k); g.restore(); };
     g.canvas._subBox = null; g.fillStyle = '#000'; g.fillRect(0, 0, W, H); const f = filterStr();
-    if (S.fill === 'blur') { g.fillStyle = /^#[0-9a-f]{6}$/i.test(S.fillBg) ? S.fillBg : '#000'; g.fillRect(0, 0, W, H); g.fillStyle = '#000'; const br = W * (Number.isFinite(+S.fillBlur) ? clamp(+S.fillBlur, 1, 100) : 50) / 600, s = Math.max(W / sw, H / sh) * (1 + Math.abs(+S.rotf || 0) / 60) * (1 + 6 * br / Math.min(W, H)); g.filter = (f ? f + ' ' : '') + `blur(${br.toFixed(1)}px)`; g.globalAlpha = Number.isFinite(+S.fillOp) ? clamp(+S.fillOp, 0, 100) / 100 : 1; putRot(W / 2, H / 2, s); g.globalAlpha = 1; }
-    else if (S.fill === 'image' && S.fillImg && S.fillImg.naturalWidth) { const im = S.fillImg, iw = im.naturalWidth, ih = im.naturalHeight, ik = Math.max(W / iw, H / ih); g.filter = f || 'none'; g.drawImage(im, (W - iw * ik) / 2, (H - ih * ik) / 2, iw * ik, ih * ik); }
-    g.filter = f || 'none';
+    // the picture is worked out first: when it covers the whole canvas the blurred / image background is completely hidden, so it is not drawn at all (same result, much faster)
     const fm = fuMotion(o.t), s2 = (S.fill === 'crop' ? Math.max(W / sw, H / sh) : Math.min(W / sw, H / sh)) * S.zoom / 100 * fm.z * (fz ? fz.z : 1);
+    const fcx = W / 2 + S.mx / 100 * W + fm.px * W, fcy = H / 2 + S.my / 100 * H + fm.py * H, fw = vw * s2, fh = vh * s2;
+    const covered = !ang && fw >= W - 0.01 && fh >= H - 0.01 && Math.abs(fcx - W / 2) <= (fw - W) / 2 + 0.01 && Math.abs(fcy - H / 2) <= (fh - H) / 2 + 0.01;
+    if (S.fill === 'blur' && !covered) { g.fillStyle = /^#[0-9a-f]{6}$/i.test(S.fillBg) ? S.fillBg : '#000'; g.fillRect(0, 0, W, H); g.fillStyle = '#000'; const br = W * (Number.isFinite(+S.fillBlur) ? clamp(+S.fillBlur, 1, 100) : 50) / 600, s = Math.max(W / sw, H / sh) * (1 + Math.abs(+S.rotf || 0) / 60) * (1 + 6 * br / Math.min(W, H)); g.filter = (f ? f + ' ' : '') + `blur(${br.toFixed(1)}px)`; g.globalAlpha = Number.isFinite(+S.fillOp) ? clamp(+S.fillOp, 0, 100) / 100 : 1; putRot(W / 2, H / 2, s); g.globalAlpha = 1; }
+    else if (S.fill === 'image' && !covered && S.fillImg && S.fillImg.naturalWidth) { const im = S.fillImg, iw = im.naturalWidth, ih = im.naturalHeight, ik = Math.max(W / iw, H / ih); g.filter = f || 'none'; g.drawImage(im, (W - iw * ik) / 2, (H - ih * ik) / 2, iw * ik, ih * ik); }
+    g.filter = f || 'none';
     const flip = o.mirror || (S.fu === '1' && S.fuMir === '1');
-    g.save(); if (flip) { g.translate(W, 0); g.scale(-1, 1); } putRot(W / 2 + S.mx / 100 * W + fm.px * W, H / 2 + S.my / 100 * H + fm.py * H, s2); g.restore(); g.filter = 'none';
+    g.save(); if (flip) { g.translate(W, 0); g.scale(-1, 1); } putRot(fcx, fcy, s2); g.restore(); g.filter = 'none';
     const bfa = fzBlack(o.t); if (bfa > 0) { g.save(); g.globalAlpha = bfa; g.fillStyle = '#000'; g.fillRect(0, 0, W, H); g.restore(); } // Black Fade
     if (S.grain > 0) drawGrain(g, W, H);
     if (S.fb === '1') drawFrameBorder(g, W, H);
@@ -4024,7 +4027,8 @@
   async function fastPickCodecs(W, H, BR, AB) {
     if (!window.VideoEncoder || !window.AudioEncoder || !window.VideoFrame || !window.AudioData) throw new Error('ဒီ browser မှာ WebCodecs မရှိပါ');
     if (!('requestVideoFrameCallback' in HTMLVideoElement.prototype)) throw new Error('ဒီ browser မှာ requestVideoFrameCallback မရှိပါ');
-    const big = W * H > 1280 * 736, names = FAST.fps > 30 ? ['avc1.64002a', 'avc1.4d002a', 'avc1.42002a'] : big ? ['avc1.640028', 'avc1.4d0028', 'avc1.42002a'] : ['avc1.64001f', 'avc1.4d001f', 'avc1.42001f']; // 50 / 60 fps needs H.264 level 4.2 let vcfg = null;
+    const big = W * H > 1280 * 736, names = FAST.fps > 30 ? ['avc1.64002a', 'avc1.4d002a', 'avc1.42002a'] : big ? ['avc1.640028', 'avc1.4d0028', 'avc1.42002a'] : ['avc1.64001f', 'avc1.4d001f', 'avc1.42001f']; // 50 / 60 fps needs H.264 level 4.2
+    let vcfg = null;
     for (const codec of names) { const c = { codec, width: W, height: H, bitrate: BR, framerate: FAST.fps, avc: { format: 'avc' } }; try { const r = await VideoEncoder.isConfigSupported(c); if (r && r.supported) { vcfg = c; break; } } catch (e) { /* try the next profile */ } }
     if (!vcfg) throw new Error('H.264 encoder မရပါ (' + W + '×' + H + ')');
     const acfg = { codec: 'mp4a.40.2', sampleRate: FAST.sr, numberOfChannels: 2, bitrate: AB}; let ok = false; try { const r = await AudioEncoder.isConfigSupported(acfg); ok = !!(r && r.supported); } catch (e) { /* no */ }
@@ -4443,8 +4447,9 @@
       log(NM + ': ' + W + '×' + H + ' · ' + (BR / 1e6).toFixed(1) + ' Mbps · ' + vcfg.codec + ' (WebCodecs)');
       try { wake = await navigator.wakeLock.request('screen'); } catch (e) { /* optional */ }
       let fi = 0; const intro = S.cover ? +S.coverDur : 0, nIntro = intro ? Math.round(intro * FPS) : 0, introT = nIntro / FPS;
-      const pushFrame = () => { const f = new VideoFrame(cv, { timestamp: Math.round(fi * 1e6 / FPS), duration: Math.round(1e6 / FPS) }); venc.encode(f, { keyFrame: fi % (FPS * 5) === 0 }); f.close(); fi++; };
-      const drain = async () => { if (venc.encodeQueueSize <= 6) return; if (!turbo) v.pause(); while (venc.encodeQueueSize > 2 && !encErr) await new Promise(r => setTimeout(r, 5)); if (!turbo && !fin && !stopped && !paused) await v.play().catch(() => {}); };
+      const PERF = { dec: 0, paint: 0, push: 0, enc: 0 }; // where the time goes (shown in the log when the render is done)
+      const pushFrame = () => { const tq = performance.now(); const f = new VideoFrame(cv, { timestamp: Math.round(fi * 1e6 / FPS), duration: Math.round(1e6 / FPS) }); venc.encode(f, { keyFrame: fi % (FPS * 5) === 0 }); f.close(); fi++; PERF.push += performance.now() - tq; };
+      const drain = async () => { if (venc.encodeQueueSize <= 6) return; const td = performance.now(); if (!turbo) v.pause(); while (venc.encodeQueueSize > 2 && !encErr) await new Promise(r => { const wk = () => { try { venc.removeEventListener('dequeue', wk); } catch (e) { /* gone */ } r(); }; try { venc.addEventListener('dequeue', wk); } catch (e) { /* polling only */ } setTimeout(wk, 5); }); PERF.enc += performance.now() - td; if (!turbo && !fin && !stopped && !paused) await v.play().catch(() => {}); };
       if (nIntro) { drawCover(g, W, H); for (let i = 0; i < nIntro; i++) { pushFrame(); if (venc.encodeQueueSize > 8) await new Promise(r => setTimeout(r, 10)); if (encErr) throw encErr; } }
       // ---- the pictures: the source video plays faster than real time, every presented frame is painted and encoded at its OUTPUT time ----
       const rateOf = p => (p.vb - p.va) / Math.max(p.len, 1e-6), setRate = p => { v.playbackRate = clamp(rateOf(p) * (+S.fastBoost || FAST.boost), 0.0625, 16); };
@@ -4454,7 +4459,7 @@
       const cueAt = o => S.sub === '1' ? cues.find(x => o >= x.a && o < x.b) : null;
       const shoot = async o => {
         const cap = Math.min(o, total); if ((fi - nIntro) / FPS > cap + 1e-9) return;
-        const cu = cueAt(o); if (fv) await fbSeek(fv, o); if (lav) { const lt = laAt(o); if (lt >= 0) await laSeek(lav, lt); } paint(g, W, H, turbo ? TR.src() : v, { mirror: mirrorAt(Math.max(pi, 0)), text: cu ? cu.text : '', sel: false, t: Math.max(o, 0), p: cu ? (o - cu.a) / Math.max(cu.b - cu.a, 1e-6) : 0, fv, lav, la: 'seek' });
+        const cu = cueAt(o); if (fv) await fbSeek(fv, o); if (lav) { const lt = laAt(o); if (lt >= 0) await laSeek(lav, lt); } const tp = performance.now(); paint(g, W, H, turbo ? TR.src() : v, { mirror: mirrorAt(Math.max(pi, 0)), text: cu ? cu.text : '', sel: false, t: Math.max(o, 0), p: cu ? (o - cu.a) / Math.max(cu.b - cu.a, 1e-6) : 0, fv, lav, la: 'seek' }); PERF.paint += performance.now() - tp;
         while ((fi - nIntro) / FPS <= cap + 1e-9) { await drain(); if (encErr) throw encErr; pushFrame(); }
       };
       const step = async m => {
@@ -4480,7 +4485,7 @@
         try {
           TR.seek(s0);
           while (!stopped && !fin) {
-            const fr = await TR.next(); if (!fr) { fin = true; break; }
+            const td0 = performance.now(); const fr = await TR.next(); PERF.dec += performance.now() - td0; if (!fr) { fin = true; break; }
             TR.cur = fr;
             try { await step(fr.timestamp / 1e6 - 1); } finally { TR.cur = null; fr.close(); }
           }
@@ -4580,6 +4585,7 @@
       if (ST.cues.length) dlBtn(lk, 'SRT (ဗီဒီယိုအချိန်) ဒေါင်းလုဒ်', () => new Blob([x_toSrt(ST.cues)], { type: 'text/plain;charset=utf-8' }), 'subtitles-video-time.srt');
       const secs = (performance.now() - t00) / 1000;
       mark(5); autoSaveEdit('Output video ကို History ထဲ auto သိမ်းနေသည်'); prog('Step 5 · ' + NM + ' ✓', 1, (vblob.size / 1048576).toFixed(1) + ' MB · ' + fmtT(secs) + ' ကြာ'); log('✓ ' + NM + ' ပြီး — ' + fmtT(outSec) + ' video ကို ' + fmtT(secs) + ' နဲ့ ထုတ်ပြီး');
+      log('ℹ ' + NM + ' အချိန်ခွဲခြမ်း (frame ' + fi + ' ခု · စုစုပေါင်း ' + secs.toFixed(1) + 's): decode စောင့် ' + (PERF.dec / 1000).toFixed(1) + 's · paint ' + (PERF.paint / 1000).toFixed(1) + 's · encoder ထဲထည့် ' + (PERF.push / 1000).toFixed(1) + 's · encoder စောင့် ' + (PERF.enc / 1000).toFixed(1) + 's (ကျန်တာ = အသံ ရောတာ / ဖိုင်ပေါင်းတာ)');
     } finally {
       fin = true; if (TR) { try { TR.close(); } catch (e) { /* closed */ } TR = null; FASTCTL.tr = null; }
       try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) { /* gone */ }
