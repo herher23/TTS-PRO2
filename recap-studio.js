@@ -4266,12 +4266,17 @@
     // seek(t) = go on from the picture at video time t (the decoder starts at the key frame before it, the pictures before t are thrown away).
     async function open(file) {
       if (!window.VideoDecoder || !window.EncodedVideoChunk || !window.VideoFrame) throw new Error('ဒီ browser မှာ VideoDecoder မရှိပါ');
-      const ix = await index(file);
-      let cfg = Object.assign({}, ix.cfg, { hardwareAcceleration: 'prefer-hardware' }), sup = null;
-      try { sup = await VideoDecoder.isConfigSupported(cfg); } catch (e) { sup = null; }
-      if (!sup || !sup.supported) { cfg = Object.assign({}, ix.cfg); try { sup = await VideoDecoder.isConfigSupported(cfg); } catch (e) { sup = null; } }
-      if (!sup || !sup.supported) throw new Error('ဒီ browser မှာ ' + ix.cfg.codec + ' decoder မရပါ');
-      let cur = null, closed = false;
+      const ix = await index(file), cands = [];
+      // the decoders this browser offers: the phone's hardware decoder and the software one (the faster one is picked below by a short speed test)
+      for (const [nm, ha] of [['hardware', 'prefer-hardware'], ['software', 'prefer-software']]) {
+        const c = Object.assign({}, ix.cfg, { hardwareAcceleration: ha }); let s = null;
+        try { s = await VideoDecoder.isConfigSupported(c); } catch (e) { s = null; }
+        if (s && s.supported) cands.push({ nm, cfg: c });
+      }
+      if (!cands.length) { const c = Object.assign({}, ix.cfg); let s = null; try { s = await VideoDecoder.isConfigSupported(c); } catch (e) { s = null; } if (s && s.supported) cands.push({ nm: 'auto', cfg: c }); }
+      if (!cands.length) throw new Error('ဒီ browser မှာ ' + ix.cfg.codec + ' decoder မရပါ');
+      let cfg = cands[0].cfg, cur = null, closed = false;
+      const info = { name: cands[0].nm, fps: 0, w: ix.cfg.codedWidth, h: ix.cfg.codedHeight, tried: [] }; // what was picked (shown in the log)
       const startAt = t => { const k = ix.keys; let lo = 0, hi = k.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (ix.pts[k[m]] <= t) lo = m; else hi = m - 1; } return k[lo]; }; // the last key frame at or before t
       const ping = G => { if (G.wait) { const w = G.wait; G.wait = null; w(); } };
       const kill = G => {
@@ -4282,28 +4287,47 @@
       // reads the file in pieces and feeds the decoder; at most 4 finished pictures wait for the painter and 6 samples wait in the decoder (a hardware decoder has few buffers)
       const pump = async (G, i) => {
         try {
-          const full = () => G.q.length >= 4 || G.dec.decodeQueueSize > 6;
-          while (i < ix.n && !G.dead && !G.err) {
-            let j = i; while (j + 1 < ix.n && j - i < 63 && ix.off[j] + ix.size[j] === ix.off[j + 1] && ix.off[j + 1] + ix.size[j + 1] - ix.off[i] < 2 * 1048576) j++;
-            const start = ix.off[i], bytes = new Uint8Array(await file.slice(start, ix.off[j] + ix.size[j]).arrayBuffer());
-            for (let k = i; k <= j; k++) {
+          const full = () => G.q.length >= 6 || G.dec.decodeQueueSize > 12;
+          // one piece of the file (up to 64 samples / 2 MB in a row); it is read in the background so the decoder never waits for the disk
+          const grab = a => {
+            let j = a; while (j + 1 < ix.n && j - a < 63 && ix.off[j] + ix.size[j] === ix.off[j + 1] && ix.off[j + 1] + ix.size[j + 1] - ix.off[a] < 2 * 1048576) j++;
+            const start = ix.off[a], pr = file.slice(start, ix.off[j] + ix.size[j]).arrayBuffer(); pr.catch(() => {});
+            return { a, j, start, pr };
+          };
+          let nx = i < ix.n ? grab(i) : null;
+          while (nx && !G.dead && !G.err) {
+            const pc = nx, bytes = new Uint8Array(await pc.pr);
+            nx = pc.j + 1 < ix.n ? grab(pc.j + 1) : null;
+            for (let k = pc.a; k <= pc.j; k++) {
               while (full() && !G.dead && !G.err) await new Promise(r => { G.room = r; setTimeout(r, 15); });
               if (G.dead || G.err) return;
-              const o = ix.off[k] - start;
+              const o = ix.off[k] - pc.start;
               G.dec.decode(new EncodedVideoChunk({ type: ix.key[k] ? 'key' : 'delta', timestamp: Math.round((ix.pts[k] + 1) * 1e6), data: bytes.subarray(o, o + ix.size[k]) }));
             }
-            i = j + 1;
           }
           if (!G.dead && !G.err) { await G.dec.flush(); if (!G.dead && !G.err) { G.ended = true; ping(G); } }
         } catch (e) { if (!G.dead) { G.err = e; ping(G); } }
       };
-      const begin = t => {
+      const begin = (t, c) => {
         const G = { q: [], ended: false, err: null, wait: null, room: null, dead: false, dec: null, skip: t - 1e-4 };
         G.dec = new VideoDecoder({
           output: f => { if (G.dead || f.timestamp / 1e6 - 1 < G.skip) { try { f.close(); } catch (e) { /* closed */ } return; } G.q.push(f); ping(G); },
           error: e => { if (!G.dead) { G.err = e; ping(G); } }
         });
-        G.dec.configure(cfg); pump(G, startAt(t)); return G;
+        try { G.dec.addEventListener('dequeue', () => { if (G.room) { const r = G.room; G.room = null; r(); } }); } catch (e) { /* the feeder then polls every 15 ms */ }
+        G.dec.configure(c || cfg); pump(G, startAt(t)); return G;
+      };
+      // speed test: how many pictures a second this decoder config really gives (first n pictures, the start-up of the first one not counted)
+      const bench = async (c, n) => {
+        const G = begin(0, c), t0 = performance.now(); let got = 0, t1 = 0, t2 = 0;
+        try {
+          while (got < n && !G.err && performance.now() - t0 < 8000) {
+            if (G.q.length) { const f = G.q.shift(); try { f.close(); } catch (e) { /* closed */ } got++; t2 = performance.now(); if (got === 1) t1 = t2; if (G.room) { const r = G.room; G.room = null; r(); } continue; }
+            if (G.ended) break;
+            await new Promise(r => { G.wait = r; setTimeout(r, 1000); });
+          }
+        } finally { kill(G); }
+        return got > 4 ? (got - 1) * 1000 / Math.max(t2 - t1, 1) : 0;
       };
       const api = {
         n: ix.n,
@@ -4320,6 +4344,13 @@
         },
         close() { closed = true; kill(cur); cur = null; }
       };
+      for (const c of cands) { // the first decoder is tested; the other one only when the first is not clearly fast (150+ pictures a second)
+        if (info.fps >= 150) break;
+        let fps = 0; try { fps = await bench(c.cfg, 45); } catch (e) { fps = 0; }
+        info.tried.push(c.nm + ' ' + Math.round(fps) + ' fps');
+        if ((!info.fps && fps > 0) || fps > info.fps * 1.2) { info.fps = fps; info.name = c.nm; cfg = c.cfg; }
+      }
+      api.info = info;
       try { const f = await api.next(); if (!f) throw new Error('ဗီဒီယို test decode မအောင်မြင်ပါ'); f.close(); } catch (e) { api.close(); throw e; } // fail NOW (before the sound is made), not at the end
       return api;
     }
@@ -4413,6 +4444,10 @@
       // paint() wants a <video>: the decoded picture is copied onto this canvas, which carries videoWidth / videoHeight like a <video> does (same idea as the Auto Freeze picture)
       TR.src = () => { const f = TR.cur; if (f) { const fw = f.displayWidth, fh = f.displayHeight; if (pcv.width !== fw || pcv.height !== fh) { pcv.width = fw; pcv.height = fh; } pcx.drawImage(f, 0, 0, fw, fh); pcv.videoWidth = fw; pcv.videoHeight = fh; } return pcv; };
       log('Turbo render: ဗီဒီယိုကို video decoder (WebCodecs) နဲ့ frame တိုင်း ဆက်တိုက် decode လုပ်မည်');
+      if (TR.info) {
+        log('Turbo render decoder: ' + TR.info.name + (TR.info.fps ? ' · ≈' + Math.round(TR.info.fps) + ' fps' : '') + ' · မူရင်းဗီဒီယို ' + TR.info.w + '×' + TR.info.h + (TR.info.tried.length > 1 ? ' (စမ်းကြည့်ချက်: ' + TR.info.tried.join(' · ') + ')' : ''));
+        if (TR.info.fps && TR.info.fps < FPS * 1.3) log('ℹ ဒီဖုန်းရဲ့ video decoder က ဒီဗီဒီယိုကို ≈' + Math.round(TR.info.fps) + ' fps ပဲ decode လုပ်နိုင်လို့ Turbo render က real-time နီးပါးပဲ မြန်နိုင်ပါတယ် (ဗီဒီယိုရဲ့ resolution / bitrate မြင့်လေ နှေးလေ)');
+      }
     }
     const plan = ST.plan, cues = ST.cues, last = plan[plan.length - 1], total = last ? last.o + last.len : 1;
     if (!plan.length) throw new Error('plan မရှိပါ');
