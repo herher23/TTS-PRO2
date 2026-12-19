@@ -4021,19 +4021,18 @@
     }
     throw new Error('mp4-muxer load မရပါ (' + ((last && last.message) || last) + ')');
   }
-  async function fastPickCodecs(W, H, BR, AB, turbo) {
+  async function fastPickCodecs(W, H, BR, AB) {
     if (!window.VideoEncoder || !window.AudioEncoder || !window.VideoFrame || !window.AudioData) throw new Error('ဒီ browser မှာ WebCodecs မရှိပါ');
     if (!('requestVideoFrameCallback' in HTMLVideoElement.prototype)) throw new Error('ဒီ browser မှာ requestVideoFrameCallback မရှိပါ');
     const big = W * H > 1280 * 736, names = FAST.fps > 30 ? ['avc1.64002a', 'avc1.4d002a', 'avc1.42002a'] : big ? ['avc1.640028', 'avc1.4d0028', 'avc1.42002a'] : ['avc1.64001f', 'avc1.4d001f', 'avc1.42001f']; // 50 / 60 fps needs H.264 level 4.2
     let vcfg = null;
+    // Prefer a hardware encoder and realtime latency on phones. If this browser cannot
+    // support that exact combination, retry the same codec without the preference.
     for (const codec of names) {
       const base = { codec, width: W, height: H, bitrate: BR, framerate: FAST.fps, avc: { format: 'avc' } };
-      // Turbo only: ask the browser for its hardware encoder and low-latency path first.
-      // If this device/browser does not support those hints, retry the original compatible config.
-      const attempts = turbo ? [Object.assign({}, base, { hardwareAcceleration: 'prefer-hardware', latencyMode: 'realtime' }), Object.assign({}, base, { hardwareAcceleration: 'prefer-hardware' }), base] : [base];
-      for (const c of attempts) {
-        try { const r = await VideoEncoder.isConfigSupported(c); if (r && r.supported) { vcfg = c; break; } }
-        catch (e) { /* try the next supported encoder configuration */ }
+      const tries = [Object.assign({}, base, { hardwareAcceleration: 'prefer-hardware', latencyMode: 'realtime' }), Object.assign({}, base, { hardwareAcceleration: 'prefer-hardware' }), base];
+      for (const c of tries) {
+        try { const r = await VideoEncoder.isConfigSupported(c); if (r && r.supported) { vcfg = c; break; } } catch (e) { /* try the next supported configuration */ }
       }
       if (vcfg) break;
     }
@@ -4281,12 +4280,14 @@
       // reads the file in pieces and feeds the decoder; at most 4 finished pictures wait for the painter and 6 samples wait in the decoder (a hardware decoder has few buffers)
       const pump = async (G, i) => {
         try {
+          // Keep a modest decoded-frame buffer so the hardware decoder can work
+          // ahead while Canvas paints and the encoder consumes the previous frame.
           const full = () => G.q.length >= 8 || G.dec.decodeQueueSize > 12;
           while (i < ix.n && !G.dead && !G.err) {
-            let j = i; while (j + 1 < ix.n && j - i < 63 && ix.off[j] + ix.size[j] === ix.off[j + 1] && ix.off[j + 1] + ix.size[j + 1] - ix.off[i] < 2 * 1048576) j++;
+            let j = i; while (j + 1 < ix.n && j - i < 127 && ix.off[j] + ix.size[j] === ix.off[j + 1] && ix.off[j + 1] + ix.size[j + 1] - ix.off[i] < 4 * 1048576) j++;
             const start = ix.off[i], bytes = new Uint8Array(await file.slice(start, ix.off[j] + ix.size[j]).arrayBuffer());
             for (let k = i; k <= j; k++) {
-              while (full() && !G.dead && !G.err) await new Promise(r => { G.room = r; setTimeout(r, 4); });
+              while (full() && !G.dead && !G.err) await new Promise(r => { G.room = r; setTimeout(r, 15); });
               if (G.dead || G.err) return;
               const o = ix.off[k] - start;
               G.dec.decode(new EncodedVideoChunk({ type: ix.key[k] ? 'key' : 'delta', timestamp: Math.round((ix.pts[k] + 1) * 1e6), data: bytes.subarray(o, o + ix.size[k]) }));
@@ -4405,7 +4406,7 @@
     prog('Fast render · ပြင်ဆင်နေသည်', null, 'encoder / ဖောင့် စစ်နေသည်'); pv.pause();
     await loadFont(S.subFont); for (const id of new Set([...S.items.filter(x => x.type === 'text').map(x => x.font || 'def'), ...S.coverTexts.map(x => x.font)])) await loadFont(id); await document.fonts.ready;
     const L = { 480: 854, 720: 1280, 1080: 1920 }[S.size], [W, H] = dims(L), BR = vBits(W, H), AB = qOf().ab;
-    const M = await fastLoadMuxer(), { vcfg, acfg } = await fastPickCodecs(W, H, BR, AB, turbo);
+    const M = await fastLoadMuxer(), { vcfg, acfg } = await fastPickCodecs(W, H, BR, AB);
     if (turbo) {
       TR = FASTCTL.tr = await turboMp4.open(ST.file);
       const pcv = document.createElement('canvas'), pcx = pcv.getContext('2d'); TR.cur = null;
@@ -4450,12 +4451,14 @@
     };
     const pvKeep = (c, m) => { try { if (m && m.decoderConfig) pvCfg = m.decoderConfig; const d = new Uint8Array(c.byteLength); c.copyTo(d); pvBuf.push({ type: c.type, ts: c.timestamp, dur: c.duration, d }); if (c.type === 'key') pvTrim(c.timestamp); } catch (e) { /* the clip is optional */ } };
     try {
-      venc = new VideoEncoder({ output: (c, m) => { mux.addVideoChunk(c, m); pvKeep(c, m); }, error: e => { encErr = e; fin = true; } }); venc.configure(vcfg);
-      log(NM + ': ' + W + '×' + H + ' · ' + (BR / 1e6).toFixed(1) + ' Mbps · ' + vcfg.codec + ' (WebCodecs)' + (turbo ? ' · Hardware encode preference' + (vcfg.hardwareAcceleration === 'prefer-hardware' ? ' ON' : ' fallback') + (vcfg.latencyMode === 'realtime' ? ' · Low latency' : '') : ''));
+      // Turbo has no pause/partial-preview mode. Do not copy every encoded chunk
+      // into a second in-memory preview buffer: that duplicate copy costs CPU and RAM.
+      venc = new VideoEncoder({ output: (c, m) => { mux.addVideoChunk(c, m); if (!turbo) pvKeep(c, m); }, error: e => { encErr = e; fin = true; } }); venc.configure(vcfg);
+      log(NM + ': ' + W + '×' + H + ' · ' + (BR / 1e6).toFixed(1) + ' Mbps · ' + vcfg.codec + ' (WebCodecs)' + (vcfg.hardwareAcceleration ? ' · Hardware encoder preference ' + vcfg.hardwareAcceleration : ' · encoder default'));
       try { wake = await navigator.wakeLock.request('screen'); } catch (e) { /* optional */ }
       let fi = 0; const intro = S.cover ? +S.coverDur : 0, nIntro = intro ? Math.round(intro * FPS) : 0, introT = nIntro / FPS;
       const pushFrame = () => { const f = new VideoFrame(cv, { timestamp: Math.round(fi * 1e6 / FPS), duration: Math.round(1e6 / FPS) }); venc.encode(f, { keyFrame: fi % (FPS * 5) === 0 }); f.close(); fi++; };
-      const drain = async () => { if (venc.encodeQueueSize <= 6) return; if (!turbo) v.pause(); while (venc.encodeQueueSize > 2 && !encErr) await new Promise(r => setTimeout(r, 5)); if (!turbo && !fin && !stopped && !paused) await v.play().catch(() => {}); };
+      const drain = async () => { if (venc.encodeQueueSize <= 10) return; if (!turbo) v.pause(); while (venc.encodeQueueSize > 6 && !encErr) await new Promise(r => setTimeout(r, 5)); if (!turbo && !fin && !stopped && !paused) await v.play().catch(() => {}); };
       if (nIntro) { drawCover(g, W, H); for (let i = 0; i < nIntro; i++) { pushFrame(); if (venc.encodeQueueSize > 8) await new Promise(r => setTimeout(r, 10)); if (encErr) throw encErr; } }
       // ---- the pictures: the source video plays faster than real time, every presented frame is painted and encoded at its OUTPUT time ----
       const rateOf = p => (p.vb - p.va) / Math.max(p.len, 1e-6), setRate = p => { v.playbackRate = clamp(rateOf(p) * (+S.fastBoost || FAST.boost), 0.0625, 16); };
