@@ -4018,6 +4018,7 @@
   // ---- Fast render (beta): WebCodecs (VideoEncoder + AudioEncoder) + mp4-muxer. NOT real-time: frames are encoded as soon as they are painted. ----
   // The old "Start render" above is untouched. Anything that goes wrong here (no WebCodecs / no AAC encoder / muxer not loadable / out of memory ...) falls back to it automatically.
   const FAST = { fps: 30, boost: 2, sr: 44100, mux: ['https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.js', 'https://unpkg.com/mp4-muxer@5.1.3/build/mp4-muxer.js'] };
+  const TURBO_MIN_FPS = 120; // Turbo render is used only when the decoder speed test shows at least this many pictures a second (otherwise Fast render is faster)
   const FASTCTL = { userStop: false, cancel: null, pvUrl: null, tr: null }; // userStop = Stop was pressed while the pictures were made · cancel = abort the sound / finishing part
   let fastMux = null;
   async function fastLoadMuxer() {
@@ -4451,7 +4452,7 @@
     rbtn.disabled = true;
     try { await fastRender(noV, keep, spans, true); } catch (err) { failed = err; } finally { sbtn.disabled = true; if (FASTCTL.tr) { try { FASTCTL.tr.close(); } catch (e) { /* closed */ } FASTCTL.tr = null; } }
     if (failed && !failed.fastCancel && !FASTCTL.userStop) { // Turbo could not read / decode this video (or broke down): the same settings, made with Fast render
-      log('⚠ Turbo render မရပါ (' + ((failed && failed.message) || failed) + ') — Fast render နဲ့ အလိုအလျောက် ပြောင်းထုတ်မည်');
+      if (failed && failed.turboSlow) log('ℹ ' + failed.message); else log('⚠ Turbo render မရပါ (' + ((failed && failed.message) || failed) + ') — Fast render နဲ့ အလိုအလျောက် ပြောင်းထုတ်မည်');
       failed = null; try { await fastRender(noV, keep, spans, false); } catch (err) { failed = err; } finally { sbtn.disabled = true; }
     }
     rbtn.disabled = false;
@@ -4481,6 +4482,9 @@
       // paint() wants a <video>: the decoded picture is copied onto this canvas, which carries videoWidth / videoHeight like a <video> does (same idea as the Auto Freeze picture)
       TR.src = () => { const f = TR.cur; if (f) { const fw = f.displayWidth, fh = f.displayHeight; if (pcv.width !== fw || pcv.height !== fh) { pcv.width = fw; pcv.height = fh; } pcx.drawImage(f, 0, 0, fw, fh); pcv.videoWidth = fw; pcv.videoHeight = fh; } return pcv; };
       log('Turbo render: ဗီဒီယိုကို video decoder (WebCodecs) နဲ့ frame တိုင်း ဆက်တိုက် decode လုပ်မည်');
+      if (TR.info && TR.info.fps && TR.info.fps < TURBO_MIN_FPS) { // measured: this decoder is too slow for Turbo to beat Fast render
+        const se = new Error('ဒီဖုန်းရဲ့ video decoder က ≈' + Math.round(TR.info.fps) + ' fps ပဲ (Turbo ကို ' + TURBO_MIN_FPS + ' fps နဲ့အထက် လိုပါတယ်) — Fast render က ဒီဖုန်းမှာ ပိုမြန်လို့ Fast render နဲ့ ထုတ်မည်'); se.turboSlow = true; throw se;
+      }
       prog('Turbo render · ပြင်ဆင်နေသည်', null, 'encoder speed စမ်းနေသည် (စက္ကန့်အနည်းငယ်)');
       try {
         const ep = await turboPickEncoder(vcfg, W, H, FPS); vcfg = ep.cfg;
