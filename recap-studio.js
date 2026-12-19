@@ -4021,11 +4021,22 @@
     }
     throw new Error('mp4-muxer load မရပါ (' + ((last && last.message) || last) + ')');
   }
-  async function fastPickCodecs(W, H, BR, AB) {
+  async function fastPickCodecs(W, H, BR, AB, turbo) {
     if (!window.VideoEncoder || !window.AudioEncoder || !window.VideoFrame || !window.AudioData) throw new Error('ဒီ browser မှာ WebCodecs မရှိပါ');
     if (!('requestVideoFrameCallback' in HTMLVideoElement.prototype)) throw new Error('ဒီ browser မှာ requestVideoFrameCallback မရှိပါ');
-    const big = W * H > 1280 * 736, names = FAST.fps > 30 ? ['avc1.64002a', 'avc1.4d002a', 'avc1.42002a'] : big ? ['avc1.640028', 'avc1.4d0028', 'avc1.42002a'] : ['avc1.64001f', 'avc1.4d001f', 'avc1.42001f']; // 50 / 60 fps needs H.264 level 4.2 let vcfg = null;
-    for (const codec of names) { const c = { codec, width: W, height: H, bitrate: BR, framerate: FAST.fps, avc: { format: 'avc' } }; try { const r = await VideoEncoder.isConfigSupported(c); if (r && r.supported) { vcfg = c; break; } } catch (e) { /* try the next profile */ } }
+    const big = W * H > 1280 * 736, names = FAST.fps > 30 ? ['avc1.64002a', 'avc1.4d002a', 'avc1.42002a'] : big ? ['avc1.640028', 'avc1.4d0028', 'avc1.42002a'] : ['avc1.64001f', 'avc1.4d001f', 'avc1.42001f']; // 50 / 60 fps needs H.264 level 4.2
+    let vcfg = null;
+    for (const codec of names) {
+      const base = { codec, width: W, height: H, bitrate: BR, framerate: FAST.fps, avc: { format: 'avc' } };
+      // Turbo only: ask the browser for its hardware encoder and low-latency path first.
+      // If this device/browser does not support those hints, retry the original compatible config.
+      const attempts = turbo ? [Object.assign({}, base, { hardwareAcceleration: 'prefer-hardware', latencyMode: 'realtime' }), Object.assign({}, base, { hardwareAcceleration: 'prefer-hardware' }), base] : [base];
+      for (const c of attempts) {
+        try { const r = await VideoEncoder.isConfigSupported(c); if (r && r.supported) { vcfg = c; break; } }
+        catch (e) { /* try the next supported encoder configuration */ }
+      }
+      if (vcfg) break;
+    }
     if (!vcfg) throw new Error('H.264 encoder မရပါ (' + W + '×' + H + ')');
     const acfg = { codec: 'mp4a.40.2', sampleRate: FAST.sr, numberOfChannels: 2, bitrate: AB}; let ok = false; try { const r = await AudioEncoder.isConfigSupported(acfg); ok = !!(r && r.supported); } catch (e) { /* no */ }
     if (!ok) throw new Error('AAC audio encoder မရပါ');
@@ -4270,12 +4281,12 @@
       // reads the file in pieces and feeds the decoder; at most 4 finished pictures wait for the painter and 6 samples wait in the decoder (a hardware decoder has few buffers)
       const pump = async (G, i) => {
         try {
-          const full = () => G.q.length >= 4 || G.dec.decodeQueueSize > 6;
+          const full = () => G.q.length >= 8 || G.dec.decodeQueueSize > 12;
           while (i < ix.n && !G.dead && !G.err) {
             let j = i; while (j + 1 < ix.n && j - i < 63 && ix.off[j] + ix.size[j] === ix.off[j + 1] && ix.off[j + 1] + ix.size[j + 1] - ix.off[i] < 2 * 1048576) j++;
             const start = ix.off[i], bytes = new Uint8Array(await file.slice(start, ix.off[j] + ix.size[j]).arrayBuffer());
             for (let k = i; k <= j; k++) {
-              while (full() && !G.dead && !G.err) await new Promise(r => { G.room = r; setTimeout(r, 15); });
+              while (full() && !G.dead && !G.err) await new Promise(r => { G.room = r; setTimeout(r, 4); });
               if (G.dead || G.err) return;
               const o = ix.off[k] - start;
               G.dec.decode(new EncodedVideoChunk({ type: ix.key[k] ? 'key' : 'delta', timestamp: Math.round((ix.pts[k] + 1) * 1e6), data: bytes.subarray(o, o + ix.size[k]) }));
@@ -4394,7 +4405,7 @@
     prog('Fast render · ပြင်ဆင်နေသည်', null, 'encoder / ဖောင့် စစ်နေသည်'); pv.pause();
     await loadFont(S.subFont); for (const id of new Set([...S.items.filter(x => x.type === 'text').map(x => x.font || 'def'), ...S.coverTexts.map(x => x.font)])) await loadFont(id); await document.fonts.ready;
     const L = { 480: 854, 720: 1280, 1080: 1920 }[S.size], [W, H] = dims(L), BR = vBits(W, H), AB = qOf().ab;
-    const M = await fastLoadMuxer(), { vcfg, acfg } = await fastPickCodecs(W, H, BR, AB);
+    const M = await fastLoadMuxer(), { vcfg, acfg } = await fastPickCodecs(W, H, BR, AB, turbo);
     if (turbo) {
       TR = FASTCTL.tr = await turboMp4.open(ST.file);
       const pcv = document.createElement('canvas'), pcx = pcv.getContext('2d'); TR.cur = null;
@@ -4440,7 +4451,7 @@
     const pvKeep = (c, m) => { try { if (m && m.decoderConfig) pvCfg = m.decoderConfig; const d = new Uint8Array(c.byteLength); c.copyTo(d); pvBuf.push({ type: c.type, ts: c.timestamp, dur: c.duration, d }); if (c.type === 'key') pvTrim(c.timestamp); } catch (e) { /* the clip is optional */ } };
     try {
       venc = new VideoEncoder({ output: (c, m) => { mux.addVideoChunk(c, m); pvKeep(c, m); }, error: e => { encErr = e; fin = true; } }); venc.configure(vcfg);
-      log(NM + ': ' + W + '×' + H + ' · ' + (BR / 1e6).toFixed(1) + ' Mbps · ' + vcfg.codec + ' (WebCodecs)');
+      log(NM + ': ' + W + '×' + H + ' · ' + (BR / 1e6).toFixed(1) + ' Mbps · ' + vcfg.codec + ' (WebCodecs)' + (turbo ? ' · Hardware encode preference' + (vcfg.hardwareAcceleration === 'prefer-hardware' ? ' ON' : ' fallback') + (vcfg.latencyMode === 'realtime' ? ' · Low latency' : '') : ''));
       try { wake = await navigator.wakeLock.request('screen'); } catch (e) { /* optional */ }
       let fi = 0; const intro = S.cover ? +S.coverDur : 0, nIntro = intro ? Math.round(intro * FPS) : 0, introT = nIntro / FPS;
       const pushFrame = () => { const f = new VideoFrame(cv, { timestamp: Math.round(fi * 1e6 / FPS), duration: Math.round(1e6 / FPS) }); venc.encode(f, { keyFrame: fi % (FPS * 5) === 0 }); f.close(); fi++; };
