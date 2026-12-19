@@ -2916,6 +2916,7 @@
     const period = tw + fs * 3, ph = ((t * spd) % period + period) % period, base = right ? ph - period : -ph; // repeat mode: copies follow each other
     for (let L = base; L < W; L += period) { if (L + tw < 0) continue; draw(L); }
   }
+  const BLURC = { c: null }; // small scratch canvas for the blurred background
   function paint(g, W, H, v, o) {
     const fz = fzSource(v, o.t); if (fz) v = fz.src; // Auto Freeze: during a freeze the held picture is drawn instead of the moving video
     const vw = v.videoWidth, vh = v.videoHeight; if (!vw) return;
@@ -2927,7 +2928,14 @@
     const fm = fuMotion(o.t), s2 = (S.fill === 'crop' ? Math.max(W / sw, H / sh) : Math.min(W / sw, H / sh)) * S.zoom / 100 * fm.z * (fz ? fz.z : 1);
     const fcx = W / 2 + S.mx / 100 * W + fm.px * W, fcy = H / 2 + S.my / 100 * H + fm.py * H, fw = vw * s2, fh = vh * s2;
     const covered = !ang && fw >= W - 0.01 && fh >= H - 0.01 && Math.abs(fcx - W / 2) <= (fw - W) / 2 + 0.01 && Math.abs(fcy - H / 2) <= (fh - H) / 2 + 0.01;
-    if (S.fill === 'blur' && !covered) { g.fillStyle = /^#[0-9a-f]{6}$/i.test(S.fillBg) ? S.fillBg : '#000'; g.fillRect(0, 0, W, H); g.fillStyle = '#000'; const br = W * (Number.isFinite(+S.fillBlur) ? clamp(+S.fillBlur, 1, 100) : 50) / 600, s = Math.max(W / sw, H / sh) * (1 + Math.abs(+S.rotf || 0) / 60) * (1 + 6 * br / Math.min(W, H)); g.filter = (f ? f + ' ' : '') + `blur(${br.toFixed(1)}px)`; g.globalAlpha = Number.isFinite(+S.fillOp) ? clamp(+S.fillOp, 0, 100) / 100 : 1; putRot(W / 2, H / 2, s); g.globalAlpha = 1; }
+    if (S.fill === 'blur' && !covered) { g.fillStyle = /^#[0-9a-f]{6}$/i.test(S.fillBg) ? S.fillBg : '#000'; g.fillRect(0, 0, W, H); g.fillStyle = '#000'; const br = W * (Number.isFinite(+S.fillBlur) ? clamp(+S.fillBlur, 1, 100) : 50) / 600, s = Math.max(W / sw, H / sh) * (1 + Math.abs(+S.rotf || 0) / 60) * (1 + 6 * br / Math.min(W, H)); const bop = Number.isFinite(+S.fillOp) ? clamp(+S.fillOp, 0, 100) / 100 : 1, kb = clamp(4 / Math.max(br, 0.01), 0.125, 1);
+      if (kb < 1) { // a strong blur hides the detail anyway: the picture is blurred at a small size and stretched back (same look, a fraction of the time)
+        const bw = Math.max(8, Math.round(W * kb)), bh = Math.max(8, Math.round(H * kb)), bk = bw / W, bc = BLURC.c || (BLURC.c = document.createElement('canvas'));
+        if (bc.width !== bw || bc.height !== bh) { bc.width = bw; bc.height = bh; }
+        const b2 = bc.getContext('2d'); b2.setTransform(1, 0, 0, 1, 0, 0); b2.globalAlpha = 1; b2.filter = 'none'; b2.clearRect(0, 0, bw, bh);
+        b2.filter = (f ? f + ' ' : '') + `blur(${(br * bk).toFixed(2)}px)`; b2.translate(bw / 2, bh / 2); if (ang) b2.rotate(ang); b2.drawImage(v, -vw * s * bk / 2, -vh * s * bk / 2, vw * s * bk, vh * s * bk); b2.filter = 'none'; b2.setTransform(1, 0, 0, 1, 0, 0);
+        g.filter = 'none'; g.globalAlpha = bop; g.drawImage(bc, 0, 0, bw, bh, 0, 0, W, H); g.globalAlpha = 1;
+      } else { g.filter = (f ? f + ' ' : '') + `blur(${br.toFixed(1)}px)`; g.globalAlpha = bop; putRot(W / 2, H / 2, s); g.globalAlpha = 1; } }
     else if (S.fill === 'image' && !covered && S.fillImg && S.fillImg.naturalWidth) { const im = S.fillImg, iw = im.naturalWidth, ih = im.naturalHeight, ik = Math.max(W / iw, H / ih); g.filter = f || 'none'; g.drawImage(im, (W - iw * ik) / 2, (H - ih * ik) / 2, iw * ik, ih * ik); }
     g.filter = f || 'none';
     const flip = o.mirror || (S.fu === '1' && S.fuMir === '1');
@@ -4447,7 +4455,7 @@
       log(NM + ': ' + W + '×' + H + ' · ' + (BR / 1e6).toFixed(1) + ' Mbps · ' + vcfg.codec + ' (WebCodecs)');
       try { wake = await navigator.wakeLock.request('screen'); } catch (e) { /* optional */ }
       let fi = 0; const intro = S.cover ? +S.coverDur : 0, nIntro = intro ? Math.round(intro * FPS) : 0, introT = nIntro / FPS;
-      const PERF = { dec: 0, paint: 0, push: 0, enc: 0 }; // where the time goes (shown in the log when the render is done)
+      const PERF = { dec: 0, copy: 0, paint: 0, push: 0, enc: 0 }, pf = x => (x / Math.max(fi - nIntro, 1)).toFixed(0); // where the time goes (shown in the log when the render is done)
       const pushFrame = () => { const tq = performance.now(); const f = new VideoFrame(cv, { timestamp: Math.round(fi * 1e6 / FPS), duration: Math.round(1e6 / FPS) }); venc.encode(f, { keyFrame: fi % (FPS * 5) === 0 }); f.close(); fi++; PERF.push += performance.now() - tq; };
       const drain = async () => { if (venc.encodeQueueSize <= 6) return; const td = performance.now(); if (!turbo) v.pause(); while (venc.encodeQueueSize > 2 && !encErr) await new Promise(r => { const wk = () => { try { venc.removeEventListener('dequeue', wk); } catch (e) { /* gone */ } r(); }; try { venc.addEventListener('dequeue', wk); } catch (e) { /* polling only */ } setTimeout(wk, 5); }); PERF.enc += performance.now() - td; if (!turbo && !fin && !stopped && !paused) await v.play().catch(() => {}); };
       if (nIntro) { drawCover(g, W, H); for (let i = 0; i < nIntro; i++) { pushFrame(); if (venc.encodeQueueSize > 8) await new Promise(r => setTimeout(r, 10)); if (encErr) throw encErr; } }
@@ -4459,7 +4467,7 @@
       const cueAt = o => S.sub === '1' ? cues.find(x => o >= x.a && o < x.b) : null;
       const shoot = async o => {
         const cap = Math.min(o, total); if ((fi - nIntro) / FPS > cap + 1e-9) return;
-        const cu = cueAt(o); if (fv) await fbSeek(fv, o); if (lav) { const lt = laAt(o); if (lt >= 0) await laSeek(lav, lt); } const tp = performance.now(); paint(g, W, H, turbo ? TR.src() : v, { mirror: mirrorAt(Math.max(pi, 0)), text: cu ? cu.text : '', sel: false, t: Math.max(o, 0), p: cu ? (o - cu.a) / Math.max(cu.b - cu.a, 1e-6) : 0, fv, lav, la: 'seek' }); PERF.paint += performance.now() - tp;
+        const cu = cueAt(o); if (fv) await fbSeek(fv, o); if (lav) { const lt = laAt(o); if (lt >= 0) await laSeek(lav, lt); } const tc = performance.now(); const srcImg = turbo ? TR.src() : v; PERF.copy += performance.now() - tc; const tp = performance.now(); paint(g, W, H, srcImg, { mirror: mirrorAt(Math.max(pi, 0)), text: cu ? cu.text : '', sel: false, t: Math.max(o, 0), p: cu ? (o - cu.a) / Math.max(cu.b - cu.a, 1e-6) : 0, fv, lav, la: 'seek' }); PERF.paint += performance.now() - tp;
         while ((fi - nIntro) / FPS <= cap + 1e-9) { await drain(); if (encErr) throw encErr; pushFrame(); }
       };
       const step = async m => {
@@ -4474,7 +4482,7 @@
         lastO = o; noteSeg(m, o);
         const vol = volAt(m), talk = keep ? inSpan(spans, e) : false, key = vol + '|' + talk; if (key !== evKey) { evKey = key; ev.push({ o, vol, talk }); }
         await shoot(o);
-        const now = performance.now(); if (now - lastUi > 300 && !paused) { lastUi = now; const sp = o / Math.max((now - t00) / 1000, 0.1); prog(NM + ' · Step 5', clamp(o / total, 0, 1), fmtT(Math.max(o, 0)) + ' / ' + fmtT(total) + ' · ×' + sp.toFixed(1) + ' အမြန်'); }
+        const now = performance.now(); if (now - lastUi > 300 && !paused) { lastUi = now; const sp = o / Math.max((now - t00) / 1000, 0.1); prog(NM + ' · Step 5', clamp(o / total, 0, 1), fmtT(Math.max(o, 0)) + ' / ' + fmtT(total) + ' · ×' + sp.toFixed(1) + ' အမြန်' + ' · ms/frame: decode ' + pf(PERF.dec) + ' · copy ' + pf(PERF.copy) + ' · paint ' + pf(PERF.paint) + ' · push ' + pf(PERF.push) + ' · enc ' + pf(PERF.enc)); }
       };
       setRate(plan[0]); const s0 = e2s(plan[0].va);
       if (!turbo && Math.abs(v.currentTime - s0) > 0.01) await new Promise(ok => { v.onseeked = () => { v.onseeked = null; ok(); }; v.currentTime = s0; });
@@ -4585,7 +4593,7 @@
       if (ST.cues.length) dlBtn(lk, 'SRT (ဗီဒီယိုအချိန်) ဒေါင်းလုဒ်', () => new Blob([x_toSrt(ST.cues)], { type: 'text/plain;charset=utf-8' }), 'subtitles-video-time.srt');
       const secs = (performance.now() - t00) / 1000;
       mark(5); autoSaveEdit('Output video ကို History ထဲ auto သိမ်းနေသည်'); prog('Step 5 · ' + NM + ' ✓', 1, (vblob.size / 1048576).toFixed(1) + ' MB · ' + fmtT(secs) + ' ကြာ'); log('✓ ' + NM + ' ပြီး — ' + fmtT(outSec) + ' video ကို ' + fmtT(secs) + ' နဲ့ ထုတ်ပြီး');
-      log('ℹ ' + NM + ' အချိန်ခွဲခြမ်း (frame ' + fi + ' ခု · စုစုပေါင်း ' + secs.toFixed(1) + 's): decode စောင့် ' + (PERF.dec / 1000).toFixed(1) + 's · paint ' + (PERF.paint / 1000).toFixed(1) + 's · encoder ထဲထည့် ' + (PERF.push / 1000).toFixed(1) + 's · encoder စောင့် ' + (PERF.enc / 1000).toFixed(1) + 's (ကျန်တာ = အသံ ရောတာ / ဖိုင်ပေါင်းတာ)');
+      log('ℹ ' + NM + ' အချိန်ခွဲခြမ်း (frame ' + fi + ' ခု · စုစုပေါင်း ' + secs.toFixed(1) + 's): decode စောင့် ' + (PERF.dec / 1000).toFixed(1) + 's · copy ' + (PERF.copy / 1000).toFixed(1) + 's · paint ' + (PERF.paint / 1000).toFixed(1) + 's · encoder ထဲထည့် ' + (PERF.push / 1000).toFixed(1) + 's · encoder စောင့် ' + (PERF.enc / 1000).toFixed(1) + 's (ကျန်တာ = အသံ ရောတာ / ဖိုင်ပေါင်းတာ)');
     } finally {
       fin = true; if (TR) { try { TR.close(); } catch (e) { /* closed */ } TR = null; FASTCTL.tr = null; }
       try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) { /* gone */ }
