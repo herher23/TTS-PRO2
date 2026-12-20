@@ -217,7 +217,7 @@ const Mp4Split = (function () {
 
   // copy a lazy (file-backed) Blob into a plain in-memory Blob, 8 MB at a time, so the browser's download
   // never has to re-read the original file; any read problem shows up here as a clear error message
-  async function materialize(blob, shouldStop) {
+  async function materialize(blob, shouldStop, onBytes) {
     const STEP = 8 * 1048576, parts = []; let got = 0;
     for (let o = 0; o < blob.size; o += STEP) {
       if (shouldStop && shouldStop()) throw new Error('ရပ်လိုက်သည်');
@@ -226,7 +226,7 @@ const Mp4Split = (function () {
         try { buf = await blob.slice(o, Math.min(o + STEP, blob.size)).arrayBuffer(); break; }
         catch (e) { if (t >= 3 || !e || e.name !== 'NotReadableError') throw e; await new Promise(r => setTimeout(r, 500 * (t + 1) * (t + 1))); }
       }
-      parts.push(buf); got += buf.byteLength;
+      parts.push(buf); got += buf.byteLength; if (onBytes) onBytes(buf.byteLength);
     }
     if (got !== blob.size) throw new Error('ဖတ်ရသည့် byte မညီပါ (' + got + ' / ' + blob.size + ')');
     return new Blob(parts, { type: blob.type || 'video/mp4' });
@@ -260,76 +260,156 @@ if (typeof window !== 'undefined') window.Mp4Split = Mp4Split;
   const pad = (n, w) => String(n).padStart(w, '0');
   const clock = s => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return (h ? h + ':' + pad(m, 2) : m) + ':' + pad(s % 60, 2); };
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const mb = n => n >= 1073741824 ? (n / 1073741824).toFixed(2) + ' GB' : Math.round(n / 1048576) + ' MB';
 
   root.innerHTML = `
   <style>
-    #episodeView .ep-wrap{max-width:720px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
-    #episodeView .ep-card{padding:16px;display:flex;flex-direction:column;gap:12px}
-    #episodeView .ep-card h3{font-size:12px;letter-spacing:.14em;color:var(--mute);font-weight:700;text-transform:uppercase}
-    #episodeView video{width:100%;max-height:300px;border-radius:16px;background:#000}
-    #episodeView .ep-drop{border:2px dashed var(--tline);border-radius:16px;padding:26px 12px;text-align:center;color:var(--mute);cursor:pointer;background:var(--tint)}
-    #episodeView .ep-drop i{font-size:26px;color:var(--b1);display:block;margin-bottom:6px}
-    #episodeView label.ep-l{display:flex;flex-direction:column;gap:5px;font-size:12.5px;color:var(--mute);font-weight:600}
+    #episodeView{--e-bg:#120d0c;--e-card:#1c1513;--e-card2:#251b18;--e-line:#33261f;--e-ink:#f6eeea;--e-mute:#a99a93;--e-a:#ff5a2a;--e-b:#e5262d;--e-grad:linear-gradient(135deg,#e5262d,#ff7a1a)}
+    #episodeView [hidden]{display:none!important}
+    #episodeView .ep-app{max-width:520px;margin:0 auto;background:radial-gradient(120% 60% at 50% 0,#3a1b12 0,var(--e-bg) 60%);color:var(--e-ink);border-radius:24px;padding:18px 16px 22px;display:flex;flex-direction:column;gap:14px;min-height:62vh;border:1px solid var(--e-line);font-family:Inter,'Padauk',sans-serif}
+    #episodeView .ep-top{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px}
+    #episodeView .ep-top i{opacity:.8}
+    #episodeView .ep-btn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:54px;border:0;border-radius:16px;background:var(--e-grad);color:#fff;font-weight:700;font-size:17px;cursor:pointer;width:100%;box-shadow:0 10px 26px rgba(229,38,45,.32)}
+    #episodeView .ep-btn:disabled{opacity:.4;box-shadow:none;cursor:not-allowed}
+    #episodeView .ep-btn.ghost{background:var(--e-card2);box-shadow:none;border:1px solid var(--e-line);font-size:14px;min-height:46px;color:var(--e-ink)}
+    #episodeView .ep-btn.sm{min-height:34px;width:auto;padding:0 14px;font-size:13px;border-radius:999px;box-shadow:none}
+    #episodeView .ep-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+    #episodeView .ep-hero{display:flex;flex-direction:column;align-items:center;text-align:center;gap:12px;padding-top:6px}
+    #episodeView .ep-fan{position:relative;width:260px;height:230px;margin-bottom:4px}
+    #episodeView .ep-ph{position:absolute;bottom:0;width:112px;height:200px;border-radius:20px;border:3px solid #3b2c26;box-shadow:0 14px 30px rgba(0,0,0,.5)}
+    #episodeView .ep-ph.a{left:10px;transform:rotate(-9deg);background:linear-gradient(#3b4a8f,#1b1f4d 55%,#6b2c1c)}
+    #episodeView .ep-ph.c{right:10px;transform:rotate(9deg);background:linear-gradient(#2c7a52,#173f30 55%,#3c1f16)}
+    #episodeView .ep-ph.b{left:74px;z-index:2;height:215px;background:linear-gradient(#b8452a,#5b1d17 55%,#1c0d0b);display:flex;align-items:center;justify-content:center}
+    #episodeView .ep-ph.b i{width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.22);display:flex;align-items:center;justify-content:center;font-style:normal;font-size:24px}
+    #episodeView .ep-hero h2{font-size:26px;font-weight:800;color:#ff8a3d;line-height:1.2}
+    #episodeView .ep-hero p{font-size:14px;color:var(--e-mute)}
+    #episodeView .ep-feat{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:100%}
+    #episodeView .ep-feat div{background:var(--e-card);border:1px solid var(--e-line);border-radius:14px;padding:12px 6px;font-size:12px;color:var(--e-mute);display:flex;flex-direction:column;gap:6px;align-items:center}
+    #episodeView .ep-feat b{color:var(--e-ink);font-size:13px}
+    #episodeView .ep-feat i{color:var(--e-a);font-size:16px}
+    #episodeView video{width:100%;max-height:260px;border-radius:16px;background:#000}
+    #episodeView .ep-card{background:var(--e-card);border:1px solid var(--e-line);border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:12px}
+    #episodeView .ep-card h3{font-size:12px;letter-spacing:.08em;color:var(--e-mute);font-weight:700}
+    #episodeView label.ep-l{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--e-mute);font-weight:600}
+    #episodeView label.ep-l input{background:transparent;color:var(--e-ink);border:1.5px solid var(--e-line);border-radius:12px;padding:12px;font-size:16px;outline:0;width:100%;box-sizing:border-box;min-width:0}
+    #episodeView label.ep-l input:focus{border-color:var(--e-a)}
     #episodeView .ep-chips{display:flex;flex-wrap:wrap;gap:8px}
-    #episodeView .ep-chip{min-height:38px!important;padding:0 16px;border-radius:999px!important;background:var(--tint)!important;color:var(--ink)!important;border:1px solid var(--line)!important;box-shadow:none!important}
-    #episodeView .ep-chip.on{background:var(--grad)!important;color:#fff!important;border:0!important}
-    #episodeView .ep-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-    #episodeView .ep-info{font-size:13px;color:var(--mute);line-height:1.6}
-    #episodeView .ep-info b{color:var(--ink)}
-    #episodeView .ep-bar{height:8px;border-radius:99px;background:var(--tint2);overflow:hidden}
-    #episodeView .ep-bar i{display:block;height:100%;width:0;background:var(--grad);transition:width .25s}
-    #episodeView .ep-list{max-height:260px;overflow:auto;display:flex;flex-direction:column;gap:6px;font-size:13px}
-    #episodeView .ep-item{display:flex;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:12px;background:var(--tint)}
-    #episodeView .ep-item.ok em{color:#16a34a}#episodeView .ep-item.err em{color:#dc2626}#episodeView .ep-item em{font-style:normal;font-weight:600}
-    #episodeView .ep-note{font-size:12.5px;color:var(--mute);text-align:center}
-    html[data-theme] #episodeView #epGo,html[data-theme] #episodeView #epStop,html[data-theme] #episodeView #epChange,html[data-theme] #episodeView .ep-item button{display:flex;align-items:center;justify-content:center;gap:8px;font-weight:700;border:0!important;color:#fff!important;cursor:pointer}
-    html[data-theme] #episodeView #epGo{background:var(--grad)!important;min-height:54px;border-radius:999px!important;font-size:17px;box-shadow:0 8px 22px rgba(229,50,45,.35)!important}
-    html[data-theme] #episodeView #epStop{background:linear-gradient(135deg,#7f1d1d,#dc2626)!important;min-height:54px;border-radius:999px!important;box-shadow:0 8px 22px rgba(220,38,38,.3)!important}
-    html[data-theme] #episodeView #epChange{background:transparent!important;color:var(--b2)!important;border:1.5px solid var(--b2)!important;border-radius:999px!important;padding:0 18px;min-height:38px}
-    html[data-theme] #episodeView .ep-item button{background:var(--grad)!important;border-radius:999px!important;padding:0 14px}
-    html[data-theme] #episodeView #epGo:disabled,html[data-theme] #episodeView #epStop:disabled{opacity:.4;box-shadow:none!important;cursor:not-allowed}
-    #episodeView .ep-chk{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--ink)}
+    #episodeView .ep-chip{min-height:34px;padding:0 14px;border-radius:999px;background:var(--e-card2);color:var(--e-ink);border:1px solid var(--e-line);font-size:13px;cursor:pointer}
+    #episodeView .ep-chip.on{background:var(--e-grad);border-color:transparent;color:#fff}
+    #episodeView .ep-chk{display:flex;gap:8px;align-items:flex-start;font-size:13px;color:var(--e-ink)}
+    #episodeView .ep-info{font-size:13px;color:var(--e-mute);line-height:1.6}
+    #episodeView .ep-info b{color:var(--e-ink)}
+    #episodeView .ep-note{font-size:12px;color:var(--e-mute);text-align:center}
+    #episodeView .ep-cut{display:flex;flex-direction:column;align-items:center;gap:14px;padding-top:4px}
+    #episodeView .ep-tag{display:inline-flex;align-items:center;gap:8px;font-weight:700}
+    #episodeView .ep-tag i{width:9px;height:9px;border-radius:50%;background:var(--e-a);display:inline-block}
+    #episodeView .ep-gauge{position:relative;width:170px;height:210px;border-radius:50px;background:var(--e-card);border:3px solid #3b2c26;overflow:hidden}
+    #episodeView .ep-gauge i{position:absolute;left:0;right:0;bottom:0;height:0;background:linear-gradient(#ff7a1a,#e5262d);transition:height .3s}
+    #episodeView .ep-gauge div{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:38px;font-weight:800}
+    #episodeView .ep-gauge small{font-size:13px;font-weight:600;opacity:.85}
+    #episodeView .ep-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:100%}
+    #episodeView .ep-stats div{background:var(--e-card);border:1px solid var(--e-line);border-radius:14px;padding:10px 6px;text-align:center;font-size:11.5px;color:var(--e-mute)}
+    #episodeView .ep-stats b{display:block;color:var(--e-ink);font-size:16px;margin-bottom:2px}
+    #episodeView .ep-part{width:100%;background:var(--e-card);border:1px solid var(--e-line);border-radius:14px;padding:12px;font-size:13px}
+    #episodeView .ep-part .bar{height:5px;border-radius:9px;background:var(--e-card2);margin-top:8px;overflow:hidden}
+    #episodeView .ep-part .bar i{display:block;height:100%;width:0;background:var(--e-grad);transition:width .25s}
+    #episodeView .ep-dots{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+    #episodeView .ep-dots b{min-width:24px;height:24px;border-radius:50%;background:var(--e-card2);color:var(--e-mute);font-size:12px;display:flex;align-items:center;justify-content:center}
+    #episodeView .ep-dots b.on{background:var(--e-grad);color:#fff}
+    #episodeView .ep-dots b.ok{background:#16a34a;color:#fff}
+    #episodeView .ep-dots b.err{background:#dc2626;color:#fff}
+    #episodeView .ep-ready{display:flex;align-items:center;gap:12px;font-size:21px;font-weight:800}
+    #episodeView .ep-ring{width:46px;height:46px;border-radius:50%;border:3px solid var(--e-a);display:flex;align-items:center;justify-content:center;color:var(--e-a);font-size:20px}
+    #episodeView .ep-ring.ok{background:var(--e-grad);color:#fff;border-color:transparent}
+    #episodeView .ep-list{display:flex;flex-direction:column;gap:8px;max-height:340px;overflow:auto}
+    #episodeView .ep-item{display:flex;align-items:center;gap:10px;padding:10px;border-radius:14px;background:var(--e-card);border:1px solid var(--e-line)}
+    #episodeView .ep-thumb{flex:0 0 74px;height:56px;border-radius:10px;background:var(--e-grad);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#fff}
+    #episodeView .ep-item .t{flex:1;min-width:0;font-size:13px}
+    #episodeView .ep-item .t b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    #episodeView .ep-item .t span{color:var(--e-mute);font-size:12px}
+    #episodeView .ep-item.err .t span{color:#f87171}
+    #episodeView .ep-item.ok .t span.st{color:#4ade80}
   </style>
-  <main class="relative z-20 w-full mx-auto flex-grow"><div class="ep-wrap">
-    <div class="holo-glass ep-card">
-      <h3><i class="fa-solid fa-film"></i> Video</h3>
-      <div id="epDrop" class="ep-drop" tabindex="0"><i class="fa-solid fa-circle-plus"></i><b>Video ရွေးရန် (နှိပ်ပါ)</b><div style="font-size:12.5px;margin-top:4px">MP4 / MOV / M4V · ၉ နာရီလောက် ရှည်တာလည်း ရပါတယ်</div></div>
-      <input id="epFile" type="file" accept="video/mp4,video/quicktime,.mp4,.mov,.m4v" hidden>
-      <div id="epPreview" hidden>
+  <main class="relative z-20 w-full mx-auto flex-grow"><div class="ep-app">
+
+    <!-- 1. pick -->
+    <section id="epPick" class="ep-hero">
+      <div class="ep-fan"><div class="ep-ph a"></div><div class="ep-ph c"></div><div class="ep-ph b"><i>+</i></div></div>
+      <h2>One video.<br>Many episodes.</h2>
+      <p>ဗီဒီယိုတစ်ခုကို စက္ကန့်ပိုင်းအတွင်း အပိုင်းလိုက် ဖြတ်ပါ</p>
+      <button id="epDrop" type="button" class="ep-btn"><i class="fa-solid fa-film"></i> Choose from Gallery</button>
+      <div class="ep-feat">
+        <div><i class="fa-solid fa-circle-check"></i><b>Same quality</b>re-encode မလုပ်</div>
+        <div><i class="fa-solid fa-bolt"></i><b>Very fast</b>စက္ကန့်ပိုင်း</div>
+        <div><i class="fa-solid fa-download"></i><b>Each part saved</b>အပိုင်းတိုင်း သိမ်း</div>
+      </div>
+      <div class="ep-note">MP4 / MOV / M4V · ၉ နာရီလောက် ရှည်တာလည်း ရပါတယ်</div>
+    </section>
+    <input id="epFile" type="file" accept="video/mp4,video/quicktime,.mp4,.mov,.m4v" hidden>
+
+    <!-- 2. edit -->
+    <section id="epEdit" hidden style="display:flex;flex-direction:column;gap:14px">
+      <div class="ep-top"><i class="fa-solid fa-scissors"></i> Episode Maker</div>
+      <div>
         <video id="epVideo" controls playsinline preload="metadata"></video>
         <div class="ep-info" style="margin-top:8px"><b id="epName"></b><br>ကြာချိန် <b id="epDur">-</b> · <span id="epSize"></span></div>
-        <button id="epChange" type="button" style="margin-top:8px;align-self:flex-end">Change video</button>
+        <button id="epChange" type="button" class="ep-btn ghost sm" style="margin-top:8px;margin-left:auto">Change video</button>
       </div>
-    </div>
-
-    <div class="holo-glass ep-card">
-      <h3><i class="fa-solid fa-scissors"></i> Split</h3>
-      <label class="ep-l">Title (ဖိုင်နာမည်)<input id="epTitle" type="text" class="w-full p-2.5" placeholder="ဥပမာ - MyMovie"></label>
-      <label class="ep-l">Minutes (အပိုင်းတစ်ခုကြာချိန်)<input id="epMin" type="number" class="w-full p-2.5" value="5" min="1" max="120" step="1" inputmode="numeric"></label>
-      <div class="ep-chips" id="epChips">${PRESETS.map(m => `<button type="button" class="ep-chip${m === 5 ? ' on' : ''}" data-m="${m}">${m} မိနစ်</button>`).join('')}</div>
-      <div class="ep-row">
-        <label class="ep-l">စတင်မည့် အပိုင်း (EP)<input id="epFrom" type="number" class="w-full p-2.5" value="1" min="1" step="1" inputmode="numeric"></label>
-        <label class="ep-l">ဆုံးမည့် အပိုင်း (အားလုံးဆို ဗလာ)<input id="epTo" type="number" class="w-full p-2.5" placeholder="အားလုံး" min="1" step="1" inputmode="numeric"></label>
+      <div class="ep-card">
+        <h3>SPLIT</h3>
+        <label class="ep-l">Title<input id="epTitle" type="text" placeholder="ဥပမာ - MyMovie"></label>
+        <label class="ep-l">Minutes (အပိုင်းတစ်ခုကြာချိန်)<input id="epMin" type="number" value="5" min="1" max="120" step="1" inputmode="numeric"></label>
+        <div class="ep-chips" id="epChips">${PRESETS.map(m => `<button type="button" class="ep-chip${m === 5 ? ' on' : ''}" data-m="${m}">${m} မိနစ်</button>`).join('')}</div>
+        <div class="ep-two">
+          <label class="ep-l">စတင်မည့် EP<input id="epFrom" type="number" value="1" min="1" step="1" inputmode="numeric"></label>
+          <label class="ep-l">ဆုံးမည့် EP<input id="epTo" type="number" placeholder="အားလုံး" min="1" step="1" inputmode="numeric"></label>
+        </div>
+        <label class="ep-chk"><input id="epMerge" type="checkbox" checked> နောက်ဆုံးအပိုင်း တိုနေရင် (တစ်ဝက်အောက်) ရှေ့အပိုင်းနဲ့ ပေါင်းမည်</label>
+        <label class="ep-chk"><input id="epAuto" type="checkbox" checked> တစ်ပိုင်းပြီးတိုင်း အလိုအလျောက် ဒေါင်းလုဒ်လုပ်မည်</label>
+        <div id="epPlan" class="ep-info">Video ရွေးပါ။</div>
       </div>
-      <label class="ep-chk"><input id="epMerge" type="checkbox" checked> နောက်ဆုံးအပိုင်း တိုနေရင် (တစ်ဝက်အောက်) ရှေ့အပိုင်းနဲ့ ပေါင်းမည်</label>
-      <label class="ep-chk"><input id="epAuto" type="checkbox" checked> တစ်ပိုင်းပြီးတိုင်း အလိုအလျောက် ဒေါင်းလုဒ်လုပ်မည်</label>
-      <div id="epPlan" class="ep-info">Video ရွေးပါ။</div>
-    </div>
-
-    <div class="holo-glass ep-card">
-      <div style="display:flex;gap:10px">
-        <button id="epGo" type="button" disabled style="flex:1;font-size:16px"><i class="fa-solid fa-scissors"></i> Cutter</button>
-        <button id="epStop" type="button" disabled style="min-width:90px"><i class="fa-solid fa-stop"></i> STOP</button>
-      </div>
+      <button id="epGo" type="button" class="ep-btn" disabled><i class="fa-solid fa-scissors"></i> Cutter</button>
+      <div id="epHint" class="ep-info" style="text-align:center" hidden></div>
       <div class="ep-note">Splits without re-encoding. (Keyframe နား ဖြတ်သောကြောင့် အပိုင်းတိုင်း စက္ကန့်အနည်းငယ် ကွာနိုင်)</div>
-      <div id="epProg" hidden><div class="ep-bar"><i id="epBar"></i></div><div id="epStatus" class="ep-info" style="margin-top:6px"></div></div>
+    </section>
+
+    <!-- 3. cutting -->
+    <section id="epRun" hidden class="ep-cut">
+      <div class="ep-tag"><i></i> Cutting</div>
+      <div class="ep-gauge"><i id="epFill"></i><div><span id="epPct">0%</span><small id="epSub">Starting...</small></div></div>
+      <div class="ep-stats">
+        <div><b id="epEl">0:00</b>Elapsed</div>
+        <div><b id="epMbs">0 MB</b>Saved</div>
+        <div><b id="epSpd">-</b>Speed</div>
+      </div>
+      <div class="ep-part"><span id="epPartT">Part 1</span><div class="bar"><i id="epPartBar"></i></div></div>
+      <div class="ep-dots" id="epDots"></div>
+      <div id="epStatus" class="ep-info" style="text-align:center"></div>
+      <button id="epStop" type="button" class="ep-btn ghost"><i class="fa-solid fa-stop"></i> Cancel</button>
+    </section>
+
+    <!-- 4. result -->
+    <section id="epDone" hidden style="display:flex;flex-direction:column;gap:14px">
+      <div class="ep-top"><i class="fa-solid fa-scissors"></i> Episode Maker</div>
+      <div class="ep-ready"><div class="ep-ring" id="epRing"><i class="fa-solid fa-check"></i></div><span id="epReady">0 episodes ready</span></div>
+      <div class="ep-stats">
+        <div><b id="epTotal">-</b>Total</div>
+        <div><b id="epSizeAll">-</b>Size</div>
+        <div><b id="epTook">-</b>Took</div>
+      </div>
       <div id="epList" class="ep-list"></div>
-    </div>
+      <div id="epDoneNote" class="ep-info" style="text-align:center"></div>
+      <button id="epAll" type="button" class="ep-btn"><i class="fa-solid fa-download"></i> Download all</button>
+      <div class="ep-two">
+        <button id="epAnother" type="button" class="ep-btn ghost"><i class="fa-solid fa-scissors"></i> Cut another</button>
+        <button id="epAgain" type="button" class="ep-btn ghost"><i class="fa-solid fa-pen"></i> Edit again</button>
+      </div>
+    </section>
   </div></main>`;
 
-
   // ---------- state ----------
-  let file = null, model = null, objUrl = '', running = false, stopFlag = false, parsing = false, segCache = null;
+  let file = null, model = null, objUrl = '', running = false, stopFlag = false, parsing = false, segCache = null, results = [];
+  const show = id => { ['epPick', 'epEdit', 'epRun', 'epDone'].forEach(s => { $('#' + s).hidden = s !== id; }); window.scrollTo && window.scrollTo(0, 0); };
 
   const minutes = () => Math.max(1, Math.min(120, Math.floor(Number($('#epMin').value) || 0)));
   const plan = () => {
@@ -352,52 +432,64 @@ if (typeof window !== 'undefined') window.Mp4Split = Mp4Split;
   async function setFile(f) {
     if (!f || running) return;
     if (objUrl) URL.revokeObjectURL(objUrl);
-    file = f; model = null; segCache = null; $('#epList').innerHTML = ''; $('#epProg').hidden = true;
+    file = f; model = null; segCache = null; results = []; $('#epList').innerHTML = ''; $('#epHint').hidden = true;
     objUrl = URL.createObjectURL(f);
     $('#epVideo').src = objUrl;
-    $('#epDrop').hidden = true; $('#epPreview').hidden = false;
-    $('#epName').textContent = f.name; $('#epSize').textContent = f.size >= 1073741824 ? (f.size / 1073741824).toFixed(2) + ' GB' : (f.size / 1048576).toFixed(0) + ' MB';
+    show('epEdit');
+    $('#epName').textContent = f.name; $('#epSize').textContent = mb(f.size);
     $('#epDur').textContent = '...';
     if (!$('#epTitle').value.trim()) $('#epTitle').value = f.name.replace(/\.[^.]+$/, '').replace(/[\\/:*?"<>|]+/g, '_').slice(0, 60);
     parsing = true; $('#epPlan').textContent = 'Video ဖိုင်ကို စစ်နေသည်...'; refresh();
     try { model = await Mp4Split.parse(f); $('#epDur').textContent = clock(model.duration); }
-    catch (e) { $('#epDur').textContent = 'မဖတ်နိုင်'; $('#epPlan').innerHTML = '<b style="color:#dc2626">' + esc(msg(e)) + '</b>'; }
+    catch (e) { $('#epDur').textContent = 'မဖတ်နိုင်'; $('#epPlan').innerHTML = '<b style="color:#f87171">' + esc(msg(e)) + '</b>'; }
     parsing = false; refresh();
   }
   $('#epDrop').addEventListener('click', () => $('#epFile').click());
-  $('#epDrop').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') $('#epFile').click(); });
   $('#epChange').addEventListener('click', () => { if (!running) $('#epFile').click(); });
   $('#epFile').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; setFile(f); });
   $('#epChips').addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (b) { $('#epMin').value = b.dataset.m; refresh(); } });
   ['#epMin', '#epFrom', '#epTo'].forEach(s => $(s).addEventListener('input', refresh));
   $('#epMerge').addEventListener('change', refresh);
 
-  // ---------- cutting ----------
+  // ---------- saving ----------
   const save = (blob, name) => { const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = name; a.style.display = 'none'; document.body.appendChild(a); a.click(); setTimeout(() => { a.remove(); URL.revokeObjectURL(u); }, 45000); };
-  // Download button on every row (also in auto mode) so a failed episode can be saved again by hand.
-  // The data is copied into memory when the button is pressed, then handed to the browser's downloader.
-  const addDl = (row, blob, name) => {
-    const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Download'; b.style.minHeight = '30px';
-    b.onclick = async () => {
-      if (b.disabled) return; b.disabled = true; b.textContent = '...';
-      try { save(await Mp4Split.materialize(blob), name); rowState(row, 'ok', '✓ ' + (blob.size / 1048576).toFixed(0) + ' MB'); }
-      catch (e) { rowState(row, 'err', '✗ ' + (notReadable(e) ? 'ဖိုင်ဖတ်မရ' : msg(e))); if (notReadable(e)) { $('#epProg').hidden = false; $('#epStatus').textContent = READ_HINT; } }
-      b.disabled = false; b.textContent = 'Download';
-    };
-    row.appendChild(b);
-  };
-  const addRow = text => { const d = document.createElement('div'); d.className = 'ep-item'; d.innerHTML = `<span>${esc(text)}</span><em>...</em>`; $('#epList').appendChild(d); $('#epList').scrollTop = 1e9; return d; };
-  const rowState = (d, cls, t) => { d.className = 'ep-item ' + cls; d.querySelector('em').textContent = t; };
+  // result card: Download button on every episode (also in auto mode) so a failed episode can be saved again by hand.
+  function addCard(r) {
+    const d = document.createElement('div'); d.className = 'ep-item ' + (r.err ? 'err' : 'ok');
+    d.innerHTML = `<div class="ep-thumb"><span>EP ${pad(r.i, 2)}</span><span>${clock(r.seg.end - r.seg.start)}</span></div>
+      <div class="t"><b>${esc(r.name)}</b><span>${clock(r.seg.start)} → ${clock(r.seg.end)}</span> <span class="st">${r.err ? '' : '✓ ' + mb(r.blob.size)}</span>${r.err ? '<br><span>✗ ' + esc(r.err) + '</span>' : ''}</div>`;
+    if (r.blob) {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'ep-btn sm'; b.textContent = 'Download';
+      b.onclick = async () => {
+        if (b.disabled) return; b.disabled = true; b.textContent = '...';
+        try { save(await Mp4Split.materialize(r.blob), r.name); d.classList.remove('err'); d.classList.add('ok'); }
+        catch (e) { $('#epDoneNote').textContent = notReadable(e) ? READ_HINT : msg(e); }
+        b.disabled = false; b.textContent = 'Download';
+      };
+      d.appendChild(b);
+    }
+    $('#epList').appendChild(d);
+  }
   const tick = () => new Promise(r => setTimeout(r, 30));
 
+  // ---------- cutting ----------
   async function run() {
     if (running || !file || !model) return;
-    running = true; stopFlag = false; $('#epStop').disabled = false; $('#epList').innerHTML = ''; $('#epProg').hidden = false; $('#epBar').style.width = '0';
-    refresh();
+    running = true; stopFlag = false; results = [];
+    $('#epList').innerHTML = ''; $('#epDoneNote').textContent = ''; $('#epStop').disabled = false;
+    $('#epFill').style.height = '0'; $('#epPct').textContent = '0%'; $('#epSub').textContent = 'Starting...'; $('#epPartBar').style.width = '0';
+    $('#epEl').textContent = '0:00'; $('#epMbs').textContent = '0 MB'; $('#epSpd').textContent = '-';
+    show('epRun'); refresh();
     const say = t => { $('#epStatus').textContent = t; };
     const segs = plan(), [from, to] = range(segs), total = to - from + 1;
     const title = ($('#epTitle').value.trim() || 'Episode').replace(/[\\/:*?"<>|]+/g, '_'), auto = $('#epAuto').checked, w = segs.length > 99 ? 3 : 2;
-    let ok = 0, lost = false;
+    const t0 = Date.now(); let ok = 0, lost = false, doneBytes = 0, planBytes = 0;
+    $('#epDots').innerHTML = ''; for (let i = from; i <= to; i++) { const b = document.createElement('b'); b.textContent = i; b.dataset.i = i; $('#epDots').appendChild(b); }
+    const dot = (i, c) => { const b = $('#epDots').querySelector('[data-i="' + i + '"]'); if (b) b.className = c; };
+    const clockTimer = setInterval(() => { $('#epEl').textContent = clock((Date.now() - t0) / 1000); }, 500);
+    const setPct = (pct, sub) => { $('#epFill').style.height = pct + '%'; $('#epPct').textContent = Math.round(pct) + '%'; if (sub) $('#epSub').textContent = sub; };
+    const finish = () => { clearInterval(clockTimer); running = false; $('#epStop').disabled = true; refresh(); };
+
     say('Video ဖိုင်ကို ဖတ်လို့ရမရ စစ်နေသည်...');
     let pr = await probeFile(file);
     // A read that fails right away is sometimes only short-lived (Android re-opens the file a moment later), so wait and
@@ -408,36 +500,70 @@ if (typeof window !== 'undefined') window.Mp4Split = Mp4Split;
       pr = await probeFile(file);
     }
     if (pr.bad) {
-      say(stopFlag ? 'ရပ်လိုက်ပါပြီ' : READ_HINT + '\nစစ်ချက်: ' + pr.line);
-      running = false; $('#epStop').disabled = true; refresh();
+      finish(); show('epEdit');
+      $('#epHint').hidden = false; $('#epHint').textContent = stopFlag ? 'ရပ်လိုက်ပါပြီ' : READ_HINT + '\nစစ်ချက်: ' + pr.line;
       return;
     }
-    for (let i = from; i <= to && !stopFlag; i++) {
-      const s = segs[i - 1], name = title + '_EP' + pad(i, w) + '.mp4', row = addRow(name + ' (' + clock(s.start) + ' → ' + clock(s.end) + ')');
-      say('EP' + pad(i, w) + ' ဖြတ်နေသည်... (' + (i - from + 1) + '/' + total + ')');
+    // build every episode first (instant: they are lazy slices of the source), so progress can be counted in bytes
+    const items = [];
+    for (let i = from; i <= to; i++) {
+      const s = segs[i - 1], name = title + '_EP' + pad(i, w) + '.mp4'; let blob = null, err = '';
+      try { blob = Mp4Split.cut(model, file, s); planBytes += blob.size; } catch (e) { err = msg(e); }
+      items.push({ i, seg: s, name, blob, err });
+    }
+    for (let k = 0; k < items.length && !stopFlag; k++) {
+      const it = items[k], n = k + 1;
+      $('#epPartT').textContent = 'Part ' + n + ' of ' + total + ' · EP' + pad(it.i, w) + ' · ' + clock(it.seg.start) + ' – ' + clock(it.seg.end);
+      $('#epPartBar').style.width = '0'; dot(it.i, 'on');
+      say('EP' + pad(it.i, w) + ' ဖြတ်နေသည်... (' + n + '/' + total + ')');
       await tick();
-      let blob = null;
+      if (it.err) { dot(it.i, 'err'); results.push(it); continue; }
       try {
-        blob = Mp4Split.cut(model, file, s);
         if (auto) {
-          say('EP' + pad(i, w) + ' ဖုန်းထဲ သိမ်းနေသည်... (' + (i - from + 1) + '/' + total + ')');
-          const mem = await Mp4Split.materialize(blob, () => stopFlag);
-          save(mem, name);
+          say('EP' + pad(it.i, w) + ' ဖုန်းထဲ သိမ်းနေသည်... (' + n + '/' + total + ')');
+          let mine = 0;
+          const mem = await Mp4Split.materialize(it.blob, () => stopFlag, got => {
+            mine += got; doneBytes += got;
+            const sec = Math.max(0.2, (Date.now() - t0) / 1000);
+            setPct(planBytes ? Math.min(99, doneBytes / planBytes * 100) : 0, n + ' / ' + total);
+            $('#epMbs').textContent = mb(doneBytes) ; $('#epSpd').textContent = (doneBytes / 1048576 / sec).toFixed(0) + ' MB/s';
+            $('#epPartBar').style.width = Math.round(mine / it.blob.size * 100) + '%';
+          });
+          save(mem, it.name);
           await new Promise(r => setTimeout(r, Math.max(1500, Math.round(mem.size / 1048576) * 40)));
+        } else {
+          setPct(n / total * 100, n + ' / ' + total); $('#epPartBar').style.width = '100%';
         }
-        rowState(row, 'ok', '✓ ' + (blob.size / 1048576).toFixed(0) + ' MB');
-        addDl(row, blob, name);
-        ok++;
+        dot(it.i, 'ok'); ok++; results.push(it);
       } catch (e) {
-        rowState(row, 'err', '✗ ' + (notReadable(e) ? 'ဖိုင်ဖတ်မရ' : msg(e))); if (blob) addDl(row, blob, name);
+        it.err = notReadable(e) ? 'ဖိုင်ဖတ်မရ' : msg(e); dot(it.i, 'err'); results.push(it);
         if (notReadable(e)) { lost = true; stopFlag = true; }
       }
-      $('#epBar').style.width = Math.round((i - from + 1) / total * 100) + '%';
     }
-    say(lost ? READ_HINT : stopFlag ? 'ရပ်လိုက်ပါပြီ — ' + ok + ' ပိုင်း ပြီးခဲ့သည်' : 'ပြီးပါပြီ ✓ ' + ok + ' ပိုင်း' + (auto ? ' (Download folder ထဲ ကြည့်ပါ — မရောက်ရင် အပိုင်းတစ်ခုချင်း Download ခလုတ်နှိပ်ပါ)' : ''));
-    running = false; $('#epStop').disabled = true; refresh();
+    const took = (Date.now() - t0) / 1000; finish();
+    setPct(100, 'Done');
+    results.forEach(addCard);
+    $('#epReady').textContent = ok + (ok === 1 ? ' episode ready' : ' episodes ready');
+    $('#epRing').className = 'ep-ring' + (ok && ok === total ? ' ok' : '');
+    $('#epTotal').textContent = clock(results.reduce((a, r) => a + (r.seg.end - r.seg.start), 0));
+    $('#epSizeAll').textContent = mb(results.reduce((a, r) => a + (r.blob ? r.blob.size : 0), 0));
+    $('#epTook').textContent = took < 60 ? Math.max(1, Math.round(took)) + ' s' : clock(took);
+    $('#epDoneNote').textContent = lost ? READ_HINT : stopFlag ? 'ရပ်လိုက်ပါပြီ — ' + ok + ' ပိုင်း ပြီးခဲ့သည်' : (auto ? 'Download folder ထဲ ကြည့်ပါ — မရောက်ရင် အပိုင်းတစ်ခုချင်း Download နှိပ်ပါ' : 'အပိုင်းတစ်ခုချင်း Download နှိပ်ပါ');
+    show('epDone');
   }
   $('#epGo').addEventListener('click', run);
   $('#epStop').addEventListener('click', () => { stopFlag = true; $('#epStatus').textContent = 'ရပ်နေသည်...'; });
+  $('#epAll').addEventListener('click', async () => {
+    const b = $('#epAll'); if (b.disabled) return; b.disabled = true;
+    for (const r of results) {
+      if (!r.blob) continue;
+      try { save(await Mp4Split.materialize(r.blob), r.name); await new Promise(x => setTimeout(x, 1500)); }
+      catch (e) { $('#epDoneNote').textContent = notReadable(e) ? READ_HINT : msg(e); break; }
+    }
+    b.disabled = false;
+  });
+  $('#epAgain').addEventListener('click', () => { show('epEdit'); refresh(); });
+  $('#epAnother').addEventListener('click', () => { if (objUrl) { URL.revokeObjectURL(objUrl); objUrl = ''; } file = null; model = null; segCache = null; results = []; $('#epTitle').value = ''; $('#epVideo').removeAttribute('src'); show('epPick'); });
+  show('epPick');
   refresh();
 })();
