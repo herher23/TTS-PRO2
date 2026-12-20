@@ -251,7 +251,38 @@ const Mp4Split = (function () {
     return new Blob(parts, { type: blob.type || 'video/mp4' });
   }
 
-  return { parse, segments, cut, materialize };
+  // Save an episode WITHOUT holding it in memory: the service worker (sw.js) reads the source file piece by piece and
+  // streams it to the browser's downloader. Throws code 'NOSW' when no (new) service worker is controlling the page.
+  async function streamSave(blob, name, shouldStop, onBytes) {
+    const plan = blob._plan, nosw = () => { const e = new Error('service worker မရှိ'); e.code = 'NOSW'; return e; };
+    if (!plan || typeof navigator === 'undefined' || !navigator.serviceWorker || !navigator.serviceWorker.controller) throw nosw();
+    const reg = await navigator.serviceWorker.getRegistration(); if (!reg) throw nosw();
+    const id = Math.random().toString(36).slice(2) + Date.now().toString(36), ch = new MessageChannel();
+    const ready = await new Promise(res => {
+      const t = setTimeout(() => res(false), 2000);
+      ch.port1.onmessage = ev => { if (ev.data && ev.data.t === 'ready') { clearTimeout(t); res(true); } };
+      try { navigator.serviceWorker.controller.postMessage({ type: 'ep-job', id, name, size: blob.size, head: plan.head, slices: plan.slices, file: plan.file }, [ch.port2]); } catch (e) { clearTimeout(t); res(false); }
+    });
+    if (!ready) throw nosw();
+    return new Promise((resolve, reject) => {
+      let last = 0, first = false, ping, stopT, firstT, fr = null;
+      const end = (fn, v) => { clearTimeout(firstT); clearInterval(ping); clearInterval(stopT); ch.port1.onmessage = null; setTimeout(() => { if (fr) fr.remove(); }, 1500); fn(v); };
+      ch.port1.onmessage = ev => {
+        const m = ev.data || {};
+        if (m.t === 'prog') { first = true; if (onBytes) onBytes(m.n - last); last = m.n; }
+        else if (m.t === 'done') end(resolve, true);
+        else if (m.t === 'err') { const e = new Error(m.msg || 'stream error'); e.name = m.name || 'Error'; if (m.offset != null) e.offset = m.offset; end(reject, e); }
+      };
+      ping = setInterval(() => { try { ch.port1.postMessage('ping'); } catch (e) { /* ignore */ } }, 8000); // keeps the worker awake
+      stopT = setInterval(() => { if (shouldStop && shouldStop()) { try { ch.port1.postMessage('cancel'); } catch (e) { /* ignore */ } end(reject, new Error('ရပ်လိုက်သည်')); } }, 400);
+      firstT = setTimeout(() => { if (!first) end(reject, new Error('Download မစပါ — Chrome က ဒေါင်းလုဒ် ခွင့်ပြုချက် တောင်းနေနိုင်ပါတယ်')); }, 90000);
+      // a hidden iframe (not <a download>, which skips the service worker) so the request goes through sw.js
+      fr = document.createElement('iframe'); fr.style.display = 'none'; fr.setAttribute('aria-hidden', 'true');
+      fr.src = reg.scope + '__epdl/' + id + '/' + encodeURIComponent(name); document.body.appendChild(fr);
+    });
+  }
+
+  return { parse, segments, cut, materialize, streamSave };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = Mp4Split;
 if (typeof window !== 'undefined') window.Mp4Split = Mp4Split;
@@ -487,13 +518,20 @@ if (typeof window !== 'undefined') window.Mp4Split = Mp4Split;
       const b = document.createElement('button'); b.type = 'button'; b.className = 'ep-btn sm'; b.textContent = 'Download';
       b.onclick = async () => {
         if (b.disabled) return; b.disabled = true; b.textContent = '...';
-        try { save(await Mp4Split.materialize(r.blob), r.name); d.classList.remove('err'); d.classList.add('ok'); }
+        try { await saveEpisode(r.blob, r.name); d.classList.remove('err'); d.classList.add('ok'); }
         catch (e) { $('#epDoneNote').textContent = notReadable(e) ? READ_HINT : msg(e); }
         b.disabled = false; b.textContent = 'Download';
       };
       d.appendChild(b);
     }
     $('#epList').appendChild(d);
+  }
+  // streaming download through the service worker when available (no memory needed); otherwise copy into memory and save
+  async function saveEpisode(blob, name, stop, onB) {
+    try { await Mp4Split.streamSave(blob, name, stop, onB); return true; }
+    catch (e) { if (!e || e.code !== 'NOSW') throw e; }
+    save(await Mp4Split.materialize(blob, stop, onB), name);
+    return false;
   }
   const tick = () => new Promise(r => setTimeout(r, 30));
 
@@ -547,15 +585,14 @@ if (typeof window !== 'undefined') window.Mp4Split = Mp4Split;
         if (auto) {
           say('EP' + pad(it.i, w) + ' ဖုန်းထဲ သိမ်းနေသည်... (' + n + '/' + total + ')');
           let mine = 0;
-          const mem = await Mp4Split.materialize(it.blob, () => stopFlag, got => {
+          const viaSw = await saveEpisode(it.blob, it.name, () => stopFlag, got => {
             mine += got; doneBytes += got;
             const sec = Math.max(0.2, (Date.now() - t0) / 1000);
             setPct(planBytes ? Math.min(99, doneBytes / planBytes * 100) : 0, n + ' / ' + total);
             $('#epMbs').textContent = mb(doneBytes) ; $('#epSpd').textContent = (doneBytes / 1048576 / sec).toFixed(0) + ' MB/s';
             $('#epPartBar').style.width = Math.round(mine / it.blob.size * 100) + '%';
           });
-          save(mem, it.name);
-          await new Promise(r => setTimeout(r, Math.max(1500, Math.round(mem.size / 1048576) * 40)));
+          await new Promise(r => setTimeout(r, viaSw ? 1200 : Math.max(1500, Math.round(it.blob.size / 1048576) * 40)));
         } else {
           setPct(n / total * 100, n + ' / ' + total); $('#epPartBar').style.width = '100%';
         }
@@ -582,7 +619,7 @@ if (typeof window !== 'undefined') window.Mp4Split = Mp4Split;
     const b = $('#epAll'); if (b.disabled) return; b.disabled = true;
     for (const r of results) {
       if (!r.blob) continue;
-      try { save(await Mp4Split.materialize(r.blob), r.name); await new Promise(x => setTimeout(x, 1500)); }
+      try { await saveEpisode(r.blob, r.name); await new Promise(x => setTimeout(x, 1200)); }
       catch (e) { $('#epDoneNote').textContent = notReadable(e) ? READ_HINT : msg(e); break; }
     }
     b.disabled = false;
