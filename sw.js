@@ -7,18 +7,29 @@ self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 // ---------- Episode Maker streaming download ----------
 const EPJOBS = new Map();
 const epSleep = ms => new Promise(r => setTimeout(r, ms));
-// read [a, b) of the source file; retries, then falls back to small 256 KB pieces
-async function epRead(file, a, b) {
-  for (let t = 0; t < 3; t++) {
-    try { return await file.slice(a, b).arrayBuffer(); } catch (e) { await epSleep(400 * (t + 1)); }
+// read [a, b) of the source file. Retries patiently (0.5 / 1 / 2 / 4 s), then reads 256 KB pieces, then 32 KB pieces.
+// A 32 KB piece that still cannot be read is filled with zeros (that spot may glitch for a moment) instead of losing the
+// whole episode; at most 4 MB per episode may be skipped this way, then the error is raised. The page is told how much.
+async function epRead(job, a, b) {
+  const file = job.file;
+  for (let t = 0; t < 4; t++) {
+    try { return await file.slice(a, b).arrayBuffer(); } catch (e) { await epSleep(500 * Math.pow(2, t)); }
   }
-  const SM = 262144, out = new Uint8Array(b - a);
-  for (let p = a; p < b; p += SM) {
-    const q = Math.min(p + SM, b); let ok = false, last = null;
-    for (let t = 0; t < 3 && !ok; t++) {
-      try { out.set(new Uint8Array(await file.slice(p, q).arrayBuffer()), p - a); ok = true; } catch (e) { last = e; await epSleep(500 * (t + 1)); }
+  const out = new Uint8Array(b - a);
+  for (let p = a; p < b; p += 262144) {
+    const q = Math.min(p + 262144, b);
+    try { out.set(new Uint8Array(await file.slice(p, q).arrayBuffer()), p - a); continue; } catch (e) { await epSleep(500); }
+    for (let r = p; r < q; r += 32768) {
+      const s2 = Math.min(r + 32768, q); let ok = false, last = null;
+      for (let t = 0; t < 2 && !ok; t++) {
+        try { out.set(new Uint8Array(await file.slice(r, s2).arrayBuffer()), r - a); ok = true; } catch (e) { last = e; await epSleep(400); }
+      }
+      if (!ok) {
+        job.skipped = (job.skipped || 0) + (s2 - r);
+        if (job.skipped > 4 * 1048576) { const er = last || new Error('read failed'); er.offset = r; throw er; }
+        if (job.port) job.port.postMessage({ t: 'warn', skipped: job.skipped, at: r });
+      }
     }
-    if (!ok) { const er = last || new Error('read failed'); er.offset = p; throw er; }
   }
   return out.buffer;
 }
@@ -34,7 +45,7 @@ function epResponse(job) {
           const s = job.slices[si];
           if (o < s.start) o = s.start;
           if (o >= s.end) { si++; continue; }
-          const end = Math.min(o + STEP, s.end), buf = await epRead(job.file, o, end);
+          const end = Math.min(o + STEP, s.end), buf = await epRead(job, o, end);
           o = end; sent += buf.byteLength; c.enqueue(new Uint8Array(buf));
           if (port) port.postMessage({ t: 'prog', n: sent });
           return;

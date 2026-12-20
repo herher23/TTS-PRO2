@@ -265,12 +265,13 @@ const Mp4Split = (function () {
     });
     if (!ready) throw nosw();
     return new Promise((resolve, reject) => {
-      let last = 0, first = false, ping, stopT, firstT, fr = null;
+      let last = 0, first = false, skipped = 0, ping, stopT, firstT, fr = null;
       const end = (fn, v) => { clearTimeout(firstT); clearInterval(ping); clearInterval(stopT); ch.port1.onmessage = null; setTimeout(() => { if (fr) fr.remove(); }, 1500); fn(v); };
       ch.port1.onmessage = ev => {
         const m = ev.data || {};
         if (m.t === 'prog') { first = true; if (onBytes) onBytes(m.n - last); last = m.n; }
-        else if (m.t === 'done') end(resolve, true);
+        else if (m.t === 'warn') skipped = m.skipped || 0;
+        else if (m.t === 'done') end(resolve, skipped);
         else if (m.t === 'err') { const e = new Error(m.msg || 'stream error'); e.name = m.name || 'Error'; if (m.offset != null) e.offset = m.offset; end(reject, e); }
       };
       ping = setInterval(() => { try { ch.port1.postMessage('ping'); } catch (e) { /* ignore */ } }, 8000); // keeps the worker awake
@@ -513,12 +514,12 @@ if (typeof window !== 'undefined') window.Mp4Split = Mp4Split;
   function addCard(r) {
     const d = document.createElement('div'); d.className = 'ep-item ' + (r.err ? 'err' : 'ok');
     d.innerHTML = `<div class="ep-thumb"><span>EP ${pad(r.i, 2)}</span><span>${clock(r.seg.end - r.seg.start)}</span></div>
-      <div class="t"><b>${esc(r.name)}</b><span>${clock(r.seg.start)} → ${clock(r.seg.end)}</span> <span class="st">${r.err ? '' : '✓ ' + mb(r.blob.size)}</span>${r.err ? '<br><span>✗ ' + esc(r.err) + '</span>' : ''}</div>`;
+      <div class="t"><b>${esc(r.name)}</b><span>${clock(r.seg.start)} → ${clock(r.seg.end)}</span> <span class="st">${r.err ? '' : '✓ ' + mb(r.blob.size)}</span>${r.err ? '<br><span>✗ ' + esc(r.err) + '</span>' : ''}${r.warn ? '<br><span style="color:#fbbf24">⚠ ' + esc(r.warn) + '</span>' : ''}</div>`;
     if (r.blob) {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'ep-btn sm'; b.textContent = 'Download';
       b.onclick = async () => {
         if (b.disabled) return; b.disabled = true; b.textContent = '...';
-        try { await saveEpisode(r.blob, r.name); d.classList.remove('err'); d.classList.add('ok'); }
+        try { const sv = await saveEpisode(r.blob, r.name); d.classList.remove('err'); d.classList.add('ok'); if (sv.skipped) $('#epDoneNote').textContent = 'ဖတ်မရတဲ့ ' + Math.ceil(sv.skipped / 1024) + ' KB ကို ကျော်ထားသည်'; }
         catch (e) { $('#epDoneNote').textContent = notReadable(e) ? READ_HINT : msg(e); }
         b.disabled = false; b.textContent = 'Download';
       };
@@ -528,10 +529,10 @@ if (typeof window !== 'undefined') window.Mp4Split = Mp4Split;
   }
   // streaming download through the service worker when available (no memory needed); otherwise copy into memory and save
   async function saveEpisode(blob, name, stop, onB) {
-    try { await Mp4Split.streamSave(blob, name, stop, onB); return true; }
+    try { const sk = await Mp4Split.streamSave(blob, name, stop, onB); return { sw: true, skipped: sk || 0 }; }
     catch (e) { if (!e || e.code !== 'NOSW') throw e; }
     save(await Mp4Split.materialize(blob, stop, onB), name);
-    return false;
+    return { sw: false, skipped: 0 };
   }
   const tick = () => new Promise(r => setTimeout(r, 30));
 
@@ -581,21 +582,23 @@ if (typeof window !== 'undefined') window.Mp4Split = Mp4Split;
       say('EP' + pad(it.i, w) + ' ဖြတ်နေသည်... (' + n + '/' + total + ')');
       await tick();
       if (it.err) { dot(it.i, 'err'); results.push(it); continue; }
+      let sv = null;
       try {
         if (auto) {
           say('EP' + pad(it.i, w) + ' ဖုန်းထဲ သိမ်းနေသည်... (' + n + '/' + total + ')');
           let mine = 0;
-          const viaSw = await saveEpisode(it.blob, it.name, () => stopFlag, got => {
+          sv = await saveEpisode(it.blob, it.name, () => stopFlag, got => {
             mine += got; doneBytes += got;
             const sec = Math.max(0.2, (Date.now() - t0) / 1000);
             setPct(planBytes ? Math.min(99, doneBytes / planBytes * 100) : 0, n + ' / ' + total);
             $('#epMbs').textContent = mb(doneBytes) ; $('#epSpd').textContent = (doneBytes / 1048576 / sec).toFixed(0) + ' MB/s';
             $('#epPartBar').style.width = Math.round(mine / it.blob.size * 100) + '%';
           });
-          await new Promise(r => setTimeout(r, viaSw ? 1200 : Math.max(1500, Math.round(it.blob.size / 1048576) * 40)));
+          await new Promise(r => setTimeout(r, sv.sw ? 1200 : Math.max(1500, Math.round(it.blob.size / 1048576) * 40)));
         } else {
           setPct(n / total * 100, n + ' / ' + total); $('#epPartBar').style.width = '100%';
         }
+        if (sv && sv.skipped) it.warn = 'ဖတ်မရတဲ့ ' + Math.ceil(sv.skipped / 1024) + ' KB ကို ကျော်ထားသည် (ဒီနေရာမှာ ပုံ/အသံ တစ်ချက် ချွတ်ယွင်းနိုင်)';
         dot(it.i, 'ok'); ok++; results.push(it);
       } catch (e) {
         it.err = notReadable(e) ? 'ဖိုင်ဖတ်မရ' + (e.offset != null ? ' @ ' + mb(e.offset) : '') : msg(e); dot(it.i, 'err'); results.push(it);
