@@ -18,7 +18,7 @@
   const stepAfter = n => SUBS() && n === 3 ? 5 : n + 1; // Subtitles mode: Step 3 → Step 5
   const SUBS_NOTE = 'Subtitles mode — ဗီဒီယိုက မူရင်းအသံအတိုင်း ထွက်ပြီး မြန်မာစာတန်းကို ဗီဒီယိုထဲ ထည့်ပေးပါမယ် (Voice Over မပါပါ)။ SUBTITLE tab မှာ font / အရောင် / အနေအထား ညှိပြီး Start render နှိပ်ပါ။ Render ပြီးတဲ့အထိ ဒီစာမျက်နှာကို ဖွင့်ထားပါ။';
   const ST = { file: null, url: '', dur: 0, w: 0, h: 0, subs: [], mixed: null, cues: [], plan: [], done: {}, srcDur: 0, clips: [], subSig: null, keep: false, keepInfo: null, stash: null, subCuesSig: null };
-  const S = { ratio: '16:9', rot: '0', rotf: 0, size: '720', quality: (['small', 'balanced', 'high'].includes(safeLsGet('neoyangon_recap_quality')) ? safeLsGet('neoyangon_recap_quality') : 'balanced'), mx: 0, my: 0, zoom: 100, fill: 'blur', fillOp: 100, fillBlur: 50, fillBg: '#000000', fillImg: null, mirror: 'off', fb: '0', fbColor: '#ffd34d', fbW: 0.7, fbGap: 1.6, fbV: 'none', fastBoost: (['2', '3', '4', '6'].includes(safeLsGet('neoyangon_recap_fastboost')) ? safeLsGet('neoyangon_recap_fastboost') : '3'), fastFps: (v => (v === 'auto' || (/^\d+$/.test(v || '') && +v >= 5 && +v <= 120)) ? v : 'auto')(safeLsGet('neoyangon_recap_fastfps')), fastSr: (['44100', '32000', '22050'].includes(safeLsGet('neoyangon_recap_fastsr')) ? safeLsGet('neoyangon_recap_fastsr') : '32000'), fbVOp: 100, fu: '0', fuMir: '1', fuZoom: '1', fuSmart: '0', fuN: 3, fuInt: 4, fuDur: 2, fuPow: 1.15, fuSub: '0', fuSubStyle: 'yt', fuSubAt: 7.5, fuSubStay: 4.5, fuSubEvery: 0, fuSubSize: 100, fuSubX: 8.7, fuSubY: 92, fz: '0', fzEvery: 10, fzDur: 1, fzPow: 1.15, fzGr: 'out', fzBf: '0', fzBfLen: 1, fzBfPow: 1, grain: 0, hue: 0, look: 'none', sub: '1', subSize: 100, subY: 92, subX: 50, subFont: 'def', subColor: '#ffffff', subStroke: '#000000', subStrokeW: 4, subBg: 'none', subBgColor: '#000000', subBgOp: 70, subKaraoke: '0', subHi: '#ffd34d',
+  const S = { ratio: '16:9', rot: '0', rotf: 0, size: '720', quality: (['small', 'balanced', 'high'].includes(safeLsGet('neoyangon_recap_quality')) ? safeLsGet('neoyangon_recap_quality') : 'balanced'), mx: 0, my: 0, zoom: 100, fill: 'blur', fillOp: 100, fillBlur: 50, fillBg: '#000000', fillImg: null, mirror: 'off', fb: '0', fbColor: '#ffd34d', fbW: 0.7, fbGap: 1.6, fbV: 'none', fastBoost: (v => (/^\d+(\.\d)?$/.test(v || '') && +v >= 1 && +v <= 16) ? v : '3')(safeLsGet('neoyangon_recap_fastboost')), fastFps: (v => (v === 'auto' || (/^\d+$/.test(v || '') && +v >= 5 && +v <= 120)) ? v : 'auto')(safeLsGet('neoyangon_recap_fastfps')), fastSr: (['44100', '32000', '22050'].includes(safeLsGet('neoyangon_recap_fastsr')) ? safeLsGet('neoyangon_recap_fastsr') : '32000'), fbVOp: 100, fu: '0', fuMir: '1', fuZoom: '1', fuSmart: '0', fuN: 3, fuInt: 4, fuDur: 2, fuPow: 1.15, fuSub: '0', fuSubStyle: 'yt', fuSubAt: 7.5, fuSubStay: 4.5, fuSubEvery: 0, fuSubSize: 100, fuSubX: 8.7, fuSubY: 92, fz: '0', fzEvery: 10, fzDur: 1, fzPow: 1.15, fzGr: 'out', fzBf: '0', fzBfLen: 1, fzBfPow: 1, grain: 0, hue: 0, look: 'none', sub: '1', subSize: 100, subY: 92, subX: 50, subFont: 'def', subColor: '#ffffff', subStroke: '#000000', subStrokeW: 4, subBg: 'none', subBgColor: '#000000', subBgOp: 70, subKaraoke: '0', subHi: '#ffd34d',
               keepLen: '0', kMode: 'mute', kBg: 100, kPad: 0.15, kMax: '1.5', orig: 0, musicVol: 0.15, autoSrt: '1', items: [], sel: -1, color: '#ffffff', txtFont: 'def', imgShape: 'circle', wm: '0', wmText: '', wmOp: 55, wmSpeed: 100, wmSize: 100, wmLogo: '0', wmLogoImg: null, la: '0', laFile: null, laAt: 3, laEvery: 0, laFrom: 0, laLen: 5, laSize: 100, laX: 50, laY: 25, laKey: 50, cover: null, coverDur: '0.5', coverFit: 'crop', coverTexts: [], cvSel: -1,
               cvStyle: { font: 'def', color: '#ffd34d', stroke: '#000000', strokeW: 5, size: 100, bg: 'none' } };
   Object.assign(S, { smart: '0', smSpd: 2, smMin: 1 }); // Step 4 · Smart Speed Recap (off by default)
@@ -309,7 +309,7 @@
           ${rng('subStrokeW', 'Outline thickness', 0, 10, 1, 4, '')}${rng('subSize', 'Subtitle size', 60, 160, 5, 100, '%')}${rng('subY', 'Subtitle position (အပေါ် / အောက်)', 5, 98, 1, 92, '%')}${rng('subX', 'Subtitle position (ဘယ် / ညာ)', 5, 95, 1, 50, '%')}<button id="rsSubPosReset" class="rs-btn" type="button">နေရာ မူလအတိုင်း ပြန်ထား</button><p class="rs-note">Preview ပေါ်က စာတန်းကို လက်နဲ့ ဖိဆွဲပြီး ရွှေ့လို့ရပါတယ်။</p></div>
         <div class="rs-panel" data-t="extras" hidden><h4 class="rs-h4">EXTRAS</h4>${rng('orig', 'မူရင်းအသံ', 0, 1, 0.05, 0, 'x')}${sel('autoSrt', 'Auto-save SRT', [['1', 'On'], ['0', 'Off']])}
           <div class="rs-wmrow" id="rsWmOpen" tabindex="0"><div><b>Watermarks</b><small id="rsWmSum">Off</small></div><i class="fa-solid fa-chevron-right"></i></div>
-          <div class="rs-wmrow" id="rsLaOpen" tabindex="0"><div><b>Logo animation</b><small id="rsLaSum">Off</small></div><i class="fa-solid fa-chevron-right"></i></div><h4 class="rs-h4">FAST RENDER SPEED</h4>${tiles('fastBoost', [['2', '×2'], ['3', '×3'], ['4', '×4'], ['6', '×6']])}<div class="rs-note">×2 = ပုံမှန်။ ဂဏန်းကြီးလေ ပိုမြန်ပါတယ်။ ဗီဒီယိုထွက်ပြီး ရွေ့လျားမှု မချောရင် ×2 ကို ပြန်ရွေးပါ။</div><h4 class="rs-h4">FAST RENDER FPS</h4><style>.rs-tiles[data-k="fastFps"]{display:grid!important;grid-template-columns:repeat(6,1fr)!important;gap:6px!important}.rs-tiles[data-k="fastFps"] .rs-tile{min-width:0!important;min-height:0!important;height:auto!important;padding:9px 2px!important;font-size:13px!important;line-height:1.2!important;text-align:center;border-radius:12px!important}</style>${tiles('fastFps', [['auto', 'Auto'], ['24', '24'], ['25', '25'], ['30', '30'], ['50', '50'], ['60', '60']])}<div class="rs-grid" style="margin-top:8px"><label>ကိုယ်တိုင်ထည့်ရန် FPS (5 – 120)<input id="rsFpsCustom" type="number" min="5" max="120" step="1" inputmode="numeric" class="rs-in" placeholder="ဥပမာ 20 — အလွတ်ထားရင် Auto"></label></div><div class="rs-note" id="rsFpsInfo"></div><h4 class="rs-h4">FAST RENDER AUDIO</h4>${tiles('fastSr', [['44100', '44.1 kHz'], ['32000', '32 kHz'], ['22050', '22 kHz']])}<div class="rs-note">fps နိမ့်ရင် ပိုမြန်ပေမယ့် ရွေ့လျားမှု မချောပါ။ kHz နိမ့်ရင် RAM သက်သာပေမယ့် အသံအရည်အသွေး ကျပါတယ်။</div></div>
+          <div class="rs-wmrow" id="rsLaOpen" tabindex="0"><div><b>Logo animation</b><small id="rsLaSum">Off</small></div><i class="fa-solid fa-chevron-right"></i></div><h4 class="rs-h4">FAST RENDER SPEED</h4>${tiles('fastBoost', [['2', '×2'], ['3', '×3'], ['4', '×4'], ['6', '×6'], ['8', '×8'], ['10', '×10']])}<div class="rs-grid" style="margin-top:8px"><label>ကိုယ်တိုင်ထည့်ရန် အမြန်နှုန်း (× 1 – 16)<input id="rsBoostCustom" type="number" min="1" max="16" step="0.5" inputmode="decimal" class="rs-in" placeholder="ဥပမာ 5 (တိုက်ရိုက်ထည့်ရင် အပေါ်က ခလုတ်ကို အစားထိုးမည်)"></label></div><div class="rs-note">×2 = ပုံမှန်။ ဂဏန်းကြီးလေ ပိုမြန်ပါတယ်။ ဗီဒီယိုထွက်ပြီး ရွေ့လျားမှု မချောရင် ×2 ကို ပြန်ရွေးပါ။ ဖုန်းရဲ့ video decoder က လိုက်မမီတဲ့နေရာကနေ ကျော်ရင် ဂဏန်းကြီးလည်း မပိုမြန်တော့ပါဘူး (Render ရဲ့ × ကို ကြည့်ပါ)။</div><h4 class="rs-h4">FAST RENDER FPS</h4><style>.rs-tiles[data-k="fastFps"]{display:grid!important;grid-template-columns:repeat(6,1fr)!important;gap:6px!important}.rs-tiles[data-k="fastFps"] .rs-tile{min-width:0!important;min-height:0!important;height:auto!important;padding:9px 2px!important;font-size:13px!important;line-height:1.2!important;text-align:center;border-radius:12px!important}</style>${tiles('fastFps', [['auto', 'Auto'], ['24', '24'], ['25', '25'], ['30', '30'], ['50', '50'], ['60', '60']])}<div class="rs-grid" style="margin-top:8px"><label>ကိုယ်တိုင်ထည့်ရန် FPS (5 – 120)<input id="rsFpsCustom" type="number" min="5" max="120" step="1" inputmode="numeric" class="rs-in" placeholder="ဥပမာ 20 — အလွတ်ထားရင် Auto"></label></div><div class="rs-note" id="rsFpsInfo"></div><h4 class="rs-h4">FAST RENDER AUDIO</h4>${tiles('fastSr', [['44100', '44.1 kHz'], ['32000', '32 kHz'], ['22050', '22 kHz']])}<div class="rs-note">fps နိမ့်ရင် ပိုမြန်ပေမယ့် ရွေ့လျားမှု မချောပါ။ kHz နိမ့်ရင် RAM သက်သာပေမယ့် အသံအရည်အသွေး ကျပါတယ်။</div></div>
       </div>
       <div class="rs-tabs rs-ibar">${[['ratio', 'RATIO'], ['thumb', 'THUMBNAIL'], ['size', 'SIZE'], ['quality', 'QUALITY'], ['move', 'MOVE'], ['zoom', 'ZOOM'], ['rotate', 'ROTATE'], ['fill', 'FILL'], ['mirror', 'MIRROR'], ['frame', 'FRAME'], ['fairuse', 'FAIR USE'], ['look', 'LOOK'], ['overlay', 'OVERLAY'], ['music', 'MUSIC'], ['sub', 'SUBTITLE'], ['extras', 'EXTRAS']].map(([t, n]) => `<div class="rs-tab" data-t="${t}" tabindex="0"><i class="fa-solid ${({ ratio: 'fa-crop-simple', thumb: 'fa-photo-film', size: 'fa-image', quality: 'fa-gauge-high', move: 'fa-up-down-left-right', zoom: 'fa-magnifying-glass-plus', rotate: 'fa-rotate', fill: 'fa-border-all', mirror: 'fa-table-columns', frame: 'fa-vector-square', fairuse: 'fa-expand', look: 'fa-wand-magic-sparkles', overlay: 'fa-layer-group', music: 'fa-music', sub: 'fa-closed-captioning', extras: 'fa-sliders' })[t]}"></i><span>${n}</span></div>`).join('')}</div>
       <div class="rs-act2"><button id="rsRender" class="rs-btn rs-big"><i class="fa-solid fa-play"></i> Start render</button><button id="rsStopR" class="rs-btn rs-big rs-stop" disabled><i class="fa-solid fa-stop"></i> Stop</button></div>
@@ -3277,7 +3277,19 @@
   $$('.rs-tab').forEach(t => click(t, () => { $$('.rs-tab').forEach(x => x.classList.toggle('on', x === t)); $$('.rs-panel').forEach(p => { p.hidden = p.dataset.t !== t.dataset.t; }); drawPrev(); }));
   $('.rs-tab').classList.add('on');
   $$('.rs-tiles').forEach(box => { const k = box.dataset.k, paintOn = () => box.querySelectorAll('.rs-tile').forEach(x => x.classList.toggle('on', x.dataset.v === S[k]));
-    box._paint = paintOn; box.querySelectorAll('.rs-tile').forEach(x => click(x, () => { S[k] = x.dataset.v; paintOn(); if (k === 'subBg') { $('#rsSubBgOpt').hidden = S.subBg === 'none'; saveStyle(); } if (k === 'subKaraoke') { $('#rsKaraokeOpt').hidden = S.subKaraoke !== '1'; saveStyle(); } drawPrev(); if (k === 'quality') safeLsSet('neoyangon_recap_quality', S.quality); if (k === 'fastBoost') safeLsSet('neoyangon_recap_fastboost', S.fastBoost); if (k === 'fastFps') { safeLsSet('neoyangon_recap_fastfps', S.fastFps); const cu = $('#rsFpsCustom'); if (cu) cu.value = ''; showFpsInfo(); } if (k === 'fastSr') safeLsSet('neoyangon_recap_fastsr', S.fastSr); if (k === 'quality' || k === 'size' || k === 'ratio') showQEst(); })); paintOn(); });
+    box._paint = paintOn; box.querySelectorAll('.rs-tile').forEach(x => click(x, () => { S[k] = x.dataset.v; paintOn(); if (k === 'subBg') { $('#rsSubBgOpt').hidden = S.subBg === 'none'; saveStyle(); } if (k === 'subKaraoke') { $('#rsKaraokeOpt').hidden = S.subKaraoke !== '1'; saveStyle(); } drawPrev(); if (k === 'quality') safeLsSet('neoyangon_recap_quality', S.quality); if (k === 'fastBoost') { safeLsSet('neoyangon_recap_fastboost', S.fastBoost); const cb = $('#rsBoostCustom'); if (cb) cb.value = ''; } if (k === 'fastFps') { safeLsSet('neoyangon_recap_fastfps', S.fastFps); const cu = $('#rsFpsCustom'); if (cu) cu.value = ''; showFpsInfo(); } if (k === 'fastSr') safeLsSet('neoyangon_recap_fastsr', S.fastSr); if (k === 'quality' || k === 'size' || k === 'ratio') showQEst(); })); paintOn(); });
+  { // Fast render SPEED: your own number in the box (1 - 16, the browser's limit for playbackRate); an empty box keeps the chosen tile
+    const cb = $('#rsBoostCustom'), bb = $('.rs-tiles[data-k="fastBoost"]'), presets = ['2', '3', '4', '6', '8', '10'], isCustom = v => !presets.includes(v);
+    if (cb) {
+      if (isCustom(S.fastBoost)) cb.value = S.fastBoost;
+      cb.addEventListener('input', () => {
+        const raw = cb.value.trim(), n = Math.round(+raw * 2) / 2; // steps of 0.5
+        if (raw === '') { S.fastBoost = '3'; } else if (n >= 1 && n <= 16) S.fastBoost = String(n); else return; // still typing: keep the last good value
+        safeLsSet('neoyangon_recap_fastboost', S.fastBoost); if (bb && bb._paint) bb._paint();
+      });
+      cb.addEventListener('change', () => { cb.value = isCustom(S.fastBoost) ? S.fastBoost : (presets.includes(S.fastBoost) && cb.value.trim() !== '' ? S.fastBoost : ''); });
+    }
+  }
   { // Fast render FPS: your own number in the box (5 - 120); an empty box = Auto
     const cu = $('#rsFpsCustom'), fb = $('.rs-tiles[data-k="fastFps"]'), presets = ['auto', '24', '25', '30', '50', '60'], isCustom = v => !presets.includes(v);
     if (cu) {
@@ -4030,7 +4042,7 @@
   // The old "Start render" above is untouched. Anything that goes wrong here (no WebCodecs / no AAC encoder / muxer not loadable / out of memory ...) falls back to it automatically.
   const FAST = { fps: 30, boost: 2, sr: 44100, mux: ['https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.js', 'https://unpkg.com/mp4-muxer@5.1.3/build/mp4-muxer.js'] };
   const TURBO_MIN_FPS = 120; // Turbo render is used only when the decoder speed test shows at least this many pictures a second (otherwise Fast render is faster)
-  const FASTCTL = { userStop: false, cancel: null, pvUrl: null, tr: null }; // userStop = Stop was pressed while the pictures were made · cancel = abort the sound / finishing part
+  const FASTCTL = { userStop: false, late: false, cancel: null, pvUrl: null, tr: null }; // userStop = Stop was pressed while the pictures were made · cancel = abort the sound / finishing part
   let fastMux = null;
   async function fastLoadMuxer() {
     if (fastMux) return fastMux; if (window.Mp4Muxer && window.Mp4Muxer.Muxer) return (fastMux = window.Mp4Muxer);
@@ -4448,6 +4460,7 @@
     try { await fastRender(noV, keep, spans); } catch (err) { failed = err; } finally { rbtn.disabled = false; sbtn.disabled = true; }
     if (failed && failed.fastCancel) { log('■ Fast render ကို ရပ်လိုက်သည် — Start render / Fast render ပြန်နှိပ်လို့ ရပါပြီ'); prog('Fast render · ရပ်လိုက်သည်', 0, ''); }
     else if (failed && FASTCTL.userStop) log('⚠ Fast render မပြီးပါ (' + ((failed && failed.message) || failed) + ') — Stop နှိပ်ထားလို့ Start render ကို အလိုအလျောက် မပြောင်းပါ။ Start render / Fast render ပြန်နှိပ်လို့ ရပါပြီ');
+    else if (failed && FASTCTL.late) log('⚠ Fast render မပြီးပါ (' + ((failed && failed.message) || failed) + ') — ဖိုင်ပေါင်းတဲ့ နောက်ဆုံးအဆင့်မှာ ပျက်တာမို့ Start render (အစကနေ အချိန်အရှည်ကြီး ပြန်ကြာမယ့်နည်း) ကို အလိုအလျောက် မစတင်ပါ။ Fast render ကို ပြန်နှိပ်ပါ (ဒါမှမဟုတ် Start render ကို ကိုယ်တိုင်နှိပ်ပါ)');
     else if (failed) { log('⚠ Fast render မရပါ (' + ((failed && failed.message) || failed) + ') — အရင်နည်း (Start render) နဲ့ အလိုအလျောက် ပြောင်းထုတ်မည်'); rbtn.click(); }
   });
 
@@ -4469,6 +4482,7 @@
     rbtn.disabled = false;
     if (failed && failed.fastCancel) { log('■ Render ကို ရပ်လိုက်သည် — Start render / Fast render / Turbo render ပြန်နှိပ်လို့ ရပါပြီ'); prog('Render · ရပ်လိုက်သည်', 0, ''); }
     else if (failed && FASTCTL.userStop) log('⚠ Render မပြီးပါ (' + ((failed && failed.message) || failed) + ') — Stop နှိပ်ထားလို့ Start render ကို အလိုအလျောက် မပြောင်းပါ။ Start render / Fast render / Turbo render ပြန်နှိပ်လို့ ရပါပြီ');
+    else if (failed && FASTCTL.late) log('⚠ Fast render မပြီးပါ (' + ((failed && failed.message) || failed) + ') — ဖိုင်ပေါင်းတဲ့ နောက်ဆုံးအဆင့်မှာ ပျက်တာမို့ Start render (အစကနေ အချိန်အရှည်ကြီး ပြန်ကြာမယ့်နည်း) ကို အလိုအလျောက် မစတင်ပါ။ Fast render ကို ပြန်နှိပ်ပါ (ဒါမှမဟုတ် Start render ကို ကိုယ်တိုင်နှိပ်ပါ)');
     else if (failed) { log('⚠ Fast render မရပါ (' + ((failed && failed.message) || failed) + ') — အရင်နည်း (Start render) နဲ့ အလိုအလျောက် ပြောင်းထုတ်မည်'); rbtn.click(); }
   });
 
@@ -4476,7 +4490,7 @@
     let TR = null; // Turbo render only: the video decoder that reads the pictures (null = Fast render, which plays the <video> element)
     const NM = turbo ? 'Turbo render' : 'Fast render';
     if (FASTCTL.pvUrl) { try { URL.revokeObjectURL(FASTCTL.pvUrl); } catch (e) { /* gone */ } FASTCTL.pvUrl = null; }
-    FASTCTL.userStop = false; let cancelErr = null; const cancelP = new Promise((ok, no) => { FASTCTL.cancel = () => { if (!cancelErr) { cancelErr = new Error('Render ကို ရပ်လိုက်သည်'); cancelErr.fastCancel = true; } no(cancelErr); }; }); cancelP.catch(() => {});
+    FASTCTL.userStop = false; FASTCTL.late = false; let cancelErr = null; const cancelP = new Promise((ok, no) => { FASTCTL.cancel = () => { if (!cancelErr) { cancelErr = new Error('Render ကို ရပ်လိုက်သည်'); cancelErr.fastCancel = true; } no(cancelErr); }; }); cancelP.catch(() => {});
     const chk = () => { if (cancelErr) throw cancelErr; }; // a step of the sound / finishing part that gets stuck is given up after a time limit, and Stop can cancel it
     const guard = (pr, ms, what) => { let tm; const lim = new Promise((ok, no) => { tm = setTimeout(() => no(new Error(what + ' — ' + Math.round(ms / 1000) + ' စက္ကန့်ကျော်ပေမယ့် မပြီးလို့ ရပ်လိုက်သည်')), ms); }); return Promise.race([pr, lim, cancelP]).finally(() => clearTimeout(tm)); };
     let wantFps = +S.fastFps; // 'auto' = the input video's own frame rate, snapped to 24 / 25 / 30 / 50 / 60 (23.976 -> 24, 29.97 -> 30, 59.94 -> 60), 30 if it cannot be read
@@ -4532,7 +4546,7 @@
       catch (e) { sink = null; if (mp4Est > 1e9) throw new Error('ထွက်မယ့် MP4 ဖိုင်က ~' + Math.round(mp4Est / 1048576) + ' MB ရှိမယ် (memory မလောက်နိုင်လို့) Fast render မသုံးနိုင်ပါ — disk ပေါ် ရေးလို့လည်း မရပါ (' + ((e && e.message) || e) + ')'); log('Fast render: disk ပေါ် ရေးလို့ မရလို့ (' + ((e && e.message) || e) + ') memory နဲ့ပဲ ထုတ်မည်'); }
     }
     let mux; try { mux = new M.Muxer({ target: sink ? new M.StreamTarget({ onData: (data, pos) => sink.put(data, pos), chunked: true, chunkSize: 1 << 24 }) : new M.ArrayBufferTarget(), video: { codec: 'avc', width: W, height: H }, audio: { codec: 'aac', numberOfChannels: 2, sampleRate: SR }, fastStart: sink ? false : 'in-memory', firstTimestampBehavior: 'offset' }); } catch (e) { if (sink) { try { await sink.abort(); } catch (e2) { /* closed */ } } throw e; }
-    let encOut = 0, encErr = null, venc = null, aenc = null, wake = null, fin = false, stopped = false, paused = false, fail = null; const btn = $('#rsStopR');
+    let audEnd = 0, encOut = 0, encErr = null, venc = null, aenc = null, wake = null, fin = false, stopped = false, paused = false, fail = null; const btn = $('#rsStopR');
     // the last ~3 minutes (at most ~120 MB) of the encoded pictures are kept as a copy, starting at a key frame: while paused they become a short clip you can play
     const pvBuf = []; let pvCfg = null;
     const pvTrim = nowTs => {
@@ -4640,7 +4654,7 @@
       // It is made in 60 s windows and every window is encoded straight away, so the whole mix never sits in memory. Each window is rendered with 0.5 s
       // of lead-in (thrown away) so the volume / duck fades and the filters are already in the right state when its first real sample comes.
       const outSec = fi / FPS, n = Math.ceil(outSec * SR), WIN = 60 * SR, PRE = Math.round(0.5 * SR), introS = Math.round(introT * SR);
-      aenc = new AudioEncoder({ output: (c, m) => mux.addAudioChunk(c, m), error: e => { encErr = e; } }); aenc.configure(acfg);
+      aenc = new AudioEncoder({ output: (c, m) => { audEnd = Math.max(audEnd, (c.timestamp || 0) + (c.duration || 0)); mux.addAudioChunk(c, m); }, error: e => { encErr = e; } }); aenc.configure(acfg);
       for (let i0 = 0; i0 < n; i0 += WIN) {
         const len = Math.min(WIN, n - i0), preS = Math.min(PRE, i0), s0 = i0 - preS, ws = s0 / SR, we = (i0 + len) / SR; // ws..we = this window in output seconds (lead-in included)
         chk(); prog('Fast render · အသံ ပေါင်းနေသည်', clamp(i0 / n, 0, 1), fmtT(i0 / SR) + ' / ' + fmtT(outSec));
@@ -4674,8 +4688,16 @@
         }
       }
       origBuf = musBuf = origStream = null;
-      prog('Fast render · ဖိုင် ပြင်ဆင်နေသည်', null, 'MP4 ပေါင်းစည်းနေသည်');
-      await guard(venc.flush(), 120000, 'video encoder flush'); await guard(aenc.flush(), 120000, 'audio encoder flush'); if (encErr) throw encErr; mux.finalize();
+      prog('Fast render · ဖိုင် ပြင်ဆင်နေသည်', null, 'MP4 ပေါင်းစည်းနေသည်'); FASTCTL.late = true; // from here the pictures are all made: a failure must not start the whole video again
+      await guard(venc.flush(), 120000, 'video encoder flush');
+      try { await guard(aenc.flush(), 30000, 'audio encoder flush'); } catch (e) {
+        // The phone's sound encoder sometimes never answers the final flush (everything before it is already written). Waiting longer does not help, and starting the whole
+        // video again is the worst answer, so: close it, say how far the sound got, and finish the file.
+        if (e && e.fastCancel) throw e;
+        log('⚠ ' + ((e && e.message) || e) + ' — အသံ encoder က နောက်ဆုံးအဆင့် မပြီးလို့ ပိတ်ပြီး ဖိုင်ကို ဆက်ပေါင်းမည် (အသံက ' + fmtT(audEnd / 1e6) + ' အထိ ထည့်ပြီးသား၊ ဗီဒီယိုက ' + fmtT(outSec) + ')');
+        try { aenc.close(); } catch (e2) { /* closed */ }
+      }
+      if (encErr) throw encErr; mux.finalize();
       const vblob = sink ? await sink.finish() : new Blob([mux.target.buffer], { type: 'video/mp4' }); if (!vblob.size) throw new Error('ထွက်လာတဲ့ဖိုင် ဗလာဖြစ်နေသည်');
       if (ST.outUrl) URL.revokeObjectURL(ST.outUrl); ST.outUrl = URL.createObjectURL(vblob);
       const out = $('#rsOut'); out.innerHTML = ''; const pvid = document.createElement('video'); pvid.controls = true; pvid.playsInline = true; if (intro) pvid.poster = coverCanvas(640).toDataURL('image/jpeg', 0.85); pvid.src = ST.outUrl; out.appendChild(pvid); bindOut(pvid); showOut(out);
