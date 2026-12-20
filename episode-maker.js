@@ -212,21 +212,40 @@ const Mp4Split = (function () {
     const mh = new Uint8Array(mdatHdr), md = dv(mh);
     if (mdatHdr === 8) md.setUint32(0, total + 8); else { md.setUint32(0, 1); md.setUint32(8, Math.floor((total + 16) / 4294967296)); md.setUint32(12, (total + 16) % 4294967296); }
     mh.set([0x6d, 0x64, 0x61, 0x74], 4);
-    return new Blob([model.ftyp, moov, mh].concat(slices.map(r => file.slice(r.start, r.end))), { type: 'video/mp4' });
+    const blob = new Blob([model.ftyp, moov, mh].concat(slices.map(r => file.slice(r.start, r.end))), { type: 'video/mp4' });
+    blob._plan = { head: [model.ftyp, moov, mh], slices, file }; // lets materialize() read the source file directly
+    return blob;
   }
 
-  // copy a lazy (file-backed) Blob into a plain in-memory Blob, 8 MB at a time, so the browser's download
-  // never has to re-read the original file; any read problem shows up here as a clear error message
+  // read [a, b) of a File/Blob. A NotReadableError is retried (0.5 s, 2 s, 4.5 s); on the 3rd try a FileReader is used
+  // instead of Blob.arrayBuffer() (a different code path in the browser); the failing offset is attached to the error
+  async function readRange(src, a, b) {
+    for (let t = 0; ; t++) {
+      try { return await src.slice(a, b).arrayBuffer(); }
+      catch (e) {
+        if (!e || e.name !== 'NotReadableError') throw e;
+        if (t === 2 && typeof FileReader !== 'undefined') {
+          try { return await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => rej(fr.error || e); fr.readAsArrayBuffer(src.slice(a, b)); }); } catch (e2) { /* retry / give up below */ }
+        }
+        if (t >= 3) { e.offset = a; throw e; }
+        await new Promise(r => setTimeout(r, 500 * (t + 1) * (t + 1)));
+      }
+    }
+  }
+  // Copy an episode into a plain in-memory Blob, 8 MB at a time. The episode's header is copied as-is and the video data
+  // is read straight from slices of the ORIGINAL file (the same kind of read the start-up probe does), because reading it
+  // back through the combined lazy Blob fails with NotReadableError on some Android phones.
   async function materialize(blob, shouldStop, onBytes) {
     const STEP = 8 * 1048576, parts = []; let got = 0;
-    for (let o = 0; o < blob.size; o += STEP) {
-      if (shouldStop && shouldStop()) throw new Error('ရပ်လိုက်သည်');
-      let buf = null;
-      for (let t = 0; ; t++) { // a short-lived NotReadableError is retried (0.5 s, 2 s, 4.5 s) before giving up
-        try { buf = await blob.slice(o, Math.min(o + STEP, blob.size)).arrayBuffer(); break; }
-        catch (e) { if (t >= 3 || !e || e.name !== 'NotReadableError') throw e; await new Promise(r => setTimeout(r, 500 * (t + 1) * (t + 1))); }
+    const plan = blob._plan;
+    const jobs = plan ? plan.slices.map(r => [plan.file, r.start, r.end]) : [[blob, 0, blob.size]];
+    if (plan) plan.head.forEach(h => { parts.push(h.slice().buffer); got += h.length; });
+    for (const [src, s, e] of jobs) {
+      for (let o = s; o < e; o += STEP) {
+        if (shouldStop && shouldStop()) throw new Error('ရပ်လိုက်သည်');
+        const buf = await readRange(src, o, Math.min(o + STEP, e));
+        parts.push(buf); got += buf.byteLength; if (onBytes) onBytes(buf.byteLength);
       }
-      parts.push(buf); got += buf.byteLength; if (onBytes) onBytes(buf.byteLength);
     }
     if (got !== blob.size) throw new Error('ဖတ်ရသည့် byte မညီပါ (' + got + ' / ' + blob.size + ')');
     return new Blob(parts, { type: blob.type || 'video/mp4' });
@@ -267,6 +286,12 @@ if (typeof window !== 'undefined') window.Mp4Split = Mp4Split;
     #episodeView{--e-bg:#120d0c;--e-card:#1c1513;--e-card2:#251b18;--e-line:#33261f;--e-ink:#f6eeea;--e-mute:#a99a93;--e-a:#ff5a2a;--e-b:#e5262d;--e-grad:linear-gradient(135deg,#e5262d,#ff7a1a)}
     #episodeView [hidden]{display:none!important}
     #episodeView .ep-app{max-width:520px;margin:0 auto;background:radial-gradient(120% 60% at 50% 0,#3a1b12 0,var(--e-bg) 60%);color:var(--e-ink);border-radius:24px;padding:18px 16px 22px;display:flex;flex-direction:column;gap:14px;min-height:62vh;border:1px solid var(--e-line);font-family:Inter,'Padauk',sans-serif}
+    html[data-theme] #episodeView .ep-btn{background:var(--e-grad)!important;border:0!important;color:#fff!important;border-radius:16px!important;box-shadow:0 10px 26px rgba(229,38,45,.32)!important}
+    html[data-theme] #episodeView .ep-btn.ghost{background:var(--e-card2)!important;border:1px solid var(--e-line)!important;box-shadow:none!important}
+    html[data-theme] #episodeView .ep-btn.sm{border-radius:999px!important;box-shadow:none!important}
+    html[data-theme] #episodeView .ep-btn:disabled{opacity:.4}
+    html[data-theme] #episodeView .ep-chip{background:var(--e-card2)!important;color:var(--e-ink)!important;border:1px solid var(--e-line)!important;box-shadow:none!important;border-radius:999px!important}
+    html[data-theme] #episodeView .ep-chip.on{background:var(--e-grad)!important;color:#fff!important;border-color:transparent!important}
     #episodeView .ep-top{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px}
     #episodeView .ep-top i{opacity:.8}
     #episodeView .ep-btn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:54px;border:0;border-radius:16px;background:var(--e-grad);color:#fff;font-weight:700;font-size:17px;cursor:pointer;width:100%;box-shadow:0 10px 26px rgba(229,38,45,.32)}
@@ -536,14 +561,14 @@ if (typeof window !== 'undefined') window.Mp4Split = Mp4Split;
         }
         dot(it.i, 'ok'); ok++; results.push(it);
       } catch (e) {
-        it.err = notReadable(e) ? 'ဖိုင်ဖတ်မရ' : msg(e); dot(it.i, 'err'); results.push(it);
+        it.err = notReadable(e) ? 'ဖိုင်ဖတ်မရ' + (e.offset != null ? ' @ ' + mb(e.offset) : '') : msg(e); dot(it.i, 'err'); results.push(it);
         if (notReadable(e)) { lost = true; stopFlag = true; }
       }
     }
     const took = (Date.now() - t0) / 1000; finish();
     setPct(100, 'Done');
     results.forEach(addCard);
-    $('#epReady').textContent = ok + (ok === 1 ? ' episode ready' : ' episodes ready');
+    $('#epReady').textContent = ok ? ok + (ok === 1 ? ' episode ready' : ' episodes ready') : 'ဖြတ်လို့ မအောင်မြင်ပါ';
     $('#epRing').className = 'ep-ring' + (ok && ok === total ? ' ok' : '');
     $('#epTotal').textContent = clock(results.reduce((a, r) => a + (r.seg.end - r.seg.start), 0));
     $('#epSizeAll').textContent = mb(results.reduce((a, r) => a + (r.blob ? r.blob.size : 0), 0));
