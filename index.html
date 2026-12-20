@@ -2,7 +2,7 @@
 <html lang="my" data-theme="light">
 <head>
     <meta charset="UTF-8">
-    <script>window.addEventListener('error',function(e){var t=e.target,m=(t&&(t.src||t.href))?('LOAD FAIL: '+(t.src||t.href)):((e.message||'error')+' @ '+String(e.filename||'').split('/').pop()+':'+e.lineno+':'+e.colno);var b=document.getElementById('errBanner');if(!b){b=document.createElement('div');b.id='errBanner';b.style.cssText='position:fixed;top:0;left:0;right:0;z-index:9999;background:#b00020;color:#fff;font:12px/1.4 monospace;padding:8px;white-space:pre-wrap;word-break:break-all';(document.body||document.documentElement).appendChild(b)}b.textContent+=m+'\n'},true)</script>
+    <script>window.addEventListener('error',function(e){if(e.target&&e.target.getAttribute&&e.target.getAttribute('data-fa'))return;var t=e.target,m=(t&&(t.src||t.href))?('LOAD FAIL: '+(t.src||t.href)):((e.message||'error')+' @ '+String(e.filename||'').split('/').pop()+':'+e.lineno+':'+e.colno);var b=document.getElementById('errBanner');if(!b){b=document.createElement('div');b.id='errBanner';b.style.cssText='position:fixed;top:0;left:0;right:0;z-index:9999;background:#b00020;color:#fff;font:12px/1.4 monospace;padding:8px;white-space:pre-wrap;word-break:break-all';(document.body||document.documentElement).appendChild(b)}b.textContent+=m+'\n'},true)</script>
 
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>NEO-YANGON 2026 | Transcribe + SRT Translator + Holographic Neural TTS Engine</title>
@@ -18,7 +18,24 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Orbitron:wght@400;600;800;900&family=Padauk:wght@400;700&family=Rajdhani:wght@400;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
     <!-- FontAwesome for futuristic HUD icons -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <script>
+    /* Icons: if cdnjs cannot be reached (for example with a VPN), the same Font Awesome files are tried from jsdelivr, then unpkg.
+       This also covers the case where cdnjs never answers: after 6 seconds, if the icon style is still missing, the next address is tried. */
+    (function(){
+        var L=['https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.1/css/all.min.css','https://unpkg.com/@fortawesome/fontawesome-free@6.5.1/css/all.min.css'],k=0,done=false;
+        function ok(){try{var t=document.createElement('i');t.className='fa-solid fa-rocket';t.style.cssText='position:absolute;left:-9999px;top:0;visibility:hidden';document.body.appendChild(t);var f=getComputedStyle(t).fontFamily||'',c=getComputedStyle(t,'::before').content||'';document.body.removeChild(t);return /Font Awesome/i.test(f)&&c!==''&&c!=='none'&&c!=='normal';}catch(e){return true;}}
+        function fail(){var b=document.getElementById('errBanner');if(!b){b=document.createElement('div');b.id='errBanner';b.style.cssText='position:fixed;top:0;left:0;right:0;z-index:9999;background:#b00020;color:#fff;font:12px/1.4 monospace;padding:8px;white-space:pre-wrap;word-break:break-all';(document.body||document.documentElement).appendChild(b)}b.textContent+='LOAD FAIL: Font Awesome (cdnjs · jsdelivr · unpkg အားလုံး)\n';}
+        window.faNext=function(bad){
+            if(bad&&bad.parentNode)bad.parentNode.removeChild(bad);
+            if(k>=L.length){if(!done){done=true;fail();}return;}
+            var l=document.createElement('link');l.rel='stylesheet';l.href=L[k++];l.setAttribute('data-fa','1');
+            l.onerror=function(){window.faNext(l);};
+            document.head.appendChild(l);
+        };
+        window.addEventListener('load',function(){setTimeout(function(){if(!ok())window.faNext(null);},6000);});
+    })();
+    </script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" data-fa="1" onerror="window.faNext&&window.faNext(this)">
 
     <script>
         tailwind.config = {

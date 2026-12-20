@@ -5,6 +5,29 @@
   if (!root || typeof synthesizeChunk !== 'function') return;
   const old = root.querySelector('main'); if (old) old.style.display = 'none';
   const el = document.createElement('main'); el.className = 'rs'; root.appendChild(el);
+  // ---- Icons: the page loads Font Awesome from cdnjs. With a VPN that address can fail (the red "LOAD FAIL" bar) and every icon is missing.
+  // If the icons did not arrive after a few seconds, the same files are loaded from other addresses (jsdelivr, unpkg, then cdnjs again). ----
+  (() => {
+    const FA = ['https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.1/css/all.min.css', 'https://unpkg.com/@fortawesome/fontawesome-free@6.5.1/css/all.min.css', 'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css'];
+    const have = () => { // is there a style for the icon class?
+      try {
+        const t = document.createElement('i'); t.className = 'fa-solid fa-rocket'; t.style.cssText = 'position:absolute;left:-9999px;top:0;visibility:hidden'; el.appendChild(t);
+        const ff = getComputedStyle(t).fontFamily || '', ct = getComputedStyle(t, '::before').content || ''; t.remove();
+        return /Font Awesome/i.test(ff) && ct !== '' && ct !== 'none' && ct !== 'normal';
+      } catch (e) { return true; }
+    };
+    let k = 0, tries = 0;
+    const add = () => {
+      if (k >= FA.length) return;
+      const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = FA[k++]; l.dataset.rsFa = '1';
+      const next = () => { l.remove(); add(); };
+      l.onerror = next;
+      l.onload = () => { try { document.fonts.load('900 1em "Font Awesome 6 Free"').then(f => { if (!f || !f.length) next(); }, next); } catch (e) { /* no font API: keep this one */ } };
+      document.head.appendChild(l);
+    };
+    const watch = () => { if (have()) return; if (++tries < 4) { setTimeout(watch, 1500); return; } add(); };
+    setTimeout(watch, 1500);
+  })();
   let fsBox = null; // the full-screen preview overlay (the player is moved there, so $ must look inside it too)
   const $ = s => el.querySelector(s) || (fsBox && fsBox.querySelector(s)), $$ = s => [...el.querySelectorAll(s)];
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
