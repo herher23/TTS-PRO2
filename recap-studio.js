@@ -4578,7 +4578,23 @@
     if (mp4Est > 1e9 && !canSink) throw new Error('ထွက်မယ့် MP4 ဖိုင်က ~' + Math.round(mp4Est / 1048576) + ' MB ရှိမယ် (memory မလောက်နိုင်လို့) Fast render မသုံးနိုင်ပါ — Quality / Size လျှော့ပါ');
     // sound sources are decoded first, so a failure falls back before any time is spent on the pictures
     let origBuf = null, musBuf = null; const mf = $('#rsMusic').files[0];
-    if (oVol > 0 && !origStream) { prog('Fast render · ပြင်ဆင်နေသည်', null, 'မူရင်းအသံ decode လုပ်နေသည်'); origBuf = await new OfflineAudioContext(2, 1, SR).decodeAudioData(await ST.file.arrayBuffer()); }
+    if (oVol > 0 && !origStream) {
+      prog('Fast render · ပြင်ဆင်နေသည်', null, 'မူရင်းအသံ decode လုပ်နေသည်');
+      let decErr = null;
+      try { origBuf = await new OfflineAudioContext(2, 1, SR).decodeAudioData(await ST.file.arrayBuffer()); } catch (e) { decErr = e; origBuf = null; }
+      // decodeAudioData() of a long video can hand back only the FIRST part of the sound (or fail) without any error about the missing rest.
+      // When the decoded sound is clearly shorter than the video, the sound is read piece by piece out of the file instead (the same way as for a very long video).
+      const shortSound = !!origBuf && srcLen > 60 && origBuf.duration < srcLen - Math.max(5, srcLen * 0.02);
+      if (decErr || shortSound) {
+        let alt = null, altErr = null;
+        try { alt = await fastMp4.open(ST.file); } catch (e) { altErr = e; }
+        if (alt && (!shortSound || alt.duration > origBuf.duration + 1)) {
+          origStream = alt; origBuf = null;
+          log(shortSound ? 'Fast render: မူရင်းအသံ decode က တစ်ပိုင်းပဲ ရလို့ (video ' + fmtT(srcLen) + ') ဖိုင်ထဲကနေ အပိုင်းလိုက် ဖတ်ပြီး decode လုပ်မည်' : 'Fast render: မူရင်းအသံ တစ်ခါတည်း decode မရလို့ ဖိုင်ထဲကနေ အပိုင်းလိုက် ဖတ်ပြီး decode လုပ်မည်');
+        } else if (decErr) { throw decErr; }
+        else { log('⚠ မူရင်းအသံက ' + fmtT(origBuf.duration) + ' ပဲ ရပါတယ် (video ' + fmtT(srcLen) + ') — အသံကို အပိုင်းလိုက် ဖတ်လို့လည်း မရလို့ (' + ((altErr && altErr.message) || altErr || 'အသံက video ထက် တိုနေသည်') + ') ကျန်တဲ့အပိုင်း အသံ တိတ်နေနိုင်ပါတယ်'); }
+      }
+    }
     if (mf) musBuf = await new OfflineAudioContext(2, 1, SR).decodeAudioData(await mf.arrayBuffer());
     const v = document.createElement('video'); v.playsInline = true; v.muted = true; v.preload = turbo ? 'none' : 'auto'; if (!turbo) v.src = ST.url;
     if (!turbo) await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error('ဗီဒီယို ဖွင့်မရပါ')); });
