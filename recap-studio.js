@@ -4879,6 +4879,10 @@
     mode() { return MODE; },
     setMode(m) { return modeSwitch(m); },
     isEmpty() { return !ST.file && !ST.subs.length; },
+    // read-only helpers for the render queue (the block at the very end of this file): the loaded video file, the newest output video
+    file() { return ST.file || null; },
+    outUrl() { return ST.outUrl || ''; },
+    async outBlob() { try { return ST.outUrl ? await (await fetch(ST.outUrl)).blob() : null; } catch (e) { return null; } },
     extra() { return { items: S.items.filter(x => x.type !== 'img').map(x => ({ ...x })) }; },
     async applyExtra(o) {
       if (!o || !Array.isArray(o.items) || !o.items.length) return;
@@ -5502,4 +5506,121 @@ html[data-theme] button.vb-card.vb-card .vb-tx small{display:block;font-size:12.
     } catch (e) { /* leave the app untouched */ }
   }
   init(); window.addEventListener('DOMContentLoaded', init); window.addEventListener('load', init);
+})();
+
+// ---- Render queue: render several videos one after another (added at the very end; the only change above this line is 3 small read-only helpers in window.RecapStudio) ----
+// Add the project that is open now with "Queue ထဲ ထည့်မည်", open the next video in Step 1, add it too, then press "Queue စတင်မည်".
+// Each video is opened in turn, Fast render is pressed for it, and the finished .mp4 is saved before the next one starts.
+(function () {
+  'use strict';
+  const RS = () => window.RecapStudio, $q = s => document.querySelector(s);
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const slug = t => String(t || 'video').replace(/[\\/:*?"<>|]+/g, '_').slice(0, 60);
+  const mb = n => (n / 1048576).toFixed(n >= 10485760 ? 0 : 1) + ' MB';
+  const LBL = { wait: 'စောင့်နေ', run: 'render လုပ်နေ…', done: 'ပြီး ✓', fail: 'မအောင်မြင်' }, CLR = { wait: '#9aa0c3', run: '#ff9f43', done: '#2fbf71', fail: '#d6282b' };
+  const KEEP_BLOB = 250 * 1048576;   // finished videos up to this size stay in memory so the ⬇ button can save them again
+  const items = []; let running = false, stopAfter = false, seq = 0, box = null;
+
+  const say = m => { const n = box && box.querySelector('#rsQMsg'); if (n) n.textContent = m || ''; };
+  const busy = () => { const f = $q('#rsFast'), r = $q('#rsRender'); return !!((f && f.disabled) || (r && r.disabled)); };
+  async function waitIdle() { while (busy()) await sleep(500); }
+  function saveFile(blob, name) {
+    try { const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = name; a.rel = 'noopener'; a.style.display = 'none'; document.body.appendChild(a); a.click(); setTimeout(() => { a.remove(); URL.revokeObjectURL(u); }, 120000); return true; }
+    catch (e) { return false; }
+  }
+  const outName = (it, blob) => slug(it.title) + '_subtitles.' + ((blob && blob.type || '').includes('webm') ? 'webm' : 'mp4');
+  const clone = v => { try { return JSON.parse(JSON.stringify(v == null ? null : v)); } catch (e) { return v; } };
+
+  function paint() {
+    if (!box) return;
+    box.querySelector('#rsQList').innerHTML = items.length ? items.map((it, i) => `<div class="rsq-row" data-id="${it.id}"><div><b>${i + 1}. ${esc(it.title)}</b><small>${mb(it.size)}${it.note ? ' · ' + esc(it.note) : ''}</small></div>`
+      + `<div class="rsq-end"><span class="rsq-st" style="color:${CLR[it.status]}">${LBL[it.status]}</span>${it.blob ? '<button type="button" data-a="dl" aria-label="Download">⬇</button>' : ''}${it.status !== 'run' ? '<button type="button" data-a="rm" aria-label="ဖယ်ရှားမည်">✕</button>' : ''}</div></div>`).join('')
+      : '<div class="rs-note">Queue ထဲ ဘာမှ မရှိသေးပါ။</div>';
+    box.querySelector('#rsQAdd').disabled = running; box.querySelector('#rsQRun').disabled = running;
+    box.querySelector('#rsQStop').disabled = !running || stopAfter; box.querySelector('#rsQClear').disabled = running;
+  }
+
+  async function addCurrent() {
+    const rs = RS(); if (running) return say('⚠ Queue လည်နေတုန်း ထပ်မထည့်နိုင်ပါ — ပြီးမှ ထည့်ပါ');
+    if (!rs || rs.isEmpty()) return say('⚠ ဗီဒီယို မရှိပါ — Step 1 မှာ ဗီဒီယို အရင်ထည့်ပါ');
+    const f = rs.file(); if (!f) return say('⚠ ဗီဒီယိုဖိုင် မရှိပါ — Step 1 မှာ ပြန်ရွေးပါ');
+    try {
+      say('Queue ထဲ ထည့်နေသည်…');
+      const rec = await rs.snapshot(); if (!rec) return say('⚠ project ကို ယူမရပါ');
+      rec.src = f; rec.srcName = f.name; rec.out = null; rec.plan = clone(rec.plan) || []; rec.cues = clone(rec.cues) || [];   // the real file (History keeps only small ones); private copies, so later edits of the open project do not change the queued one
+      const it = { id: ++seq, title: rec.title || f.name, size: f.size, rec, extra: rs.extra ? clone(rs.extra()) : null, status: 'wait', note: '', blob: null };
+      const k = items.findIndex(x => x.rec.id === rec.id && x.status !== 'run');
+      if (k >= 0) { items[k] = it; say('✓ "' + it.title + '" ကို Queue ထဲမှာ ပြန်အသစ်လုပ်ပြီး (edit ထားတာတွေ ပါပြီ)'); }
+      else { items.push(it); say('✓ "' + it.title + '" ကို Queue ထဲ ထည့်ပြီး — Queue ထဲမှာ ' + items.length + ' ပုဒ်'); }
+    } catch (e) { say('✗ ' + ((e && e.message) || e)); }
+    paint();
+  }
+
+  async function runOne(it) {
+    const rs = RS(); await waitIdle();
+    await rs.restore({ ...it.rec }); if (it.extra) await rs.applyExtra(it.extra);
+    rs.go(5); await sleep(1500);
+    for (let tries = 0; ; tries++) {
+      const before = rs.outUrl(), t0 = Date.now(), fb = $q('#rsFast');
+      await waitIdle(); fb.click(); await sleep(300); await waitIdle();
+      const after = rs.outUrl();
+      if (after && after !== before) break;                           // a new output video exists: this one is finished
+      if (Date.now() - t0 < 4000 && tries < 20) { await sleep(2000); continue; }   // stopped at once = the video was not ready yet: try again
+      throw new Error('render မပြီးပါ — အောက်က log ကို ကြည့်ပါ');
+    }
+    const blob = await rs.outBlob(); if (!blob) throw new Error('ထွက်လာတဲ့ ဗီဒီယိုကို ယူမရပါ');
+    it.blob = blob.size <= KEEP_BLOB ? blob : null; it.size = blob.size;
+    it.note = saveFile(blob, outName(it, blob)) ? 'download လုပ်ပြီး (' + mb(blob.size) + ')' : 'download မရပါ — History ထဲမှာ ရှိပါတယ်';
+    it.status = 'done';
+  }
+
+  async function runAll() {
+    const rs = RS(); if (!rs || running) return;
+    if (!items.some(x => x.status === 'wait')) return say('⚠ စောင့်နေတဲ့ ဗီဒီယို မရှိပါ — Queue ထဲ အရင်ထည့်ပါ');
+    if (!$q('#rsFast')) return say('⚠ Fast render ခလုတ် မတွေ့ပါ');
+    if (busy()) return say('⚠ တခြား render လည်နေတုန်း — ပြီးမှ Queue စတင်ပါ');
+    if (!confirm('Queue စတင်ရင် Queue ထဲက ဗီဒီယိုတွေကို တစ်ပုဒ်ချင်း ဖွင့်ပြီး render လုပ်ပါမယ်။ အခု ဖွင့်ထားတဲ့ project ကို Queue ထဲ မထည့်ထားရင် History ထဲကနေ ပြန်ဖွင့်ရပါမယ်။ Render ပြီးတဲ့အထိ ဒီစာမျက်နှာကို ဖွင့်ထားပါ။ ဆက်မလား?')) return;
+    running = true; stopAfter = false; say(''); paint();
+    for (const it of items) {
+      if (stopAfter) break; if (it.status !== 'wait') continue;
+      it.status = 'run'; it.note = ''; paint(); say('▶ "' + it.title + '" render လုပ်နေသည်…');
+      try { await runOne(it); } catch (e) { it.status = 'fail'; it.note = (e && e.message) || String(e); }
+      paint();
+    }
+    running = false; paint();
+    const d = items.filter(x => x.status === 'done').length, f = items.filter(x => x.status === 'fail').length;
+    say(stopAfter ? '■ Queue ကို ရပ်ထားပြီး (' + d + ' ပုဒ် ပြီး)' : '✓ Queue ပြီးပြီ — ' + d + ' ပုဒ် အောင်မြင်' + (f ? '၊ ' + f + ' ပုဒ် မအောင်မြင်' : ''));
+  }
+
+  function mount() {
+    if (box) return true;
+    const out = $q('#rsOut'), h = out && out.previousElementSibling; if (!h || !h.parentNode) return false;
+    if (!$q('#rsQStyle')) { const st = document.createElement('style'); st.id = 'rsQStyle'; st.textContent =
+      '#rsQ .rsq-row{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 12px;margin:6px 0;border:1px solid var(--line,rgba(255,255,255,.16));border-radius:12px;background:var(--tint2,rgba(255,255,255,.06))}' +
+      '#rsQ .rsq-row b{display:block;font-size:13px;word-break:break-all}#rsQ .rsq-row small{display:block;font-size:12px;opacity:.75}' +
+      '#rsQ .rsq-end{display:flex;gap:8px;align-items:center;flex:none}#rsQ .rsq-st{font-size:12px;font-weight:700;white-space:nowrap}' +
+      '#rsQ .rsq-end button{border:1px solid var(--line,rgba(255,255,255,.2));background:transparent;color:inherit;border-radius:8px;padding:4px 9px;font-size:14px;cursor:pointer}'; document.head.appendChild(st); }
+    box = document.createElement('div'); box.id = 'rsQ';
+    box.innerHTML = '<h4 class="rs-h4">RENDER QUEUE</h4>'
+      + '<div class="rs-act2"><button type="button" id="rsQAdd" class="rs-btn rs-big">➕ Queue ထဲ ထည့်မည်</button><button type="button" id="rsQRun" class="rs-btn rs-big">▶ Queue စတင်မည်</button></div>'
+      + '<div class="rs-act2"><button type="button" id="rsQStop" class="rs-btn rs-big" disabled>■ Queue ရပ်မည်</button><button type="button" id="rsQClear" class="rs-btn rs-big">🗑 ရှင်းမည်</button></div>'
+      + '<div class="rs-note" id="rsQMsg"></div><div id="rsQList"></div>'
+      + '<div class="rs-note">ဗီဒီယိုတွေကို တစ်ပုဒ်ပြီးမှ တစ်ပုဒ် Fast render နဲ့ ထုတ်ပါတယ် (ဖုန်းမှာ ၃ ပုဒ်တစ်ပြိုင်နက် လုပ်ရင် မြန်မလာဘဲ ပျက်လွယ်လို့ပါ)။ Queue ကို ဖုန်းထဲမှာပဲ သိမ်းထားတာမို့ စာမျက်နှာ refresh လုပ်ရင် ပျောက်ပါမယ်။ လက်ရှိ render ကို ချက်ချင်းရပ်ချင်ရင် အပေါ်က Stop ကို နှိပ်ပါ။</div>';
+    h.parentNode.insertBefore(box, h);
+    box.addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.id === 'rsQAdd') return addCurrent();
+      if (b.id === 'rsQRun') return runAll();
+      if (b.id === 'rsQStop') { stopAfter = true; say('■ လက်ရှိ ဗီဒီယို ပြီးရင် Queue ရပ်ပါမယ်'); return paint(); }
+      if (b.id === 'rsQClear') { if (!running) { items.length = 0; say(''); paint(); } return; }
+      const row = b.closest('.rsq-row'), it = row && items.find(x => x.id === +row.dataset.id); if (!it) return;
+      if (b.dataset.a === 'rm' && it.status !== 'run') { items.splice(items.indexOf(it), 1); paint(); }
+      if (b.dataset.a === 'dl' && it.blob) saveFile(it.blob, outName(it, it.blob));
+    });
+    paint(); return true;
+  }
+  window.addEventListener('beforeunload', e => { if (running) { e.preventDefault(); e.returnValue = ''; } });
+  const boot = () => { try { return mount(); } catch (e) { return false; } };   // if anything is missing the queue simply does not appear; the rest of the app is untouched
+  if (!boot()) { let n = 0; const iv = setInterval(() => { if (boot() || ++n > 40) clearInterval(iv); }, 500); window.addEventListener('DOMContentLoaded', boot); window.addEventListener('load', boot); }
 })();
