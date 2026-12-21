@@ -4714,7 +4714,7 @@
       // It is made in 60 s windows and every window is encoded straight away, so the whole mix never sits in memory. Each window is rendered with 0.5 s
       // of lead-in (thrown away) so the volume / duck fades and the filters are already in the right state when its first real sample comes.
       const outSec = fi / FPS, n = Math.ceil(outSec * SR), WIN = 60 * SR, PRE = Math.round(0.5 * SR), introS = Math.round(introT * SR);
-      aenc = new AudioEncoder({ output: (c, m) => { audEnd = Math.max(audEnd, (c.timestamp || 0) + (c.duration || 0)); mux.addAudioChunk(c, m); }, error: e => { encErr = e; } }); aenc.configure(acfg);
+      let audStall = false; aenc = new AudioEncoder({ output: (c, m) => { audEnd = Math.max(audEnd, (c.timestamp || 0) + (c.duration || 0)); mux.addAudioChunk(c, m); }, error: e => { encErr = e; } }); aenc.configure(acfg);
       for (let i0 = 0; i0 < n; i0 += WIN) {
         const len = Math.min(WIN, n - i0), preS = Math.min(PRE, i0), s0 = i0 - preS, ws = s0 / SR, we = (i0 + len) / SR; // ws..we = this window in output seconds (lead-in included)
         chk(); prog('Fast render · အသံ ပေါင်းနေသည်', clamp(i0 / n, 0, 1), fmtT(i0 / SR) + ' / ' + fmtT(outSec));
@@ -4744,7 +4744,15 @@
         for (let j = 0; j < len; j += CH) {
           const l = Math.min(CH, len - j), a = preS + j, buf = new Float32Array(l * 2); buf.set(c0.subarray(a, a + l), 0); buf.set(c1.subarray(a, a + l), l);
           const ad = new AudioData({ format: 'f32-planar', sampleRate: SR, numberOfFrames: l, numberOfChannels: 2, timestamp: Math.round((i0 + j) / SR * 1e6), data: buf }); aenc.encode(ad); ad.close();
-          chk(); if (aenc.encodeQueueSize > 20) await new Promise(r => setTimeout(r, 10)); if (encErr) throw encErr;
+          chk();
+          { // back-pressure: the sound is pushed no further than ~30 s ahead of what the sound encoder has really finished. A slow encoder used to pile up minutes of unfinished sound, and the final flush then threw all of it away (the sound stopped after ~14 min)
+            const sentUs = (i0 + j + l) / SR * 1e6; let seenEnd = audEnd, seenAt = Date.now();
+            while (!audStall && !encErr && (aenc.encodeQueueSize > 20 || sentUs - audEnd > 30e6)) {
+              await new Promise(r => setTimeout(r, 10)); chk();
+              if (audEnd > seenEnd) { seenEnd = audEnd; seenAt = Date.now(); } else if (Date.now() - seenAt > 30000) { audStall = true; log('⚠ အသံ encoder က ၃၀ စက္ကန့်ကျော် မတုံ့ပြန်လို့ စောင့်တာကို ရပ်ပြီး ဆက်ပို့မည်'); }
+            }
+          }
+          if (encErr) throw encErr;
         }
       }
       origBuf = musBuf = origStream = null;
