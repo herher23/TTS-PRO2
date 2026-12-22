@@ -4040,18 +4040,17 @@
     const plan = ST.plan, cues = ST.cues, last = plan[plan.length - 1], total = last ? last.o + last.len : 1; let pi = -1, t0 = 0, ended = false;
     let wake = null; try { wake = await navigator.wakeLock.request('screen'); } catch (e) { /* optional */ }
     const btn = $('#rsStopR'); btn.disabled = false;
-    let held = false, raf = 0; const pb = $('#rsFastResume');
-    const finish = () => { if (ended) return; ended = true; pb.hidden = true; v.pause(); if (fv) fv.pause(); if (lav) lav.pause(); try { vs.stop(); ms && ms.stop(); } catch (e) { /* stopped */ } rec.stop(); };
+    const finish = () => { if (ended) return; ended = true; v.pause(); if (fv) fv.pause(); if (lav) lav.pause(); try { vs.stop(); ms && ms.stop(); } catch (e) { /* stopped */ } rec.stop(); };
     btn.onclick = finish; v.onended = finish; const done = new Promise(ok => { rec.onstop = ok; });
     function frame() {
-      if (ended || held) return; const ot = ac.currentTime - t0;
+      if (ended) return; const ot = ac.currentTime - t0;
       while (pi + 1 < plan.length && ot >= plan[pi + 1].o) { const p = plan[++pi]; v.playbackRate = clamp((p.vb - p.va) / p.len, 0.5, 3); const sv = e2s(p.va); if (Math.abs(v.currentTime - sv) > 0.6) v.currentTime = sv; }
       if (!gapFix(v)) return finish(); // skips the deleted parts; ends when the last clip ends
       if (duck) duckAt(v.currentTime);
       if (og) { const gv = oVol * volAt(v.currentTime); if (Math.abs(og.gain.value - gv) > 0.001) og.gain.setTargetAtTime(gv, ac.currentTime, 0.02); }
       if (ot > total + (keep ? 0.02 : 0.3)) return finish();
       const cu = S.sub === '1' ? cues.find(x => ot >= x.a && ot < x.b) : null;
-      paint(g, W, H, v, { mirror: mirrorAt(Math.max(pi, 0)), text: cu ? cu.text : '', sel: false, t: Math.max(ot, 0), p: cu ? (ot - cu.a) / Math.max(cu.b - cu.a, 1e-6) : 0, fv, lav, la: 'live' }); prog('Step 5 · Render', clamp(ot / total, 0, 1), fmtT(Math.max(ot, 0)) + ' / ' + fmtT(total) + ' · ကျန် ' + fmtT(Math.max(total - ot, 0))); raf = requestAnimationFrame(frame);
+      paint(g, W, H, v, { mirror: mirrorAt(Math.max(pi, 0)), text: cu ? cu.text : '', sel: false, t: Math.max(ot, 0), p: cu ? (ot - cu.a) / Math.max(cu.b - cu.a, 1e-6) : 0, fv, lav, la: 'live' }); prog('Step 5 · Render', clamp(ot / total, 0, 1), fmtT(Math.max(ot, 0)) + ' / ' + fmtT(total) + ' · ကျန် ' + fmtT(Math.max(total - ot, 0))); requestAnimationFrame(frame);
     }
     log('Render စတင်ပြီ — စာမျက်နှာကို မပိတ်ပါနဲ့'); rec.start(1000);
     t0 = ac.currentTime + 0.15 + intro; if (ST.mixed) vs.start(t0); ms && ms.start(t0 - intro); // narration waits for the thumbnail; music starts with it
@@ -4060,17 +4059,7 @@
       if (plan.length && Math.abs(v.currentTime - e2s(plan[0].va)) > 0.6) v.currentTime = e2s(plan[0].va);
       await new Promise(ok => { const hold = () => { if (ended || ac.currentTime >= t0) return ok(); if (intro) { drawCover(g, W, H); prog('Step 5 · Thumbnail ထည့်နေသည်', null, intro + 's'); } else paint(g, W, H, v, { mirror: mirrorAt(0), text: '', sel: false, t: 0, fv, lav, la: 'live' }); requestAnimationFrame(hold); }; hold(); });
     }
-    if (!ended) {
-      await v.play();
-      // Pause / Resume: the audio clock, the recorder and the videos stop together, so picture and sound stay in step
-      const label = () => { pb.innerHTML = held ? '<i class="fa-solid fa-forward"></i> Resume' : '<i class="fa-solid fa-pause"></i> Pause'; };
-      pb.onclick = async () => {
-        if (ended) return; held = !held; label();
-        if (held) { cancelAnimationFrame(raf); v.pause(); if (fv) fv.pause(); if (lav) lav.pause(); rec.pause(); await ac.suspend(); prog('Step 5 · ခဏရပ်ထားသည်', null, 'Resume = ဆက်လုပ်မည် · Stop = ဒီအထိ ထုတ်မည်'); }
-        else { await ac.resume(); rec.resume(); if (fv) fv.play().catch(() => {}); if (lav) lav.play().catch(() => {}); await v.play(); cancelAnimationFrame(raf); frame(); }
-      };
-      label(); pb.hidden = false; frame();
-    }
+    if (!ended) { await v.play(); frame(); }
     await done; if (fv) { try { fv.pause(); fv.removeAttribute('src'); fv.load(); } catch (e) { /* gone */ } } if (lav) { try { lav.pause(); lav.removeAttribute('src'); lav.load(); } catch (e) { /* gone */ } } if (wake) wake.release(); ac.close(); btn.disabled = true; prog('Step 5 · ဖိုင် ပြင်ဆင်နေသည်', null, 'ဗီဒီယိုကို ပေါင်းစည်းနေသည်');
     const type = rec.mimeType || mime || 'video/webm', ext = type.includes('mp4') ? 'mp4' : 'webm'; let vblob = new Blob(parts, { type: type.split(';')[0] });
     if (!vblob.size) throw new Error('Render ထွက်လာတဲ့ဖိုင် ဗလာဖြစ်နေသည် — ပြန်ကြိုးစားပါ');
