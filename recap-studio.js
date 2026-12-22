@@ -91,7 +91,7 @@
   </div>
   <div id="rsPage" hidden>
     <div class="rs-ph"><div id="rsBack" class="rs-back" tabindex="0"><i class="fa-solid fa-arrow-left"></i></div><b id="rsPT"></b></div>
-    <section class="rs-card holo-glass" data-p="1"><input id="rsFile" class="rs-in" type="file" accept="video/*,audio/*"><div id="rsChips" class="rs-chips"><span>ဗီဒီယို ရွေးပါ (MP4 / MOV / MKV)</span></div>
+    <section class="rs-card holo-glass" data-p="1"><input id="rsFile" class="rs-in" type="file" accept="video/*,audio/*"><div id="rsChips" class="rs-chips"><span>ဗီဒီယို ရွေးပါ (MP4 / MOV / MKV)</span></div><div class="rs-wt"><div><b>Transcription အလိုအလျောက် စမယ်</b><small>ဗီဒီယို ထည့်ပြီးတာနဲ့ Step 2 ကို ရောက်ပြီး စာထုတ်ပေးမယ် (ပထမ video ကို ဖြတ်/ဖျက်ချင်ရင် ပိတ်ထားပါ)</small></div><label class="rs-sw"><input type="checkbox" id="rsAutoTr" aria-label="Transcription အလိုအလျောက် စမယ်" checked><i></i></label></div>
     <div id="edBox" class="ed" hidden>
       <div class="ed-stage"><video id="edV" playsinline preload="auto"></video></div>
       <div class="ed-bar"><b id="edT" class="ed-time">0:00.0 / 0:00</b><button type="button" id="edPP" class="ed-ic" aria-label="Play / Pause"><i class="fa-solid fa-play"></i></button><button type="button" id="edUn" class="ed-ic" aria-label="Undo"><i class="fa-solid fa-rotate-left"></i></button><button type="button" id="edRe" class="ed-ic" aria-label="Redo"><i class="fa-solid fa-rotate-right"></i></button></div>
@@ -337,6 +337,7 @@
       <div class="rs-tabs rs-ibar">${[['ratio', 'RATIO'], ['thumb', 'THUMBNAIL'], ['size', 'SIZE'], ['quality', 'QUALITY'], ['move', 'MOVE'], ['zoom', 'ZOOM'], ['rotate', 'ROTATE'], ['fill', 'FILL'], ['mirror', 'MIRROR'], ['frame', 'FRAME'], ['fairuse', 'FAIR USE'], ['look', 'LOOK'], ['overlay', 'OVERLAY'], ['music', 'MUSIC'], ['sub', 'SUBTITLE'], ['extras', 'EXTRAS']].map(([t, n]) => `<div class="rs-tab" data-t="${t}" tabindex="0"><i class="fa-solid ${({ ratio: 'fa-crop-simple', thumb: 'fa-photo-film', size: 'fa-image', quality: 'fa-gauge-high', move: 'fa-up-down-left-right', zoom: 'fa-magnifying-glass-plus', rotate: 'fa-rotate', fill: 'fa-border-all', mirror: 'fa-table-columns', frame: 'fa-vector-square', fairuse: 'fa-expand', look: 'fa-wand-magic-sparkles', overlay: 'fa-layer-group', music: 'fa-music', sub: 'fa-closed-captioning', extras: 'fa-sliders' })[t]}"></i><span>${n}</span></div>`).join('')}</div>
       <div class="rs-act2"><button id="rsRender" class="rs-btn rs-big"><i class="fa-solid fa-play"></i> Start render</button><button id="rsStopR" class="rs-btn rs-big rs-stop" disabled><i class="fa-solid fa-stop"></i> Stop</button></div>
       <div class="rs-act2"><button id="rsFast" class="rs-btn rs-big" type="button"><i class="fa-solid fa-bolt"></i> Fast render (beta)</button><button id="rsFastResume" class="rs-btn rs-big" type="button" hidden><i class="fa-solid fa-pause"></i> Pause</button></div>
+      <div class="rs-act2"><button id="rsTurbo" class="rs-btn rs-big" type="button"><i class="fa-solid fa-rocket"></i> Turbo render (beta)</button></div>
       <div class="rs-note">Fast render (beta) = WebCodecs နဲ့ real-time မစောင့်ဘဲ ပိုမြန်မြန် ထုတ်တာပါ (.mp4)။ ဒီ browser/ဖုန်းမှာ မရရင် အရင်နည်း (Start render) နဲ့ အလိုအလျောက် ပြောင်းထုတ်ပေးပါမယ်။</div>
       <div class="rs-note">Turbo render = ဗီဒီယိုကို ဖုန်းရဲ့ video decoder (hardware) နဲ့ frame တစ်ခုချင်း ဆက်တိုက် decode လုပ်ပြီး စာတန်းထည့်ကာ encode လုပ်တာပါ (.mp4)။ Fast render လို screen ပြတာကို မစောင့်လို့ အရှည်ကြီး (ဥပမာ Subtitles mode ၁၀ မိနစ်) မှာ အများကြီး ပိုမြန်နိုင်ပါတယ် (ဖုန်းပေါ်မူတည်)။ H.264 MP4 / MOV ဖြစ်ရမယ်၊ ဗီဒီယိုကို လှည့်ထားတာ (rotation) ဒါမှမဟုတ် ဒီ browser မှာ မရရင် Fast render နဲ့ အလိုအလျောက် ပြောင်းထုတ်ပေးပါမယ်။ Stop = ဒီအထိရတာနဲ့ ထုတ်မယ်။</div>
       <div class="rs-note" id="rsRNote">ဗီဒီယိုကို အသံအလိုက် အမြန်/အနှေး ညှိထုတ်မှာမို့ အရှည်က အသံအရှည်အတိုင်း ဖြစ်ပါမယ်။ Render ပြီးတဲ့အထိ ဒီစာမျက်နှာကို ဖွင့်ထားပါ။</div>
@@ -882,6 +883,8 @@
       ST.clips = ST.srcDur ? [{ a: 0, b: ST.srcDur, vol: 1 }] : []; ST.subSig = null;
       ST.srcFps = 0; paintChips(); detectSrcFps(f); edLoad();
       mark(1); drawPrev(); prog('Step 1 · ဗီဒီယို ✓', 1, fmtT(ST.dur) + ' · ' + (f.size / 1048576).toFixed(1) + ' MB');
+      // the video is ready: go to Step 2 and start Transcription by itself (switch is in the Step 1 card; nothing starts if another job is running or another file was chosen meanwhile)
+      if ($('#rsAutoTr') && $('#rsAutoTr').checked) setTimeout(() => { if (ST.file !== f || !$('#rsTr') || $('#rsTr').disabled) return; go(2); setTimeout(() => { if (ST.file === f && !$('#rsTr').disabled) $('#rsTr').click(); }, 300); }, 600);
     };
   });
 
@@ -4501,7 +4504,7 @@
     else if (failed) { log('⚠ Fast render မရပါ (' + ((failed && failed.message) || failed) + ') — အရင်နည်း (Start render) နဲ့ အလိုအလျောက် ပြောင်းထုတ်မည်'); rbtn.click(); }
   });
 
-  if ($('#rsTurbo')) run('#rsTurbo', async () => { // the Turbo button is removed from the page, so this stays idle
+  if ($('#rsTurbo')) run('#rsTurbo', async () => { // the Turbo button (Step 5, under Fast render) starts this
     if (!ST.file) return log('⚠ ဗီဒီယို မရှိပါ (Step 1)');
     if (pgBusy > 1) return log('⚠ တခြားအလုပ်တစ်ခု လည်နေပါသေးတယ် — ပြီးမှ ပြန်နှိပ်ပါ');
     await layoutJob;
