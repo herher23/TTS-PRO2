@@ -2542,7 +2542,12 @@
     { id: 'phantee', name: 'Phantee Hand Written', url: 'fonts/phantee-handwritten.ttf', w: 400 },
     { id: 'z08', name: 'Z08 Strong Medium', url: 'fonts/z08-strong-medium.ttf', w: 400 },
     { id: 'mymyanmar', name: 'MyMyanmar Universal', url: 'fonts/mymyanmar-universal.ttf', w: 400 },
-    { id: 'akkhayar', name: 'Akkhayar Robo', url: 'fonts/akkhayar-robo.ttf', w: 400 }
+    { id: 'akkhayar', name: 'Akkhayar Robo', url: 'fonts/akkhayar-robo.ttf', w: 400 },
+    { id: 'beisaung', name: 'ဘယ်စောင့်', url: 'fonts/%E1%80%98%E1%80%9A%E1%80%BA%E1%80%85%E1%80%B1%E1%80%AC%E1%80%84%E1%80%B7%E1%80%BA.ttf', w: 400 },
+    { id: 'njaun', name: 'Myanmar Njaun', url: 'fonts/MyanmarNjaun1.ttf', w: 400 },
+    { id: 'phetsot', name: 'Myanmar Phetsot', url: 'fonts/MyanmarPhetsot%202.ttf', w: 400 },
+    { id: 'ponenyet', name: 'Myanmar Ponenyet', url: 'fonts/MyanmarPonenyet%203.ttf', w: 400 },
+    { id: 'paoh', name: 'Paoh Dragon', url: 'fonts/PaohDragonApp4.ttf', w: 400 }
   ];
   const fontLoads = {}, fontOk = {};
   const fontOf = id => FONTS.find(f => f.id === id);
