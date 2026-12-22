@@ -4602,7 +4602,9 @@
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
     const fv = await fbvLoad(S.fbV);
     const lav = await laLoad();
-    if (mp4Est > 4e8 && canSink) {
+    // Menu box "Disk ရေးမယ့် ဖိုင်ဆိုဒ် (MB)": above this size the MP4 goes to disk (default 300 MB, allowed 50 - 3000)
+    let diskMb = 300; try { const n = parseFloat(localStorage.getItem('recap_disk_mb')); if (n >= 50 && n <= 3000) diskMb = n; } catch (e) { /* storage blocked: use the default */ }
+    if (mp4Est > diskMb * 1048576 && canSink) {
       try { sink = await fastOpenOut(); log('Fast render: ဖိုင်ကြီးလို့ (~' + Math.round(mp4Est / 1048576) + ' MB) memory မသုံးဘဲ disk ပေါ် တိုက်ရိုက်ရေးမည်'); }
       catch (e) { sink = null; if (mp4Est > 1e9) throw new Error('ထွက်မယ့် MP4 ဖိုင်က ~' + Math.round(mp4Est / 1048576) + ' MB ရှိမယ် (memory မလောက်နိုင်လို့) Fast render မသုံးနိုင်ပါ — disk ပေါ် ရေးလို့လည်း မရပါ (' + ((e && e.message) || e) + ')'); log('Fast render: disk ပေါ် ရေးလို့ မရလို့ (' + ((e && e.message) || e) + ') memory နဲ့ပဲ ထုတ်မည်'); }
     }

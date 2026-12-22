@@ -118,6 +118,14 @@
                 <span>MODEL: <strong id="modelBadge" class="text-white">-</strong></span>
             </div>
         </div>
+        <!-- Fast render: estimated output size above this many MB is written to disk (recap-studio.js reads "recap_disk_mb") -->
+        <div class="px-3 py-1.5 rounded-md bg-black/50 border border-cyan-500/30 text-cyan-300 font-mono text-xs flex items-center justify-between gap-2" style="grid-column:1/-1">
+            <label for="nmDiskMb"><i class="fa-solid fa-hard-drive"></i> DISK ရေးမယ့် ဆိုဒ်</label>
+            <span class="flex items-center gap-1">
+                <input id="nmDiskMb" type="number" inputmode="numeric" min="50" max="3000" step="50" value="300" style="width:76px;font-size:16px;text-align:right;background:transparent;color:inherit;border:1px solid currentColor;border-radius:6px;padding:2px 6px">
+                <span>MB</span>
+            </span>
+        </div>
         <!-- Combine Clips menu box (featured card). Tap fires "combineclips:open"; combine-clips.js opens the Combine Clips screen. -->
         <button id="nmCombineBtn" class="nm-combine" type="button" aria-label="Combine Clips - Join videos">
             <span class="nm-cb-ic" aria-hidden="true">
@@ -1261,7 +1269,7 @@
     <script src="ui.js?v=12"></script>
     <script src="nara.js?v=2"></script>
     <script src="tts-voice-picker.js?v=3"></script>
-    <script src="recap-studio.js?v=57"></script>
+    <script src="recap-studio.js?v=60"></script>
     <script src="history.js?v=12"></script>
     <script src="episode-maker.js?v=11"></script>
     <script src="storage.js?v=1"></script>
@@ -1413,6 +1421,25 @@
         function buzz(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { /* not supported */ } }
         fab.addEventListener('click', function () { buzz(18); });
         menu.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('button')) buzz(18); });
+    })();
+    </script>
+    <script>
+    // Menu box for the disk-writing size: remembered on this phone, default 300 MB.
+    (function () {
+        var box = document.getElementById('nmDiskMb');
+        if (!box) return;
+        var KEY = 'recap_disk_mb';
+        try { var saved = parseFloat(localStorage.getItem(KEY)); if (saved >= 50 && saved <= 3000) box.value = saved; } catch (e) { /* storage blocked */ }
+        box.addEventListener('input', function () {
+            var n = parseFloat(box.value);
+            if (n >= 50 && n <= 3000) { try { localStorage.setItem(KEY, String(n)); } catch (e) { /* storage blocked */ } }
+        });
+        box.addEventListener('change', function () {
+            var n = parseFloat(box.value);
+            n = isFinite(n) ? Math.max(50, Math.min(3000, Math.round(n))) : 300;
+            box.value = n;
+            try { localStorage.setItem(KEY, String(n)); } catch (e) { /* storage blocked */ }
+        });
     })();
     </script>
     <script>
