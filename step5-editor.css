@@ -149,3 +149,4 @@ html body .ed5-busy>button{width:auto;align-self:flex-start;margin-left:0}
 .ed5-stats>div{background:#141416;border:1px solid #29292d;border-radius:16px;padding:14px 4px}
 .ed5-stats strong{display:block;font-size:16px;white-space:nowrap;color:#fff}
 .ed5-stats span{display:block;margin-top:8px;font-size:12px;color:#8c8c92}
+html body .ed5-busy .ed5-vt{font-size:18px;color:#a8a8ae;margin-top:0;margin-bottom:16px;min-height:1.4em;font-variant-numeric:tabular-nums}

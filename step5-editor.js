@@ -15,7 +15,7 @@
   const sheet = document.createElement('div'), busy = document.createElement('div');
   sheet.className = 'ed5-sheet'; busy.className = 'ed5-busy'; sheet.hidden = busy.hidden = true;
   sheet.innerHTML = '<div><p><b>Export</b><button type="button" aria-label="ပိတ်မည်">✕</button></p><div class="ed5-modes"><button type="button" data-m="start">Start</button><button type="button" data-m="fast">Fast (beta)</button><button type="button" data-m="turbo">Turbo</button></div><small></small><button type="button" class="ed5-save"><i class="fa-solid fa-download"></i> Save to device</button></div>';
-  busy.innerHTML = '<button type="button" aria-label="ရပ်မည်">‹</button><h3>Exporting…</h3><p>ပြီးတဲ့အထိ ဒီစာမျက်နှာကို မပိတ်ပါနဲ့၊ ဖုန်း screen ကို lock မချပါနဲ့</p><div class="ed5-liq"><div class="ed5-water"><svg class="ed5-w2" viewBox="0 0 400 24" preserveAspectRatio="none" aria-hidden="true"><path d="M0 12 Q25 2 50 12 T100 12 T150 12 T200 12 T250 12 T300 12 T350 12 T400 12 V24 H0 Z"/></svg><svg class="ed5-w1" viewBox="0 0 400 24" preserveAspectRatio="none" aria-hidden="true"><path d="M0 12 Q25 2 50 12 T100 12 T150 12 T200 12 T250 12 T300 12 T350 12 T400 12 V24 H0 Z"/></svg></div><strong class="ed5-pct">0%</strong><span class="ed5-left"></span></div><div class="ed5-stats"><div><strong class="ed5-el">0:00</strong><span>Elapsed</span></div><div><strong class="ed5-mb">—</strong><span class="ed5-of">Size</span></div><div><strong class="ed5-spd">—</strong><span>Speed</span></div></div><div class="ed5-shot"><canvas></canvas><i></i><b></b></div><h4></h4><p class="ed5-step"></p><p class="ed5-det"></p><p class="ed5-time"></p><div class="ed5-ctl"><button type="button" class="ed5-stop"></button><button type="button" class="ed5-pause"></button></div><div class="ed5-log"></div>';
+  busy.innerHTML = '<button type="button" aria-label="ရပ်မည်">‹</button><h3>Exporting…</h3><p>ပြီးတဲ့အထိ ဒီစာမျက်နှာကို မပိတ်ပါနဲ့၊ ဖုန်း screen ကို lock မချပါနဲ့</p><div class="ed5-liq"><div class="ed5-water"><svg class="ed5-w2" viewBox="0 0 400 24" preserveAspectRatio="none" aria-hidden="true"><path d="M0 12 Q25 2 50 12 T100 12 T150 12 T200 12 T250 12 T300 12 T350 12 T400 12 V24 H0 Z"/></svg><svg class="ed5-w1" viewBox="0 0 400 24" preserveAspectRatio="none" aria-hidden="true"><path d="M0 12 Q25 2 50 12 T100 12 T150 12 T200 12 T250 12 T300 12 T350 12 T400 12 V24 H0 Z"/></svg></div><strong class="ed5-pct">0%</strong><span class="ed5-left"></span></div><p class="ed5-vt"></p><div class="ed5-stats"><div><strong class="ed5-el">0:00</strong><span>Elapsed</span></div><div><strong class="ed5-mb">—</strong><span class="ed5-of">Size</span></div><div><strong class="ed5-spd">—</strong><span>Speed</span></div></div><div class="ed5-shot"><canvas></canvas><i></i><b></b></div><h4></h4><p class="ed5-step"></p><p class="ed5-det"></p><p class="ed5-time"></p><div class="ed5-ctl"><button type="button" class="ed5-stop"></button><button type="button" class="ed5-pause"></button></div><div class="ed5-log"></div>';
   document.body.append(sheet, busy);
   const shut = sheet.querySelector('p button'), save = sheet.querySelector('.ed5-save'), byId = id => document.getElementById(id);
   const modes = [...sheet.querySelectorAll('[data-m]')], NAME = { start: 'Start render', fast: 'Fast render (beta)', turbo: 'Turbo render' };
@@ -91,6 +91,7 @@
       q('.ed5-spd').textContent = rate == null || rate < 0 ? '—' : rate >= 1048576 ? (rate / 1048576).toFixed(1) + ' MB/s' : Math.round(rate / 1024) + ' KB/s';
     };
     liquid(0, 0);
+    busy.querySelector('.ed5-vt').textContent = '';
     const timer = setInterval(() => {
       controls();
       const lg = busy.querySelector('.ed5-log'), text = byId('rsLog').textContent;
@@ -103,6 +104,9 @@
       busy.querySelector('.ed5-shot b').textContent = Math.round(pct) + '%';
       busy.querySelector('.ed5-shot i').style.width = pct + '%';
       liquid(clamp100(pct), Math.max(sec, 0));
+      // video time done / total, e.g. 0:50 / 5:00 (from the render's own progress text)
+      const vt = byId('rsPgD').textContent.match(/(\d+(?::\d{2})+) \/ (\d+(?::\d{2})+)/);
+      if (vt) busy.querySelector('.ed5-vt').textContent = vt[1] + ' / ' + vt[2];
       if (running()) return;
       clearInterval(timer); busy.hidden = true;
       s.classList.add('ed5-shut');
