@@ -3842,10 +3842,14 @@
     const dock = document.createElement('div'); dock.className = 'rs-dock';
     sec.insertBefore(dock, prevBox); dock.append(prevBox, seg);
     const xbar = ed.querySelector('.x-bar'); xbar.hidden = true; prevBox.appendChild(xbar); // the editor's play row sits right under the video too
+    // the settings panel fills the rest of the screen: it needs the real height of the player and the icon bar
+    const ibar = sec.querySelector('.rs-ibar');
+    if (window.ResizeObserver && ibar) { const fit = () => { if (dock.offsetHeight) sec.style.setProperty('--dockh', dock.offsetHeight + 'px'); if (ibar.offsetHeight) sec.style.setProperty('--tabh', ibar.offsetHeight + 'px'); }; const ro = new ResizeObserver(fit); ro.observe(dock); ro.observe(ibar); }
     // move the page so that "node" starts just below the pinned player
     const underDock = node => window.scrollBy({ top: node.getBoundingClientRect().top - dock.offsetHeight - 8, behavior: 'smooth' }); // offsetHeight: where the player ends once it is pinned
     // a settings icon was tapped: if the top of its panel is hidden behind the player, bring it into view
     sec.querySelectorAll('.rs-ibar .rs-tab').forEach(t => click(t, () => requestAnimationFrame(() => {
+      if (window.innerWidth < 1024 && dock.getBoundingClientRect().top > 1) { window.scrollBy({ top: dock.getBoundingClientRect().top, behavior: 'smooth' }); return; } // use the whole screen: slide the page title away
       const pn = sec.querySelector('.rs-panel:not([hidden])'); if (pn && pn.getBoundingClientRect().top < dock.getBoundingClientRect().bottom) underDock(pn);
     })));
     // while typing on a phone the keyboard takes half the screen: shrink the player and keep the text box right below it

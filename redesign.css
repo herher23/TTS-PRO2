@@ -758,3 +758,33 @@ html[data-theme] #appMenu .nm-combine .nm-cb-t{display:block;color:#fff;font-siz
 html[data-theme] #appMenu .nm-combine .nm-cb-s{display:block;color:#9c98ad;font-size:15px;font-weight:500;line-height:1.2}
 html[data-theme] #appMenu .nm-combine .nm-cb-new{position:absolute;top:-9px;right:20px;padding:3px 11px;border-radius:999px;background:linear-gradient(90deg,#ff3b2f,#ff7a2f);color:#fff;font-size:12px;font-weight:800;line-height:1.35;letter-spacing:.04em;box-shadow:0 4px 12px rgba(255,90,40,.45)}
 @media(prefers-reduced-motion:reduce){html[data-theme] #appMenu button.nm-combine{transition:none}}
+
+/* ===== Step 5 (Render) bigger work area on phones — ADDED. To undo: delete this block. =====
+   The settings panel now fills whatever the screen has left under the player and above the icon bar
+   (--dockh / --tabh are measured by recap-studio.js). */
+@media (max-width:1023px){
+  html[data-theme] section[data-p="5"] .rs-dock{padding-top:4px;padding-bottom:4px}
+  html body section[data-p="5"] .rs-dock .rs-prev canvas{max-height:28vh;max-height:28svh}
+  html[data-theme] section[data-p="5"] .rs-dock .rs-pc{margin-top:4px}
+  html[data-theme] section[data-p="5"] .rs-dock .rs-pc button{width:38px;height:38px;min-width:38px;min-height:38px;padding:0}
+  html body section[data-p="5"] .rs-dock .rs-pc input[type=range][type=range]{height:32px!important}
+  html[data-theme] section[data-p="5"] .rs-dock .x-seg{margin-top:4px}
+  html[data-theme] section[data-p="5"] .rs-dock .x-seg>div{min-height:36px;padding:6px}
+
+  html body section[data-p="5"] .rs-panels{
+    height:clamp(240px,calc(100vh - var(--dockh,290px) - var(--tabh,60px) - 12px),640px);
+    height:clamp(240px,calc(100svh - var(--dockh,290px) - var(--tabh,60px) - 12px),640px);
+    margin-left:-8px;margin-right:-8px;overscroll-behavior:auto
+  }
+  html[data-theme] section[data-p="5"] .rs-panels .rs-panel{padding-left:8px;padding-right:8px;margin-top:0}
+
+  html[data-theme] section[data-p="5"] .rs-ibar{padding:2px 0;margin-top:4px;margin-bottom:4px}
+  html[data-theme] section[data-p="5"] .rs-ibar .rs-tab{gap:2px;padding:2px 4px;min-height:0}
+  html[data-theme] section[data-p="5"] .rs-ibar .rs-tab i{width:32px;height:32px;font-size:15px}
+
+  /* slimmer slider rows, so more of them fit */
+  html body section[data-p="5"] .rs-panels label:has(> input[type=range]),
+  html body section[data-p="5"] .rs-panels .rs-sr,
+  html body section[data-p="5"] .rs-panels .lk-row:has(input[type=range]){min-height:44px;margin-top:2px;margin-bottom:2px;padding:4px 10px}
+  html body section[data-p="5"] .rs-panels input[type=range][type=range]{height:34px!important}
+}
