@@ -46,6 +46,7 @@
     busy.querySelector('h4').textContent = [NAME[mode], info()].filter(Boolean).join(' · ');
     const cv = busy.querySelector('canvas'), pre = byId('rsPrev');
     cv.width = pre.width; cv.height = pre.height; cv.getContext('2d').drawImage(pre, 0, 0);
+    window.RS5?.stop();
     render.click();
     if (!running()) return;
     busy.hidden = false;
@@ -70,42 +71,49 @@
     const on = !s.closest('[hidden]');
     if (s.classList.contains('ed5') !== on) { s.classList.toggle('ed5', on); s.classList.toggle('ed5-shut', on); s.classList.remove('ed5-exp'); }
     document.body.classList.toggle('ed5-on', on);
+    if (!on) window.RS5?.stop();
   };
   const mo = new MutationObserver(sync);
   for (let n = s; n && n !== document.body; n = n.parentElement) mo.observe(n, { attributes: true, attributeFilter: ['hidden'] });
   sync();
 
-  // timeline: fixed playhead, the clip scrolls under it
-  const $ = q => s.querySelector(q), tl = document.createElement('div');
-  tl.className = 'ed5-tl';
-  tl.innerHTML = '<small></small><div class="ed5-wrap"><button type="button" class="ed5-cover"><i class="fa-regular fa-image"></i>Cover</button><div class="ed5-sc"><div class="ed5-in"><div class="ed5-clip"></div><button type="button" data-go="music">＋ Add audio</button><button type="button" data-go="overlay">＋ Add text</button></div></div><i class="ed5-head"></i></div>';
-  R.before(tl);
-  const sc = $('.ed5-sc'), clip = $('.ed5-clip'), seek = $('#rsSeek'), bar = () => $('.rs-ibar');
-  const open = t => bar().querySelector('[data-t="' + t + '"]').click();
-  tl.querySelectorAll('[data-go]').forEach(b => b.onclick = () => open(b.dataset.go));
-  $('.ed5-cover').onclick = () => open('thumb');
-  // tap the clip: show only the picture tools, with a back button
-  const back = document.createElement('button');
+  // one screen: the SRT timeline sits right under the preview (no Render / SRT Edit tabs)
+  const $ = q => s.querySelector(q);
+  const open = t => $('.rs-ibar [data-t="' + t + '"]').click();
+  const [tools, more] = s.querySelectorAll('#rs5E > .x-tools');
+  const add = (icon, label, tab) => {
+    const b = document.createElement('div'); b.tabIndex = 0;
+    b.innerHTML = '<i class="fa-solid ' + icon + '"></i>' + label;
+    b.onclick = () => open(tab); return b;
+  };
+  const items = [...more.children], undo = items.shift();
+  tools.append(undo, add('fa-font', 'Add text', 'overlay'), add('fa-music', 'Add audio', 'music'), add('fa-image', 'Cover', 'thumb'), ...items);
+  more.remove(); tools.classList.add('ed5-tools');
+  // tap the VIDEO track: show only the picture tools, with a back button
+  const bar = $('.rs-ibar'), back = document.createElement('button');
   back.type = 'button'; back.className = 'ed5-back'; back.textContent = '‹';
   back.onclick = e => { e.stopPropagation(); s.classList.remove('ed5-sel'); };
-  bar().prepend(back);
-  clip.onclick = () => { s.classList.toggle('ed5-sel'); bar().scrollLeft = 0; };
-  let at = 0, file = null;
-  sc.addEventListener('scroll', () => {
-    if (Math.abs(sc.scrollLeft - at) < 2) return;
-    at = sc.scrollLeft; seek.value = Math.min(1000, at / clip.offsetWidth * 1000);
-    seek.dispatchEvent(new Event('input', { bubbles: true }));
-  });
+  bar.prepend(back);
+  $('#xVid').addEventListener('click', () => { s.classList.toggle('ed5-sel'); bar.scrollLeft = 0; });
+  // tapping a subtitle in the list brings its text box into view
+  $('#xList').addEventListener('click', () => requestAnimationFrame(() => $('#xSel').scrollIntoView({ block: 'nearest', behavior: 'smooth' })));
+  // the timeline has no width while a settings panel is open: redraw when it comes back
+  if (window.ResizeObserver) new ResizeObserver(e => { if (e[0].contentRect.width) window.RS5?.redraw(); }).observe($('#xTl'));
+  let file = null;
   async function thumbs(f) {
-    clip.textContent = '';
-    const v = document.createElement('video'), url = URL.createObjectURL(f);
+    const v = document.createElement('video'), url = URL.createObjectURL(f), list = [];
     const wait = n => new Promise((ok, no) => { v.addEventListener(n, ok, { once: true }); v.onerror = no; });
+    if (window.RS5) window.RS5.thumb = null;
     try {
       v.muted = true; v.preload = 'auto'; v.src = url; await wait('loadeddata');
-      for (let i = 0; i < 8 && f === file && isFinite(v.duration); i++) {
-        const p = wait('seeked'); v.currentTime = v.duration * (i + 0.5) / 8; await p;
-        const c = document.createElement('canvas'); c.width = 128; c.height = 96;
-        c.getContext('2d').drawImage(v, 0, 0, 128, 96); clip.append(c);
+      for (let i = 0; i < 12 && f === file && isFinite(v.duration); i++) {
+        const t = v.duration * (i + 0.5) / 12, p = wait('seeked'); v.currentTime = t; await p;
+        const c = document.createElement('canvas'); c.width = 96; c.height = 72;
+        c.getContext('2d').drawImage(v, 0, 0, 96, 72); list.push({ t, src: c.toDataURL('image/jpeg', 0.6) });
+      }
+      if (f === file && list.length && window.RS5) {
+        window.RS5.thumb = t => list.reduce((a, b) => Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a).src;
+        window.RS5.redraw();
       }
     } catch (e) { console.warn('thumbnail', e); }
     URL.revokeObjectURL(url);
@@ -115,9 +123,5 @@
     if (!s.classList.contains('ed5')) return;
     const f = document.getElementById('rsFile').files[0];
     if (f && f !== file) { file = f; thumbs(f); }
-    const t = document.getElementById('rsT')?.textContent || '', lab = tl.firstChild;
-    if (lab.textContent !== t) lab.textContent = t;
-    const x = Math.round(seek.value / 1000 * clip.offsetWidth);
-    if (Math.abs(x - at) >= 2) { at = x; sc.scrollLeft = x; }
   })();
 })();

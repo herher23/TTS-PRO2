@@ -3224,7 +3224,7 @@
     const byTime = noVo() || ST.keep, cuV = S.sub === '1' && byTime ? ST.cues.find(q => to >= q.a && to < q.b) : null;
     // Karaoke: how far (0..1) the subtitle on screen has been spoken (editor playhead / output time / video clip position)
     const kc = X.on ? ST.cues.find(q => X.t >= q.a && X.t < q.b) : null, pl = ST.plan[k], kp = X.on ? (kc ? (X.t - kc.a) / Math.max(kc.b - kc.a, 1e-6) : 0.5) : byTime ? (cuV ? (to - cuV.a) / Math.max(cuV.b - cuV.a, 1e-6) : 0.5) : pl ? (t - pl.va) / Math.max(pl.vb - pl.va, 1e-6) : 0.5;
-    if (coverOnScreen()) drawCover(pg, W, H, true); else paint(pg, W, H, pv, { mirror: mirrorAt(Math.max(X.on ? X.pi : k, 0)), text: X.on ? xText() : byTime ? (cuV ? cuV.text : smp) : k >= 0 && ST.cues[k] ? ST.cues[k].text : smp, sel: !X.on, t: to, p: kp });
+    if (coverOnScreen()) drawCover(pg, W, H, true); else paint(pg, W, H, pv, { mirror: mirrorAt(Math.max(X.on ? X.pi : k, 0)), text: X.on ? xText() || ($('.rs-panel[data-t="sub"]').offsetParent ? smp : '') : byTime ? (cuV ? cuV.text : smp) : k >= 0 && ST.cues[k] ? ST.cues[k].text : smp, sel: !X.playing, t: to, p: kp });
     if (!coverOnScreen()) drawSubGuides();
     const d = edDur() || pv.duration || 1; if (!seeking) $('#rsSeek').value = Math.round(t / d * 1000); $('#rsT').textContent = fmtT(t) + ' / ' + fmtT(d);
   }
@@ -3914,7 +3914,7 @@
       const T = total(), z = X.zoom, W = Math.ceil(T * z); C.style.width = W + 'px'; $('#xSpL').style.width = $('#xSpR').style.width = half() + 'px';
       const stp = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600].find(s => s * z >= 70) || 600; let h = ''; for (let t = 0; t <= T; t += stp) h += `<span style="left:${t * z}px">${fmtT(t)}</span>`; $('#xRul').innerHTML = h;
       $('#xSub').innerHTML = ST.cues.map((c, i) => `<div class="x-cue${i === X.sel ? ' on' : ''}" data-i="${i}" style="left:${c.a * z}px;width:${Math.max(2, (c.b - c.a) * z)}px">${esc(c.text)}</div>`).join('');
-      $('#xVid').innerHTML = ST.plan.map(p => `<div class="x-vid" style="left:${p.o * z}px;width:${Math.max(2, p.len * z)}px"></div>`).join('');
+      $('#xVid').innerHTML = ST.plan.map((p, i) => { const im = window.RS5 && RS5.thumb ? RS5.thumb(srcAt(i, p.o + p.len / 2)) : ''; return `<div class="x-vid" style="left:${p.o * z}px;width:${Math.max(2, p.len * z)}px${im ? `;background-image:url(${im})` : ''}"></div>`; }).join('');
       wave(W); handles(); list(); xTime();
     }
     function select(i, jump) {
@@ -4038,7 +4038,8 @@
     seg.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { const b = e.target.closest('[data-x]'); if (b) { e.preventDefault(); show(b.dataset.x === 'e'); } } });
     window.addEventListener('resize', () => { if (X.on && !ed.hidden) { draw(); scrollTo(X.t); } });
     pv.addEventListener('loadeddata', () => { if (X.on) setTimeout(() => { X.t = 0; X.sel = -1; show(true); }, 500); });
-    xPage = n => { if (n !== 5) stop(); else if (X.on) show(true); };
+    xPage = n => { if (n !== 5) stop(); else show(true); };
+    window.RS5 = { stop, thumb: null, redraw: () => { if (!X.on) return; draw(); select(X.sel, false); scrollTo(X.t); } };
   })();
 
   // ---- auto-save + single-player helpers (added) ----
