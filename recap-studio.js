@@ -2957,7 +2957,8 @@
   const BLURC = { c: null }; // small scratch canvas for the blurred background
   // ---- soft blur patch (Blur box + subtitle Blur background). str / op / cor / fea are all 0..100 ----
   // The given rectangle stays fully blurred; Feather fades outwards from it, so what it covers never shows through at the edges.
-  const BP = { src: document.createElement('canvas'), blur: document.createElement('canvas'), out: document.createElement('canvas'), masks: new Map() };
+  const BP = { src: document.createElement('canvas'), blur: document.createElement('canvas'), out: document.createElement('canvas'), pad: document.createElement('canvas'), half: [document.createElement('canvas'), document.createElement('canvas')], masks: new Map() };
+  const BP_FILTER = 'filter' in CanvasRenderingContext2D.prototype; // without it, shrinking further does the blurring
   const bpSize = (c, w, h) => { if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } const x = c.getContext('2d'); x.globalCompositeOperation = 'source-over'; x.filter = 'none'; x.clearRect(0, 0, w, h); return x; };
   function bpMask(rw, rh, x, y, w, h, rad, f) { // cached: the shape only changes when the box or a slider changes
     const key = [rw, rh, x, y, w, h, rad, f].map(n => Math.round(n * 2)).join();
@@ -2972,15 +2973,23 @@
   function blurPatch(g, W, H, x, y, w, h, o) {
     const str = clamp(o.str, 0, 100) / 100, op = clamp(o.op, 0, 100) / 100;
     if (str <= 0 || op <= 0 || w < 1 || h < 1) return;
-    const short = Math.min(w, h), r = W * str / 30, f = short * 0.6 * clamp(o.fea, 0, 100) / 100, rad = short / 2 * clamp(o.cor, 0, 100) / 100;
+    const short = Math.min(w, h), r = W * str / 16, f = short * 0.6 * clamp(o.fea, 0, 100) / 100, rad = short / 2 * clamp(o.cor, 0, 100) / 100;
     const x0 = Math.max(0, Math.floor(x - f)), y0 = Math.max(0, Math.floor(y - f)), rw = Math.min(W, Math.ceil(x + w + f)) - x0, rh = Math.min(H, Math.ceil(y + h + f)) - y0;
     if (rw < 1 || rh < 1) return;
     // blur at a small size and stretch back: same look, much faster while rendering
     const pad = Math.ceil(r * 2), sx = Math.max(0, x0 - pad), sy = Math.max(0, y0 - pad), sw = Math.min(W, x0 + rw + pad) - sx, sh = Math.min(H, y0 + rh + pad) - sy;
-    const k = clamp(4 / Math.max(r, 0.01), 0.125, 1), bw = Math.max(2, Math.round(sw * k)), bh = Math.max(2, Math.round(sh * k)), kx = bw / sw, ky = bh / sh;
-    bpSize(BP.src, bw, bh).drawImage(g.canvas, sx, sy, sw, sh, 0, 0, bw, bh);
-    const b = bpSize(BP.blur, bw, bh); b.drawImage(BP.src, 0, 0); b.filter = `blur(${(r * kx).toFixed(2)}px)`; b.drawImage(BP.src, 0, 0); b.filter = 'none';
-    const c = bpSize(BP.out, rw, rh); c.drawImage(BP.blur, (x0 - sx) * kx, (y0 - sy) * ky, rw * kx, rh * ky, 0, 0, rw, rh);
+    const k = clamp(4 / Math.max(r, 0.01), 1 / 32, 1) / (BP_FILTER ? 1 : 3), bw = Math.max(2, Math.round(sw * k)), bh = Math.max(2, Math.round(sh * k)), kx = bw / sw, ky = bh / sh;
+    // shrink by halves: one big jump would skip pixels and leave traces of the letters
+    let src = g.canvas, ux = sx, uy = sy, uw = sw, uh = sh, n = 0;
+    while (uw > bw * 2 || uh > bh * 2) { const nw = Math.max(bw, Math.ceil(uw / 2)), nh = Math.max(bh, Math.ceil(uh / 2)), t = BP.half[n++ & 1]; bpSize(t, nw, nh).drawImage(src, ux, uy, uw, uh, 0, 0, nw, nh); src = t; ux = 0; uy = 0; uw = nw; uh = nh; }
+    bpSize(BP.src, bw, bh).drawImage(src, ux, uy, uw, uh, 0, 0, bw, bh);
+    // stretch the border pixels outwards, so the blur stays full strength right up to the edge of the video
+    const e = Math.ceil(r * kx * 3), p = bpSize(BP.pad, bw + e * 2, bh + e * 2);
+    [[0, bw, e, bw], [0, 1, 0, e], [bw - 1, 1, e + bw, e]].forEach(([ax, aw, dx, dw]) => {
+      [[0, bh, e, bh], [0, 1, 0, e], [bh - 1, 1, e + bh, e]].forEach(([ay, ah, dy, dh]) => { if (dw && dh) p.drawImage(BP.src, ax, ay, aw, ah, dx, dy, dw, dh); });
+    });
+    const bl = bpSize(BP.blur, bw + e * 2, bh + e * 2); bl.filter = `blur(${(r * kx).toFixed(2)}px)`; bl.drawImage(BP.pad, 0, 0); bl.filter = 'none';
+    const c = bpSize(BP.out, rw, rh); c.drawImage(BP.blur, e + (x0 - sx) * kx, e + (y0 - sy) * ky, rw * kx, rh * ky, 0, 0, rw, rh);
     c.globalCompositeOperation = 'destination-in'; c.drawImage(bpMask(rw, rh, x - x0, y - y0, w, h, rad, f), 0, 0); c.globalCompositeOperation = 'source-over';
     g.save(); g.filter = 'none'; g.globalAlpha = op; g.drawImage(BP.out, x0, y0); g.restore();
   }
