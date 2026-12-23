@@ -4281,7 +4281,24 @@
       }
       return 0;
     }
-    return { index, open, videoFps };
+    // Direct copy of the original AAC sound: the frames are read out of the file and handed to the MP4 writer unchanged (no decode, no mixing, no sound encoder).
+    // add(data, timestampUs, durationUs, meta) is called for every frame up to endSec; returns how far the sound reaches (seconds).
+    async function copy(file, ix, endSec, add, tick) {
+      let i = 0, first = true, reach = 0; while (i < ix.n && ix.pts[i] < -0.001) i++; // the encoder's priming frames sit before 0:00
+      while (i < ix.n && ix.pts[i] < endSec) {
+        let j = i; while (j < ix.n - 1 && ix.off[j] + ix.size[j] === ix.off[j + 1] && ix.off[j + 1] + ix.size[j + 1] - ix.off[i] < 4 * 1048576) j++;
+        const start = ix.off[i], want = ix.off[j] + ix.size[j] - start, bytes = new Uint8Array(await file.slice(start, start + want).arrayBuffer());
+        if (bytes.length !== want) throw new Error('အသံကို ဖိုင်ထဲက ဖတ်တာ မပြည့်ပါ');
+        for (let k = i; k <= j && ix.pts[k] < endSec; k++) {
+          const o = ix.off[k] - start, dur = (k + 1 < ix.n ? ix.pts[k + 1] : ix.end) - ix.pts[k];
+          add(bytes.subarray(o, o + ix.size[k]), Math.round(ix.pts[k] * 1e6), Math.round(dur * 1e6), first ? { decoderConfig: ix.cfg } : undefined);
+          first = false; reach = ix.pts[k] + dur;
+        }
+        i = j + 1; await tick(reach);
+      }
+      return reach;
+    }
+    return { index, open, videoFps, copy };
   })();
   // ---- Turbo render: the video pictures are read straight out of the MP4 / MOV file (H.264) and decoded one after another with VideoDecoder ----
   // Fast render plays the <video> element faster than real time, so it can only paint a picture when the screen presents one (about 60 a second).
@@ -4569,8 +4586,22 @@
     if (!plan.length) throw new Error('plan မရှိပါ');
     const oVol = keep ? S.kBg / 100 : noV ? (S.orig > 0 ? S.orig : 1) : S.orig, srcLen = ST.srcDur || ST.dur || 0;
     // the sound is mixed in 60 s pieces now, so only the decoded ORIGINAL sound (if it is used) is held whole
+    // ---- direct copy of the original sound: only when the output sound is exactly the input sound (subtitles only, nothing changed) ----
+    let aCopy = null;
+    if (!ST.mixed && oVol > 0) {
+      const why = $('#rsMusic').files[0] ? 'music ထည့်ထားသည်' : Math.abs(oVol - 1) > 0.001 ? 'မူရင်းအသံ volume ပြောင်းထားသည်' : keep ? 'keep voice သုံးထားသည်' : hasClips() ? 'video ကို ဖြတ်ထားသည်' : (S.cover && +S.coverDur > 0) ? 'cover ထည့်ထားသည်' : !plan.every(p => Math.abs(p.o - p.va) < 0.05 && Math.abs(p.len - (p.vb - p.va)) < 0.05) ? 'video အမြန်နှုန်း / အချိန် ပြောင်းထားသည်' : '';
+      if (why) log('Fast render: ' + why + ' — အသံကို တိုက်ရိုက်မကူးဘဲ ရောပြီး ထုတ်မည်');
+      else {
+        try {
+          const ix = await fastMp4.index(ST.file), c = ix.cfg; let z = 0; while (z < ix.n && ix.pts[z] < -0.001) z++;
+          if (c.numberOfChannels > 2 || c.sampleRate > 48000) throw new Error(c.numberOfChannels + ' channel / ' + c.sampleRate + ' Hz');
+          if (z >= ix.n || ix.pts[z] > 0.1) throw new Error('အသံက video ထက် နောက်ကျမှ စသည်');
+          aCopy = ix; log('Fast render: မူရင်းအသံကို ပြန်မရောဘဲ တိုက်ရိုက်ကူးထည့်မည် (' + c.codec + ' · ' + c.sampleRate + ' Hz)');
+        } catch (e) { log('Fast render: မူရင်းအသံ တိုက်ရိုက်ကူးလို့ မရလို့ (' + ((e && e.message) || e) + ') ရောပြီး ထုတ်မည်'); }
+      }
+    }
     let origStream = null; // a very long video: its original sound is read piece by piece out of the file (fastMp4) instead of being decoded whole
-    if ((oVol > 0 ? srcLen : 0) * SR * 8 > 1.2e9) {
+    if (!aCopy && (oVol > 0 ? srcLen : 0) * SR * 8 > 1.2e9) {
       try { origStream = await fastMp4.open(ST.file); log('Fast render: မူရင်းအသံ ရှည်လို့ (' + fmtT(srcLen) + ') memory မသုံးဘဲ ဖိုင်ထဲကနေ အပိုင်းလိုက် ဖတ်ပြီး decode လုပ်မည်'); }
       catch (e) { throw new Error('မူရင်းအသံသုံးမယ့် ဗီဒီယိုက ရှည်လွန်းလို့ (memory မလောက်နိုင်လို့) Fast render မသုံးနိုင်ပါ — အသံကို အပိုင်းလိုက် ဖတ်လို့လည်း မရပါ (' + ((e && e.message) || e) + ')'); }
     }
@@ -4579,7 +4610,7 @@
     if (mp4Est > 1e9 && !canSink) throw new Error('ထွက်မယ့် MP4 ဖိုင်က ~' + Math.round(mp4Est / 1048576) + ' MB ရှိမယ် (memory မလောက်နိုင်လို့) Fast render မသုံးနိုင်ပါ — Quality / Size လျှော့ပါ');
     // sound sources are decoded first, so a failure falls back before any time is spent on the pictures
     let origBuf = null, musBuf = null; const mf = $('#rsMusic').files[0];
-    if (oVol > 0 && !origStream) {
+    if (oVol > 0 && !origStream && !aCopy) {
       prog('Fast render · ပြင်ဆင်နေသည်', null, 'မူရင်းအသံ decode လုပ်နေသည်');
       let decErr = null;
       try { origBuf = await new OfflineAudioContext(2, 1, SR).decodeAudioData(await ST.file.arrayBuffer()); } catch (e) { decErr = e; origBuf = null; }
@@ -4608,7 +4639,7 @@
       try { sink = await fastOpenOut(); log('Fast render: ဖိုင်ကြီးလို့ (~' + Math.round(mp4Est / 1048576) + ' MB) memory မသုံးဘဲ disk ပေါ် တိုက်ရိုက်ရေးမည်'); }
       catch (e) { sink = null; if (mp4Est > 1e9) throw new Error('ထွက်မယ့် MP4 ဖိုင်က ~' + Math.round(mp4Est / 1048576) + ' MB ရှိမယ် (memory မလောက်နိုင်လို့) Fast render မသုံးနိုင်ပါ — disk ပေါ် ရေးလို့လည်း မရပါ (' + ((e && e.message) || e) + ')'); log('Fast render: disk ပေါ် ရေးလို့ မရလို့ (' + ((e && e.message) || e) + ') memory နဲ့ပဲ ထုတ်မည်'); }
     }
-    let mux; try { mux = new M.Muxer({ target: sink ? new M.StreamTarget({ onData: (data, pos) => sink.put(data, pos), chunked: true, chunkSize: 1 << 24 }) : new M.ArrayBufferTarget(), video: { codec: 'avc', width: W, height: H }, audio: { codec: 'aac', numberOfChannels: 2, sampleRate: SR }, fastStart: sink ? false : 'in-memory', firstTimestampBehavior: 'offset' }); } catch (e) { if (sink) { try { await sink.abort(); } catch (e2) { /* closed */ } } throw e; }
+    let mux; try { mux = new M.Muxer({ target: sink ? new M.StreamTarget({ onData: (data, pos) => sink.put(data, pos), chunked: true, chunkSize: 1 << 24 }) : new M.ArrayBufferTarget(), video: { codec: 'avc', width: W, height: H }, audio: aCopy ? { codec: 'aac', numberOfChannels: aCopy.cfg.numberOfChannels, sampleRate: aCopy.cfg.sampleRate } : { codec: 'aac', numberOfChannels: 2, sampleRate: SR }, fastStart: sink ? false : 'in-memory', firstTimestampBehavior: 'offset' }); } catch (e) { if (sink) { try { await sink.abort(); } catch (e2) { /* closed */ } } throw e; }
     let audEnd = 0, encOut = 0, encErr = null, venc = null, aenc = null, wake = null, fin = false, stopped = false, paused = false, fail = null; const btn = $('#rsStopR');
     // the last ~3 minutes (at most ~120 MB) of the encoded pictures are kept as a copy, starting at a key frame: while paused they become a short clip you can play
     const pvBuf = []; let pvCfg = null;
@@ -4717,8 +4748,15 @@
       // It is made in 60 s windows and every window is encoded straight away, so the whole mix never sits in memory. Each window is rendered with 0.5 s
       // of lead-in (thrown away) so the volume / duck fades and the filters are already in the right state when its first real sample comes.
       const outSec = fi / FPS, n = Math.ceil(outSec * SR), WIN = 60 * SR, PRE = Math.round(0.5 * SR), introS = Math.round(introT * SR);
-      let audStall = false; aenc = new AudioEncoder({ output: (c, m) => { audEnd = Math.max(audEnd, (c.timestamp || 0) + (c.duration || 0)); mux.addAudioChunk(c, m); }, error: e => { encErr = e; } }); aenc.configure(acfg);
-      for (let i0 = 0; i0 < n; i0 += WIN) {
+      let audStall = false; if (!aCopy) aenc = new AudioEncoder({ output: (c, m) => { audEnd = Math.max(audEnd, (c.timestamp || 0) + (c.duration || 0)); mux.addAudioChunk(c, m); }, error: e => { encErr = e; } }); if (aenc) aenc.configure(acfg);
+      if (aCopy) {
+        let lastPaint = 0; prog('Fast render · အသံ ကူးထည့်နေသည်', 0, '0:00 / ' + fmtT(outSec));
+        const reach = await fastMp4.copy(ST.file, aCopy, outSec, (data, ts, dur, meta) => mux.addAudioChunkRaw(data, 'key', ts, dur, meta), async t => {
+          chk(); const now = performance.now(); if (now - lastPaint > 250) { lastPaint = now; prog(null, clamp(t / outSec, 0, 1), fmtT(t) + ' / ' + fmtT(outSec)); await new Promise(r => setTimeout(r, 0)); }
+        });
+        audEnd = reach * 1e6; log('✓ မူရင်းအသံ ' + fmtT(reach) + ' အထိ ကူးထည့်ပြီး' + (reach < outSec - 2 ? ' (မူရင်းဖိုင်ရဲ့ အသံက video ထက် တိုပါတယ်)' : ''));
+      }
+      for (let i0 = 0; !aCopy && i0 < n; i0 += WIN) {
         const len = Math.min(WIN, n - i0), preS = Math.min(PRE, i0), s0 = i0 - preS, ws = s0 / SR, we = (i0 + len) / SR; // ws..we = this window in output seconds (lead-in included)
         chk(); prog('Fast render · အသံ ပေါင်းနေသည်', clamp(i0 / n, 0, 1), fmtT(i0 / SR) + ' / ' + fmtT(outSec));
         const oc = new OfflineAudioContext(2, preS + len, SR);
@@ -4761,7 +4799,7 @@
       origBuf = musBuf = origStream = null;
       prog('Fast render · ဖိုင် ပြင်ဆင်နေသည်', null, 'MP4 ပေါင်းစည်းနေသည်'); FASTCTL.late = true; // from here the pictures are all made: a failure must not start the whole video again
       await guard(venc.flush(), 120000, 'video encoder flush');
-      try { await guard(aenc.flush(), 30000, 'audio encoder flush'); } catch (e) {
+      try { if (aenc) await guard(aenc.flush(), 30000, 'audio encoder flush'); } catch (e) {
         // The phone's sound encoder sometimes never answers the final flush (everything before it is already written). Waiting longer does not help, and starting the whole
         // video again is the worst answer, so: close it, say how far the sound got, and finish the file.
         if (e && e.fastCancel) throw e;
