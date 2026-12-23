@@ -4097,10 +4097,11 @@
     const mime = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find(m => MediaRecorder.isTypeSupported(m)) || '';
     const rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: BR, audioBitsPerSecond: AB } : { videoBitsPerSecond: BR, audioBitsPerSecond: AB });
     log('Quality: ' + S.quality + ' · ' + W + '×' + H + ' · ' + (BR / 1e6).toFixed(1) + ' Mbps'); safeLsSet('neoyangon_recap_quality', S.quality);
-    log('Render FPS: input ' + (ST.srcFps ? fmtFps(ST.srcFps) + ' fps' : 'မသိရ') + ' → output 30 fps (Start render ပုံသေ)'); const parts = []; rec.ondataavailable = e => { if (e.data.size) parts.push(e.data); };
+    log('Render FPS: input ' + (ST.srcFps ? fmtFps(ST.srcFps) + ' fps' : 'မသိရ') + ' → output 30 fps (Start render ပုံသေ)'); const parts = []; rec.ondataavailable = e => { if (e.data.size) { parts.push(e.data); if (window.RS_OUT) window.RS_OUT.done += e.data.size; } };
     const plan = ST.plan, cues = ST.cues, last = plan[plan.length - 1], total = last ? last.o + last.len : 1; let pi = -1, t0 = 0, ended = false;
     let wake = null; try { wake = await navigator.wakeLock.request('screen'); } catch (e) { /* optional */ }
     const btn = $('#rsStopR'); btn.disabled = false;
+    window.RS_OUT = { done: 0, total: (BR + AB) / 8 * total }; // export screen: size and speed
     let held = false; const pb = $('#rsFastResume');
     const finish = () => { if (ended) return; ended = true; if (pb) { pb.hidden = true; pb.onclick = null; } v.pause(); if (fv) fv.pause(); if (lav) lav.pause(); try { vs.stop(); ms && ms.stop(); } catch (e) { /* stopped */ } rec.stop(); };
     btn.onclick = finish; v.onended = finish; const done = new Promise(ok => { rec.onstop = ok; });
@@ -4742,6 +4743,7 @@
       catch (e) { sink = null; if (mp4Est > 1e9) throw new Error('ထွက်မယ့် MP4 ဖိုင်က ~' + Math.round(mp4Est / 1048576) + ' MB ရှိမယ် (memory မလောက်နိုင်လို့) Fast render မသုံးနိုင်ပါ — disk ပေါ် ရေးလို့လည်း မရပါ (' + ((e && e.message) || e) + ')'); log('Fast render: disk ပေါ် ရေးလို့ မရလို့ (' + ((e && e.message) || e) + ') memory နဲ့ပဲ ထုတ်မည်'); }
     }
     let mux; try { mux = new M.Muxer({ target: sink ? new M.StreamTarget({ onData: (data, pos) => sink.put(data, pos), chunked: true, chunkSize: 1 << 24 }) : new M.ArrayBufferTarget(), video: { codec: 'avc', width: W, height: H }, audio: aCopy ? { codec: 'aac', numberOfChannels: aCopy.cfg.numberOfChannels, sampleRate: aCopy.cfg.sampleRate } : { codec: 'aac', numberOfChannels: 2, sampleRate: SR }, fastStart: sink ? false : 'in-memory', firstTimestampBehavior: 'offset' }); } catch (e) { if (sink) { try { await sink.abort(); } catch (e2) { /* closed */ } } throw e; }
+    window.RS_OUT = { done: 0, total: mp4Est }; // export screen: size and speed
     let audEnd = 0, encOut = 0, encErr = null, venc = null, aenc = null, wake = null, fin = false, stopped = false, paused = false, fail = null; const btn = $('#rsStopR');
     // the last ~3 minutes (at most ~120 MB) of the encoded pictures are kept as a copy, starting at a key frame: while paused they become a short clip you can play
     const pvBuf = []; let pvCfg = null;
@@ -4753,7 +4755,7 @@
     };
     const pvKeep = (c, m) => { try { if (m && m.decoderConfig) pvCfg = m.decoderConfig; const d = new Uint8Array(c.byteLength); c.copyTo(d); pvBuf.push({ type: c.type, ts: c.timestamp, dur: c.duration, d }); if (c.type === 'key') pvTrim(c.timestamp); } catch (e) { /* the clip is optional */ } };
     try {
-      venc = new VideoEncoder({ output: (c, m) => { encOut++; mux.addVideoChunk(c, m); pvKeep(c, m); }, error: e => { encErr = e; fin = true; } }); venc.configure(vcfg);
+      venc = new VideoEncoder({ output: (c, m) => { encOut++; window.RS_OUT.done += c.byteLength; mux.addVideoChunk(c, m); pvKeep(c, m); }, error: e => { encErr = e; fin = true; } }); venc.configure(vcfg);
       log(NM + ': ' + W + '×' + H + ' · ' + (BR / 1e6).toFixed(1) + ' Mbps · ' + vcfg.codec + ' (WebCodecs)');
       try { wake = await navigator.wakeLock.request('screen'); } catch (e) { /* optional */ }
       let fi = 0; const intro = S.cover ? +S.coverDur : 0, nIntro = intro ? Math.round(intro * FPS) : 0, introT = nIntro / FPS;
@@ -4853,10 +4855,10 @@
       // It is made in 60 s windows and every window is encoded straight away, so the whole mix never sits in memory. Each window is rendered with 0.5 s
       // of lead-in (thrown away) so the volume / duck fades and the filters are already in the right state when its first real sample comes.
       const outSec = fi / FPS, n = Math.ceil(outSec * SR), WIN = 60 * SR, PRE = Math.round(0.5 * SR), introS = Math.round(introT * SR);
-      let audStall = false; if (!aCopy) aenc = new AudioEncoder({ output: (c, m) => { audEnd = Math.max(audEnd, (c.timestamp || 0) + (c.duration || 0)); mux.addAudioChunk(c, m); }, error: e => { encErr = e; } }); if (aenc) aenc.configure(acfg);
+      let audStall = false; if (!aCopy) aenc = new AudioEncoder({ output: (c, m) => { audEnd = Math.max(audEnd, (c.timestamp || 0) + (c.duration || 0)); window.RS_OUT.done += c.byteLength; mux.addAudioChunk(c, m); }, error: e => { encErr = e; } }); if (aenc) aenc.configure(acfg);
       if (aCopy) {
         let lastPaint = 0; prog('Fast render · အသံ ကူးထည့်နေသည်', 0, '0:00 / ' + fmtT(outSec));
-        const reach = await fastMp4.copy(ST.file, aCopy, outSec, (data, ts, dur, meta) => mux.addAudioChunkRaw(data, 'key', ts, dur, meta), async t => {
+        const reach = await fastMp4.copy(ST.file, aCopy, outSec, (data, ts, dur, meta) => { window.RS_OUT.done += data.byteLength; mux.addAudioChunkRaw(data, 'key', ts, dur, meta); }, async t => {
           chk(); const now = performance.now(); if (now - lastPaint > 250) { lastPaint = now; prog(null, clamp(t / outSec, 0, 1), fmtT(t) + ' / ' + fmtT(outSec)); await new Promise(r => setTimeout(r, 0)); }
         });
         audEnd = reach * 1e6; log('✓ မူရင်းအသံ ' + fmtT(reach) + ' အထိ ကူးထည့်ပြီး' + (reach < outSec - 2 ? ' (မူရင်းဖိုင်ရဲ့ အသံက video ထက် တိုပါတယ်)' : ''));

@@ -128,3 +128,24 @@ html body #rsPage section.ed5:not(.ed5-shut) .rs-ibar>.rs-tab.on :is(i,span){col
 .rs section.ed5.rs-typing .rs-ibar{display:none}
 /* popups (Watermarks, Logo animation) open above the editor */
 body.ed5-on .rs-sheet{z-index:955}
+
+/* export screen: liquid percent box + Elapsed / Size / Speed cards */
+.ed5-busy{display:flex;flex-direction:column}
+.ed5-busy[hidden]{display:none}
+.ed5-busy>*{box-sizing:border-box;flex:none;width:100%;max-width:420px;margin-left:auto;margin-right:auto}
+html body .ed5-busy>button{width:auto;align-self:flex-start;margin-left:0}
+.ed5-busy h3,.ed5-busy .ed5-shot,.ed5-busy .ed5-det,.ed5-busy .ed5-time{display:none}
+.ed5-liq{--p:0%;position:relative;box-sizing:border-box;width:min(56vw,240px)!important;aspect-ratio:1;margin-top:5vh;margin-bottom:22px;border-radius:32%;overflow:hidden;isolation:isolate;background:#141416;border:1px solid #2c272d;box-shadow:0 0 60px rgba(232,23,44,.28);display:flex;flex-direction:column;align-items:center;justify-content:center}
+.ed5-water{position:absolute;left:0;right:0;bottom:0;height:var(--p);background:linear-gradient(#ff7a29,#e8172c);z-index:-1;transition:height .3s linear}
+.ed5-water svg{position:absolute;left:0;bottom:calc(100% - 1px);width:200%;height:18px;animation:ed5wave 2.4s linear infinite}
+.ed5-w1{fill:#ff7a29}
+.ed5-w2{fill:rgba(255,150,50,.55);margin-bottom:3px;animation-duration:3.6s!important;animation-direction:reverse!important}
+.ed5-liq.empty .ed5-water{visibility:hidden}
+@keyframes ed5wave{to{transform:translateX(-50%)}}
+@media (prefers-reduced-motion:reduce){.ed5-water svg{animation:none}.ed5-water{transition:none}}
+.ed5-pct{font-size:min(15vw,62px);line-height:1;font-weight:800;color:#fff}
+.ed5-left{margin-top:12px;font-size:13px;color:#ffe9e2}
+.ed5-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:18px}
+.ed5-stats>div{background:#141416;border:1px solid #29292d;border-radius:16px;padding:14px 4px}
+.ed5-stats strong{display:block;font-size:16px;white-space:nowrap;color:#fff}
+.ed5-stats span{display:block;margin-top:8px;font-size:12px;color:#8c8c92}

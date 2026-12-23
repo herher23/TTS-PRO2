@@ -15,7 +15,7 @@
   const sheet = document.createElement('div'), busy = document.createElement('div');
   sheet.className = 'ed5-sheet'; busy.className = 'ed5-busy'; sheet.hidden = busy.hidden = true;
   sheet.innerHTML = '<div><p><b>Export</b><button type="button" aria-label="ပိတ်မည်">✕</button></p><div class="ed5-modes"><button type="button" data-m="start">Start</button><button type="button" data-m="fast">Fast (beta)</button><button type="button" data-m="turbo">Turbo</button></div><small></small><button type="button" class="ed5-save"><i class="fa-solid fa-download"></i> Save to device</button></div>';
-  busy.innerHTML = '<button type="button" aria-label="ရပ်မည်">‹</button><h3>Exporting…</h3><p>ပြီးတဲ့အထိ ဒီစာမျက်နှာကို မပိတ်ပါနဲ့၊ ဖုန်း screen ကို lock မချပါနဲ့</p><div class="ed5-shot"><canvas></canvas><i></i><b></b></div><h4></h4><p class="ed5-step"></p><p class="ed5-det"></p><p class="ed5-time"></p><div class="ed5-ctl"><button type="button" class="ed5-stop"></button><button type="button" class="ed5-pause"></button></div><div class="ed5-log"></div>';
+  busy.innerHTML = '<button type="button" aria-label="ရပ်မည်">‹</button><h3>Exporting…</h3><p>ပြီးတဲ့အထိ ဒီစာမျက်နှာကို မပိတ်ပါနဲ့၊ ဖုန်း screen ကို lock မချပါနဲ့</p><div class="ed5-liq"><div class="ed5-water"><svg class="ed5-w2" viewBox="0 0 400 24" preserveAspectRatio="none" aria-hidden="true"><path d="M0 12 Q25 2 50 12 T100 12 T150 12 T200 12 T250 12 T300 12 T350 12 T400 12 V24 H0 Z"/></svg><svg class="ed5-w1" viewBox="0 0 400 24" preserveAspectRatio="none" aria-hidden="true"><path d="M0 12 Q25 2 50 12 T100 12 T150 12 T200 12 T250 12 T300 12 T350 12 T400 12 V24 H0 Z"/></svg></div><strong class="ed5-pct">0%</strong><span class="ed5-left"></span></div><div class="ed5-stats"><div><strong class="ed5-el">0:00</strong><span>Elapsed</span></div><div><strong class="ed5-mb">—</strong><span class="ed5-of">Size</span></div><div><strong class="ed5-spd">—</strong><span>Speed</span></div></div><div class="ed5-shot"><canvas></canvas><i></i><b></b></div><h4></h4><p class="ed5-step"></p><p class="ed5-det"></p><p class="ed5-time"></p><div class="ed5-ctl"><button type="button" class="ed5-stop"></button><button type="button" class="ed5-pause"></button></div><div class="ed5-log"></div>';
   document.body.append(sheet, busy);
   const shut = sheet.querySelector('p button'), save = sheet.querySelector('.ed5-save'), byId = id => document.getElementById(id);
   const modes = [...sheet.querySelectorAll('[data-m]')], NAME = { start: 'Start render', fast: 'Fast render (beta)', turbo: 'Turbo render' };
@@ -26,6 +26,7 @@
     const r = document.querySelector('input[name="nmMode"][value="' + mode + '"]');
     if (r) { r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true })); }
   });
+  const clamp100 = n => Math.min(100, Math.max(0, n));
   const info = () => ['ratio', 'size', 'quality'].map(t => s.querySelector('.rs-panel[data-t="' + t + '"] .on')?.textContent.trim()).filter(Boolean).join(' · ');
   exp.onclick = () => {
     pick(document.querySelector('input[name="nmMode"]:checked')?.value || 'start');
@@ -53,6 +54,7 @@
     const cv = busy.querySelector('canvas'), pre = byId('rsPrev');
     cv.width = pre.width; cv.height = pre.height; cv.getContext('2d').drawImage(pre, 0, 0);
     window.RS5?.stop();
+    window.RS_OUT = null;
     render.click();
     if (!running()) return;
     busy.hidden = false;
@@ -66,6 +68,29 @@
       stopB.innerHTML = asked && !can ? '<i class="fa-solid fa-xmark"></i> ပယ်ဖျက်' : '<i class="fa-solid fa-stop"></i> Stop';
     };
     controls();
+    // export screen numbers: percent, time left, output size and writing speed (all taken from the real render)
+    const q = c => busy.querySelector(c);
+    const size = n => n >= 1073741824 ? (n / 1073741824).toFixed(1) + ' GB' : n >= 10485760 ? Math.round(n / 1048576) + ' MB' : (n / 1048576).toFixed(1) + ' MB';
+    let phase = '', from = 0, fromPct = 0, lastPct = 0, seen = [];
+    const liquid = (pct, sec) => {
+      const label = byId('rsPgL').textContent + '|' + mode;
+      if (label !== phase || pct < lastPct) { phase = label; from = sec; fromPct = pct; } // a new stage starts its own "time left"
+      lastPct = pct;
+      q('.ed5-liq').style.setProperty('--p', pct + '%');
+      q('.ed5-liq').classList.toggle('empty', pct <= 0);
+      q('.ed5-pct').textContent = Math.round(pct) + '%';
+      const done = pct - fromPct, left = done >= 1 && sec - from >= 2 ? Math.ceil((sec - from) * (100 - pct) / done) : null;
+      q('.ed5-left').textContent = since ? 'Paused' : left == null ? 'တွက်နေသည်…' : left < 60 ? left + ' s left' : Math.floor(left / 60) + ' m ' + (left % 60) + ' s left';
+      q('.ed5-el').textContent = Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
+      const out = window.RS_OUT, now = Date.now();
+      q('.ed5-mb').textContent = out && out.done ? size(out.done) : '—';
+      q('.ed5-of').textContent = out && out.total ? 'of ~' + size(Math.max(out.total, out.done)) : 'Size';
+      if (since || !out) seen = []; else seen.push([now, out.done]);
+      while (seen.length > 1 && now - seen[0][0] > 4000) seen.shift();
+      const a = seen[0], rate = a && now - a[0] >= 900 ? (out.done - a[1]) / ((now - a[0]) / 1000) : null;
+      q('.ed5-spd').textContent = rate == null || rate < 0 ? '—' : rate >= 1048576 ? (rate / 1048576).toFixed(1) + ' MB/s' : Math.round(rate / 1024) + ' KB/s';
+    };
+    liquid(0, 0);
     const timer = setInterval(() => {
       controls();
       const lg = busy.querySelector('.ed5-log'), text = byId('rsLog').textContent;
@@ -75,8 +100,9 @@
       busy.querySelector('.ed5-det').textContent = byId('rsPgD').textContent;
       busy.querySelector('.ed5-time').textContent = 'ကြာချိန် ' + Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
       const pct = running() ? parseFloat(byId('rsPgN').textContent) || 0 : 100;
-      busy.querySelector('b').textContent = Math.round(pct) + '%';
-      busy.querySelector('i').style.width = pct + '%';
+      busy.querySelector('.ed5-shot b').textContent = Math.round(pct) + '%';
+      busy.querySelector('.ed5-shot i').style.width = pct + '%';
+      liquid(clamp100(pct), Math.max(sec, 0));
       if (running()) return;
       clearInterval(timer); busy.hidden = true;
       s.classList.add('ed5-shut');
