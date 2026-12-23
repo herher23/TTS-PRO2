@@ -7,10 +7,52 @@ section.ed5 .ed5-top .ed5-x{background:#8b5cf6;color:#fff}
 .rs section.ed5 #xRH{display:none}
 .rs section.ed5 .rs-ibar{position:fixed;left:0;right:0;bottom:0;margin:0 auto;max-width:560px;z-index:2;display:flex;flex-wrap:nowrap;overflow-x:auto;background:#221f29;border-radius:0;padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px))}
 .rs section.ed5 .rs-ibar>*{flex:0 0 72px}
-.rs section.ed5 #rs5R>:not(.rs-ibar):not(.rs-panels){display:none}
+.rs section.ed5 #rs5R>:not(.rs-ibar):not(.rs-panels):not(.ed5-done){display:none}
 .rs section.ed5.ed5-exp #rs5R>:not(.rs-ibar):not(.rs-panels):not([hidden]){display:block}
 .rs section.ed5.ed5-exp .rs-panels,.rs section.ed5.ed5-shut .rs-panels,.rs section.ed5:not(.ed5-exp) .ed5-done-exp{display:none}
 .rs section.ed5 .ed5-done{display:block;margin:0 0 6px auto;background:none;border:0;color:#a78bfa;font-size:20px;padding:4px 10px}
 .rs section.ed5.ed5-shut .ed5-done{display:none}
 body.ed5-on{overflow:hidden}
 body.ed5-on #rsPg{z-index:950}
+
+/* flat neutral theme */
+.rs section.ed5,.rs section.ed5 .rs-dock{background:#141414;--card:#141414;--line:#2a2a2a;border-color:transparent}
+.rs section.ed5 button:not(.on),.rs section.ed5 .rs-ibar>*{background:#232323!important;box-shadow:none!important;border-color:transparent!important;color:#eee}
+.rs section.ed5 .ed5-top .ed5-x{background:#19c3cf!important;color:#061a1c}
+.rs section.ed5 .rs-pc,.rs section.ed5 .ed5-top button:first-child{background:none!important}
+.rs section.ed5 .rs-pc{display:flex;justify-content:space-between}
+.rs section.ed5 .rs-pc button{background:none!important}
+.rs section.ed5 #rsSeek,.rs section.ed5 #rsT{display:none}
+.rs section.ed5 #rsPP{margin:0 auto}
+.rs section.ed5 #rsFS{order:-1}
+.rs section.ed5 .rs-prev canvas{border-radius:0}
+.rs section.ed5 .rs-ibar{background:#1f1f1f}
+.rs section.ed5 .rs-ibar>*{background:none!important}
+.rs section.ed5 .rs-ibar>.ed5-back{display:none;flex:0 0 36px;font-size:26px;background:#333!important}
+.rs section.ed5.ed5-sel .rs-ibar>.ed5-back{display:block}
+.rs section.ed5.ed5-sel .rs-ibar>:not(.ed5-back):not([data-t=move]):not([data-t=zoom]):not([data-t=rotate]):not([data-t=mirror]):not([data-t=fill]):not([data-t=look]){display:none}
+.rs section.ed5:not(.ed5-shut) .rs-ibar,.rs section.ed5:not(.ed5-shut) .ed5-tl{display:none}
+.rs section.ed5.ed5-shut #rs5R{flex:0;height:0;padding:0;overflow:visible}
+.rs section.ed5 #rs5E:not([hidden])~.ed5-tl{display:none}
+.ed5-tl{display:none}
+section.ed5 .ed5-tl{display:block;flex:1;min-height:0;overflow:hidden;padding-bottom:70px}
+.ed5-tl small{display:block;padding:6px 14px;color:#999}
+.ed5-wrap{position:relative}
+.ed5-sc{overflow-x:auto;scrollbar-width:none}
+.ed5-in{width:512px;margin:0 50%;display:grid;gap:6px}
+.ed5-clip{display:flex;height:48px;background:#333;border:2px solid transparent}
+.ed5-sel .ed5-clip{border-color:#fff}
+.ed5-clip canvas{width:12.5%;height:100%;object-fit:cover}
+.rs section.ed5 .ed5-in button{text-align:left;padding:7px 10px;border:0;border-radius:4px;color:#999}
+.ed5-head{position:absolute;left:50%;top:-4px;bottom:-4px;width:2px;background:#fff;pointer-events:none}
+.rs section.ed5 .ed5-cover{position:absolute;left:8px;top:0;z-index:1;width:52px;height:48px;border:0;border-radius:6px;font-size:11px;display:flex;flex-direction:column;align-items:center;justify-content:center}
+
+/* beat the app theme's gradients */
+html body #rsPage section.ed5.ed5,html body #rsPage section.ed5 .rs-dock.rs-dock{background:#141414!important;border:0!important;box-shadow:none!important}
+html body #rsPage section.ed5.ed5::before,html body #rsPage section.ed5.ed5::after{display:none!important}
+html body #rsPage section.ed5 :is(button,.x-seg>div,.rs-ibar,.rs-ibar>*,.rs-ibar i,.rs-panel){background:#232323!important;background-image:none!important;box-shadow:none!important;border-color:transparent!important;color:#eee!important}
+html body #rsPage section.ed5 :is(.rs-ibar,.rs-ibar>*){background:#1f1f1f!important}
+html body #rsPage section.ed5 :is(.rs-ibar i,.rs-pc button,.ed5-top button){background:none!important}
+html body #rsPage section.ed5 .ed5-top .ed5-x{background:#19c3cf!important;color:#061a1c!important}
+html body #rsPage section.ed5 :is(.x-seg>.on,.rs-panel button.on){background:#3a3a3a!important;color:#19c3cf!important}
+html body #rsPage section.ed5 .ed5-in button{background:#202020!important;color:#999!important}
