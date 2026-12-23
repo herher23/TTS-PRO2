@@ -5005,6 +5005,7 @@
 
   // ---- History hooks: save / reopen a project (used by history.js) ----
   window.RecapStudio = {
+    videoUrl() { return pv.currentSrc; },
     // used by autosave.js: which step page is open, jump to a step, is a project loaded, and the overlay items (text / blur) that are not part of the History record
     page() { return $('#rsPage').hidden ? 0 : (parseInt((($('#rsPT').textContent || '').match(/\d+/) || [0])[0], 10) || 0); },
     go(n) { if (n >= 1 && n <= STEPS.length) go(n); },
