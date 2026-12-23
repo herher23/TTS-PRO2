@@ -85,8 +85,9 @@ html body .ed5-sheet .ed5-modes button{flex:1;padding:10px 4px;border:1px solid 
 html body .ed5-sheet .ed5-modes button.on{border-color:#19c3cf;color:#19c3cf}
 .ed5-sheet small{display:block;color:#999;margin-bottom:12px}
 .ed5-busy{overflow-y:auto}
-html body .ed5-busy>.ed5-burger{position:absolute;right:14px;top:12px;font-size:24px}
 .ed5-busy h4{font-size:14px;color:#19c3cf;margin-bottom:8px}
-.ed5-menu{position:fixed;top:56px;right:10px;z-index:980;background:#262626;border-radius:10px;padding:6px;min-width:200px;max-height:70vh;overflow-y:auto}
-.ed5-menu[hidden]{display:none}
-html body .ed5-menu button{display:block;width:100%;text-align:left;background:none;border:0;color:#eee;padding:11px 12px}
+/* original floating menu above the editor and export page */
+body:is(.ed5-on,:has(.ed5-busy:not([hidden]))) .nm-scrim{z-index:983}
+body:is(.ed5-on,:has(.ed5-busy:not([hidden]))) .nm-menu{z-index:984}
+body:is(.ed5-on,:has(.ed5-busy:not([hidden]))) .nm-fab{z-index:985}
+body.ed5-on .nm-fab{bottom:calc(90px + env(safe-area-inset-bottom,0px))}

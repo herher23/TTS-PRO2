@@ -31,31 +31,16 @@
     pick(document.querySelector('input[name="nmMode"]:checked')?.value || 'start');
     sheet.querySelector('small').textContent = info(); sheet.hidden = false;
   };
-  // app menu, available in the editor and on the export page
-  const menu = document.createElement('div');
-  menu.className = 'ed5-menu'; menu.hidden = true;
-  [['tabRecapBtn', 'AI Recap'], ['tabTranscribeBtn', 'မီဒီယာ → SRT'], ['tabTranslatorBtn', 'SRT ဘာသာပြန်'], ['tabTtsBtn', 'စာသား → အသံ'], ['tabEpisodeBtn', 'Episode'], ['nmCombineBtn', 'Combine Clips'], ['openKeysBtn', 'API Keys'], ['openHistoryBtn', 'History'], ['openStorageBtn', 'Storage'], ['themeToggleBtn', 'Theme']].forEach(([id, label]) => {
-    const b = document.createElement('button');
-    b.type = 'button'; b.textContent = label;
-    b.onclick = () => {
-      menu.hidden = sheet.hidden = busy.hidden = true;
-      if (s.classList.contains('ed5')) document.getElementById('rsBack').click();
-      document.getElementById(id)?.click();
-    };
-    menu.append(b);
-  });
-  document.body.append(menu);
-  const burger = () => {
-    const b = document.createElement('button');
-    b.type = 'button'; b.className = 'ed5-burger'; b.textContent = '☰'; b.setAttribute('aria-label', 'Menu');
-    b.onclick = () => { menu.hidden = !menu.hidden; };
-    return b;
-  };
-  exp.before(burger()); busy.prepend(burger());
+  // the app's own floating menu stays on top; choosing a page leaves the editor first
+  document.addEventListener('click', e => {
+    if (!e.target.closest?.('.nm-menu button, .nm-menu a') || /^(LIGHT|DARK)$/.test(e.target.closest('button, a').textContent.trim())) return;
+    sheet.hidden = busy.hidden = true;
+    if (s.classList.contains('ed5')) document.getElementById('rsBack').click();
+  }, true);
   shut.onclick = () => { sheet.hidden = true; };
-  busy.querySelector('button:not(.ed5-burger)').onclick = () => byId('rsStopR').click();
+  busy.querySelector('button').onclick = () => byId('rsStopR').click();
   save.onclick = () => {
-    sheet.hidden = menu.hidden = true;
+    sheet.hidden = true;
     const out = () => document.querySelector('#rsOut video')?.src, old = out(), render = byId(mode === 'start' ? 'rsRender' : 'rsFast'), main = byId('rsRender');
     const running = () => render.disabled || main.disabled, t0 = Date.now();
     busy.querySelector('h4').textContent = [NAME[mode], info()].filter(Boolean).join(' · ');
