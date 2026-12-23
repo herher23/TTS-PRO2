@@ -31,7 +31,7 @@ body.ed5-on #rsPg{z-index:950}
 .rs section.ed5 .rs-ibar>.ed5-back{display:none;flex:0 0 36px;font-size:26px;background:#333!important}
 .rs section.ed5.ed5-sel .rs-ibar>.ed5-back{display:block}
 .rs section.ed5.ed5-sel .rs-ibar>:not(.ed5-back):not([data-t=move]):not([data-t=zoom]):not([data-t=rotate]):not([data-t=mirror]):not([data-t=fill]):not([data-t=look]){display:none}
-.rs section.ed5:not(.ed5-shut) .rs-ibar,.rs section.ed5:not(.ed5-shut) #rs5E{display:none}
+.rs section.ed5:not(.ed5-shut) #rs5E{display:none}
 .rs section.ed5.ed5-shut #rs5R{flex:0;height:0;min-height:0;padding:0;overflow:visible}
 
 /* beat the app theme's gradients */
@@ -117,3 +117,14 @@ html body #rsPage section.ed5.ed5-out #rsOut video{display:block;width:100%;max-
 html body #rsPage section.ed5.ed5-out #rsOut .rs-links{justify-content:center}
 html body #rsPage section.ed5.ed5-out .ed5-again{display:block;background:none!important;padding:4px 14px 8px;border:0;font-size:14px}
 .rs section.ed5 .ed5-tools>.ed5-outtab[hidden]{display:none}
+/* buttons inside the settings panels must stand out from the panel */
+html body #rsPage section.ed5 .rs-panels .rs-panel :is(.rs-btn,.lk-step,.lk-reset,.lk-f,.lk-sg:not(.on)){background:#3a3a3a!important;border:1px solid #5a5a5a!important;border-radius:10px;color:#fff!important}
+html body #rsPage section.ed5 .rs-panels .rs-panel :is(#rsAddTxt,#rsAddTicker,#rsAddBlur){border-color:#19c3cf!important;color:#19c3cf!important;min-height:44px;font-weight:700}
+html body #rsPage section.ed5 .rs-panels .rs-panel :is(.rs-stop,#rsItDel){border-color:#d6282b!important;color:#ff6b64!important}
+html body #rsPage section.ed5 .rs-panels .rs-panel .rs-btn:disabled{opacity:.45}
+.rs section.ed5 .rs-panels .rs-in{box-sizing:border-box;max-width:100%;min-width:0}
+/* the bottom bar stays while a panel is open; the open tool is coloured */
+html body #rsPage section.ed5:not(.ed5-shut) .rs-ibar>.rs-tab.on :is(i,span){color:#19c3cf!important}
+.rs section.ed5.rs-typing .rs-ibar{display:none}
+/* popups (Watermarks, Logo animation) open above the editor */
+body.ed5-on .rs-sheet{z-index:955}
