@@ -42,7 +42,7 @@
   const SUBS_NOTE = 'Subtitles mode — ဗီဒီယိုက မူရင်းအသံအတိုင်း ထွက်ပြီး မြန်မာစာတန်းကို ဗီဒီယိုထဲ ထည့်ပေးပါမယ် (Voice Over မပါပါ)။ SUBTITLE tab မှာ font / အရောင် / အနေအထား ညှိပြီး Start render နှိပ်ပါ။ Render ပြီးတဲ့အထိ ဒီစာမျက်နှာကို ဖွင့်ထားပါ။';
   const ST = { file: null, url: '', dur: 0, w: 0, h: 0, subs: [], mixed: null, cues: [], plan: [], done: {}, srcDur: 0, clips: [], subSig: null, keep: false, keepInfo: null, stash: null, subCuesSig: null };
   const S = { ratio: '16:9', rot: '0', rotf: 0, size: '720', quality: (v => (['small', 'balanced', 'high'].includes(v) || (/^c:\d+(\.\d)?$/.test(v || '') && +v.slice(2) >= 0.3 && +v.slice(2) <= 30)) ? v : 'balanced')(safeLsGet('neoyangon_recap_quality')), mx: 0, my: 0, zoom: 100, fill: 'blur', fillOp: 100, fillBlur: 50, fillBg: '#000000', fillImg: null, mirror: 'off', fb: '0', fbColor: '#ffd34d', fbW: 0.7, fbGap: 1.6, fbV: 'none', fastBoost: (v => (/^\d+(\.\d)?$/.test(v || '') && +v >= 1 && +v <= 16) ? v : '3')(safeLsGet('neoyangon_recap_fastboost')), fastFps: (v => (v === 'auto' || (/^\d+$/.test(v || '') && +v >= 5 && +v <= 120)) ? v : 'auto')(safeLsGet('neoyangon_recap_fastfps')), fastSr: (['44100', '32000', '22050'].includes(safeLsGet('neoyangon_recap_fastsr')) ? safeLsGet('neoyangon_recap_fastsr') : '32000'), fbVOp: 100, fu: '0', fuMir: '1', fuZoom: '1', fuSmart: '0', fuN: 3, fuInt: 4, fuDur: 2, fuPow: 1.15, fuSub: '0', fuSubStyle: 'yt', fuSubAt: 7.5, fuSubStay: 4.5, fuSubEvery: 0, fuSubSize: 100, fuSubX: 8.7, fuSubY: 92, fz: '0', fzEvery: 10, fzDur: 1, fzPow: 1.15, fzGr: 'out', fzBf: '0', fzBfLen: 1, fzBfPow: 1, grain: 0, hue: 0, look: 'none', sub: '1', subSize: 100, subY: 92, subX: 50, subFont: 'def', subColor: '#ffffff', subStroke: '#000000', subStrokeW: 4, subBg: 'none', subBgColor: '#000000', subBgOp: 70, subKaraoke: '0', subHi: '#ffd34d',
-              keepLen: '0', kMode: 'mute', kBg: 100, kPad: 0.15, kMax: '1.5', orig: 0, musicVol: 0.15, autoSrt: '1', subBlurStr: 100, subBlurOp: 100, subBlurCor: 54, subBlurFea: 100, items: [], sel: -1, color: '#ffffff', txtFont: 'def', imgShape: 'circle', wm: '0', wmText: '', wmOp: 55, wmSpeed: 100, wmSize: 100, wmLogo: '0', wmLogoImg: null, la: '0', laFile: null, laAt: 3, laEvery: 0, laFrom: 0, laLen: 5, laSize: 100, laX: 50, laY: 25, laKey: 50, cover: null, coverDur: '0.5', coverFit: 'crop', coverTexts: [], cvSel: -1,
+              keepLen: '0', kMode: 'mute', kBg: 100, kPad: 0.15, kMax: '1.5', orig: 0, musicVol: 0.15, autoSrt: '1', subBlurStr: 100, subBlurOp: 100, subBlurCor: 25, subBlurFea: 0, subBlurDef: 2, items: [], sel: -1, color: '#ffffff', txtFont: 'def', imgShape: 'circle', wm: '0', wmText: '', wmOp: 55, wmSpeed: 100, wmSize: 100, wmLogo: '0', wmLogoImg: null, la: '0', laFile: null, laAt: 3, laEvery: 0, laFrom: 0, laLen: 5, laSize: 100, laX: 50, laY: 25, laKey: 50, cover: null, coverDur: '0.5', coverFit: 'crop', coverTexts: [], cvSel: -1,
               cvStyle: { font: 'def', color: '#ffd34d', stroke: '#000000', strokeW: 5, size: 100, bg: 'none' } };
   Object.assign(S, { smart: '0', smSpd: 2, smMin: 1 }); // Step 4 · Smart Speed Recap (off by default)
   // ---- shared by the Step 5 SRT editor (5b) and drawPrev ----
@@ -61,7 +61,7 @@
   const x_srtT = t => { const ms = Math.round(Math.max(0, t) * 1000), p = (n, l = 2) => String(n).padStart(l, '0'); return p(Math.floor(ms / 3600000)) + ':' + p(Math.floor(ms / 60000) % 60) + ':' + p(Math.floor(ms / 1000) % 60) + ',' + p(ms % 1000, 3); };
   const x_toSrt = cs => cs.map((c, i) => (i + 1) + '\n' + x_srtT(c.a) + ' --> ' + x_srtT(c.b) + '\n' + c.text + '\n').join('\n');
   // Blur sliders (Strength / Opacity / Corner / Feather): [key, label, default]
-  const BLUR_ROWS = [['Str', 'Strength', 100], ['Op', 'Opacity', 100], ['Cor', 'Corner', 54], ['Fea', 'Feather', 100]];
+  const BLUR_ROWS = [['Str', 'Strength', 100], ['Op', 'Opacity', 100], ['Cor', 'Corner', 25], ['Fea', 'Feather', 0]];
   const blurRow = (attr, label, val, out) => `<div class="rs-sr"><span>${label}</span><input type="range" ${attr} min="0" max="100" step="1" value="${val}" aria-label="${label}"><b class="rs-pill" ${out}>${val}%</b></div>`;
   // Blur sliders look: dark card, thin track, white pill handle
   (() => { const st = document.createElement('style'), i = '.rs-bl.rs-bl .rs-sr input[type=range]';
@@ -323,7 +323,7 @@
           <label>နောက်ခံ အထူ (Opacity) <b id="rsTkBgOpV">70%</b><input id="rsTkBgOp" type="range" min="10" max="100" step="5" value="70"></label>
           <label>Photo ပုံစံ<select id="rsShape" class="rs-in">${opt('circle', 'လုံး (Circle)')}${opt('rounded', 'ထောင့်ဝိုင်း (Rounded)')}${opt('rect', 'မူရင်းအတိုင်း')}</select></label>
           <div class="rs-row"><label>Photo<input id="rsImg" class="rs-in" type="file" accept="image/*"></label><button id="rsAddBlur" class="rs-btn">+ Blur box</button></div>
-          <div id="rsSelBox" hidden><b id="rsSelName"></b><div class="rs-row"><label>Size <input id="rsItSize" type="range" min="0.2" max="3" step="0.05" value="1"></label><label id="rsItOpWrap">Opacity <input id="rsItOp" type="range" min="0.1" max="1" step="0.05" value="1"></label></div><div id="rsItBlur" class="rs-bl" hidden>${BLUR_ROWS.map(([k, t, d]) => blurRow(`id="rsIt${k}"`, t, d, `id="rsIt${k}V"`)).join('')}</div><button id="rsItDel" class="rs-btn">Delete</button></div>
+          <div id="rsSelBox" hidden><b id="rsSelName"></b><div class="rs-row"><label>Size <input id="rsItSize" type="range" min="0.2" max="3" step="0.05" value="1"></label><label id="rsItOpWrap">Opacity <input id="rsItOp" type="range" min="0.1" max="1" step="0.05" value="1"></label></div><div id="rsItBlur" class="rs-bl" hidden>${BLUR_ROWS.map(([k, t, d]) => blurRow(`id="rsBlur${k}"`, t, d, `id="rsBlur${k}V"`)).join('')}</div><button id="rsItDel" class="rs-btn">Delete</button></div>
           </div>
         <div class="rs-panel" data-t="music" hidden><h4 class="rs-h4">MUSIC</h4><input id="rsMusic" class="rs-in" type="file" accept="audio/*">${rng('musicVol', 'Music volume', 0, 0.6, 0.05, 0.15, 'x')}</div>
         <div class="rs-panel" data-t="sub" hidden><h4 class="rs-h4">SUBTITLE</h4>${sel('sub', 'Subtitles (မီးရှို့)', [['1', 'On'], ['0', 'Off']])}
@@ -3326,7 +3326,7 @@
   // </rsfs>
   const itemBlurUi = it => { // Blur box: its own 4 sliders replace the plain Opacity slider
     const on = it.type === 'blur'; $('#rsItBlur').hidden = !on; $('#rsItOpWrap').hidden = on; if (!on) return;
-    const v = itemBlur(it); BLUR_ROWS.forEach(([k]) => { const n = Math.round(v[k.toLowerCase()]); $('#rsIt' + k).value = n; $('#rsIt' + k + 'V').textContent = n + '%'; });
+    const v = itemBlur(it); BLUR_ROWS.forEach(([k]) => { const n = Math.round(v[k.toLowerCase()]); $('#rsBlur' + k).value = n; $('#rsBlur' + k + 'V').textContent = n + '%'; });
   };
   const select = i => { S.sel = i; const it = S.items[i]; $('#rsSelBox').hidden = !it; if (it) { $('#rsSelName').textContent = it.type === 'text' ? (it.run ? 'ပြေးစာ ▶ ' : '') + '“' + it.text + '”' : it.type === 'img' ? 'Photo' : 'Blur box'; $('#rsItSize').value = it.size; $('#rsItOp').value = it.op; $('#rsItOp').disabled = false; itemBlurUi(it); if (it.type === 'text') { txtFontSel.value = it.font || 'def'; $('#rsAnim').value = it.anim || 'none'; $('#rsFx').value = it.fx || 'none'; $('#rsAnimLoop').value = String(it.animLoop == null ? 4 : it.animLoop); tkSync(it); } if (it.type === 'img') $('#rsShape').value = it.shape || 'rect'; } drawPrev(); };
   const pos = e => { const r = pc.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * pc.width, (e.clientY - r.top) / r.height * pc.height]; };
@@ -3661,7 +3661,7 @@
   $('#rsSubPosReset').addEventListener('click', () => { setSubPos('subY', 92); setSubPos('subX', 50); });
   $$('.rs-dot').forEach(d => d.addEventListener('click', () => { S.color = d.dataset.c; const it = S.items[S.sel]; if (it && it.type === 'text') { it.color = S.color; drawPrev(); } }));
   // ---- subtitle style: font + colours (saved on this phone) ----
-  const STYLE_KEY = 'neoyangon_recap_substyle', STYLE_KEYS = ['subFont', 'subColor', 'subStroke', 'subStrokeW', 'subSize', 'subY', 'subBg', 'subBgColor', 'subBgOp', 'subX', 'subKaraoke', 'subHi', 'subBlurStr', 'subBlurOp', 'subBlurCor', 'subBlurFea'];
+  const STYLE_KEY = 'neoyangon_recap_substyle', STYLE_KEYS = ['subFont', 'subColor', 'subStroke', 'subStrokeW', 'subSize', 'subY', 'subBg', 'subBgColor', 'subBgOp', 'subX', 'subKaraoke', 'subHi', 'subBlurStr', 'subBlurOp', 'subBlurCor', 'subBlurFea', 'subBlurDef'];
   let booting = true; // do not overwrite the saved style while it is still being restored
   const saveStyle = () => { if (!booting) safeLsSet(STYLE_KEY, JSON.stringify(Object.fromEntries(STYLE_KEYS.map(k => [k, S[k]])))); };
   const fontSel = $('#rsFont'), txtFontSel = $('#rsTxtFont');
@@ -3707,6 +3707,7 @@
   ['subStrokeW', 'subSize', 'subY', 'subBgOp', 'subX', 'subBlurStr', 'subBlurOp', 'subBlurCor', 'subBlurFea'].forEach(k => $('input[data-k="' + k + '"]').addEventListener('input', saveStyle));
   (() => { // restore the saved style
     let saved = {}; try { saved = JSON.parse(safeLsGet(STYLE_KEY) || '{}') || {}; } catch (err) { /* ignore */ }
+    if (saved.subBlurDef !== 2) ['subBlurStr', 'subBlurCor', 'subBlurFea'].forEach(k => { delete saved[k]; });
     if (['line', 'box', 'bar', 'blur'].includes(saved.subBg)) S.subBg = saved.subBg;
     if (saved.subKaraoke === '0' || saved.subKaraoke === '1') S.subKaraoke = saved.subKaraoke; $('.rs-tiles[data-k="subKaraoke"]')._paint(); $('#rsKaraokeOpt').hidden = S.subKaraoke !== '1';
     $('.rs-tiles[data-k="subBg"]')._paint(); subBgUi();
@@ -3759,7 +3760,7 @@
     v.addEventListener('loadeddata', () => { if (!v._dead) { try { drawPrev(); } catch (err) { /* next time */ } } });
   });
   $('#rsAddTxt').addEventListener('click', async () => { const t = $('#rsTxt').value.trim(); if (t) { add({ type: 'text', text: t, color: S.color, y: 0.1, font: S.txtFont, anim: S.anim || 'none', fx: S.fx || 'none', animLoop: S.animLoop == null ? 4 : S.animLoop }); $('#rsTxt').value = ''; await loadFont(S.txtFont); drawPrev(); } });
-  $('#rsAddBlur').addEventListener('click', () => add({ type: 'blur', y: 0.9, str: 100, cor: 54, fea: 100 }));
+  $('#rsAddBlur').addEventListener('click', () => add({ type: 'blur', y: 0.9, str: 100, cor: 25, fea: 0 }));
   // ---- Step 5 · Overlay: RUNNING TEXT controls (changes the selected running text; new ones start with the last chosen look) ----
   Object.assign(S, { tkBg: 'none', tkBgOp: 70, tkSpeed: 12, tkDir: 'l', tkMode: 's' });
   (() => { const st = document.createElement('style'); st.textContent = '.tk-cd{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:6px 0}.tk-cd span{width:30px;height:30px;border-radius:50%;border:2px solid var(--line,#555);cursor:pointer;box-sizing:border-box}.tk-cd span[data-c="none"]{background:repeating-linear-gradient(45deg,#9aa 0 4px,#445 4px 8px)}.tk-cd span.on{outline:3px solid var(--b2,#4da3ff);outline-offset:2px}.tk-cd input[type=color]{width:38px;height:34px;padding:0;border:1px solid var(--line,#555);border-radius:10px;background:none;cursor:pointer}'; document.head.appendChild(st); })();
@@ -3785,10 +3786,10 @@
   $('#rsImg').addEventListener('change', e => { const f = e.target.files[0]; if (!f) return; const img = new Image(); img.onload = () => add({ type: 'img', img, size: 0.8, shape: S.imgShape }); img.src = URL.createObjectURL(f); });
   $('#rsItSize').addEventListener('input', e => { if (S.items[S.sel]) { S.items[S.sel].size = +e.target.value; drawPrev(); } });
   $('#rsItOp').addEventListener('input', e => { if (S.items[S.sel]) { S.items[S.sel].op = +e.target.value; drawPrev(); } });
-  BLUR_ROWS.forEach(([k]) => $('#rsIt' + k).addEventListener('input', e => {
+  BLUR_ROWS.forEach(([k]) => $('#rsBlur' + k).addEventListener('input', e => {
     const it = S.items[S.sel]; if (!it || it.type !== 'blur') return; const n = +e.target.value;
     if (k === 'Op') it.op = n / 100; else it[k.toLowerCase()] = n;
-    $('#rsIt' + k + 'V').textContent = n + '%'; drawPrev();
+    $('#rsBlur' + k + 'V').textContent = n + '%'; drawPrev();
   }));
   // Text animation (Step 5 > Overlay): changes the selected text; new texts start with the last chosen style
   $('#rsAnim').innerHTML = RS_ANIMS.map(([v, t]) => '<option value="' + v + '">' + t + '</option>').join(''); $('#rsAnim').value = S.anim || 'none'; $('#rsAnimLoop').value = String(S.animLoop == null ? 4 : S.animLoop);
