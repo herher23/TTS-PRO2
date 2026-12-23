@@ -70,7 +70,7 @@
   const vBits = (W, H) => { const q = qOf(); return Math.round(q.mbps ? clamp(q.mbps * 1e6, 0.3e6, 30e6) : clamp(W * H * 30 * q.bpp, 0.5e6, 14e6)); };
   function showQEst() {
     const n = $('#rsQEst'); if (!n) return;
-    const [W, H] = dims({ 480: 854, 720: 1280, 1080: 1920 }[S.size] || 1280), bits = vBits(W, H) + qOf().ab, sec = ST.mixed ? ST.mixed.duration : (ST.file ? edDur() : 0);
+    const [W, H] = dims({ 480: 854, 720: 1280, 1080: 1920, 1440: 2560, 2160: 3840 }[S.size] || 1280), bits = vBits(W, H) + qOf().ab, sec = ST.mixed ? ST.mixed.duration : (ST.file ? edDur() : 0);
     n.textContent = 'ခန့်မှန်း bitrate ≈ ' + (bits / 1e6).toFixed(1) + ' Mbps' + (sec ? ' · ဖိုင်ဆိုဒ် ≈ ' + Math.round(bits * sec / 8 / 1e6) + ' MB (' + fmtT(sec) + ')' : ' · Voice Over ပြီးရင် ဖိုင်ဆိုဒ် ခန့်မှန်းပြမယ်');
   }
   const sel = (k, label, vals) => `<label>${label}<select class="rs-in" data-k="${k}">${vals.map(([v, t]) => opt(v, t)).join('')}</select></label>`;
@@ -234,7 +234,7 @@
             <h4 class="rs-h4">ပုံထည့်ပုံ</h4>${tiles('coverFit', [['crop', 'အပြည့် (ဖြတ်)'], ['fit', 'ပုံလုံး (Fit)']])}
             <button id="rsCoverDl" class="rs-btn" type="button">Thumbnail ဒေါင်းလုဒ် (.jpg)</button><button id="rsCoverDel" class="rs-btn rs-stop" type="button">Thumbnail ဖျက်မည်</button></div>
           <p class="rs-note">ရွေးထားတဲ့ပုံကို ဗီဒီယိုရဲ့ အစမှာ ထည့်ပေးပါမယ်။ အသံနဲ့ စာတန်းက ပုံပြပြီးမှ စပါမယ်။ YouTube / TikTok / Facebook မှာ Thumbnail သီးသန့် တင်ချင်ရင် .jpg ကို ဒေါင်းပြီး သုံးပါ။</p></div>
-        <div class="rs-panel" data-t="size" hidden><h4 class="rs-h4">SIZE</h4>${tiles('size', [['480', '480p'], ['720', '720p'], ['1080', '1080p']])}</div>
+        <div class="rs-panel" data-t="size" hidden><h4 class="rs-h4">SIZE</h4>${tiles('size', [['480', '480p'], ['720', '720p'], ['1080', '1080p Full HD'], ['1440', '1440p 2K'], ['2160', '2160p 4K']])}</div>
         <div class="rs-panel" data-t="quality" hidden><h4 class="rs-h4">QUALITY</h4>${tiles('quality', [['small', 'Small'], ['balanced', 'Balanced'], ['high', 'High']])}<div class="rs-grid" style="margin-top:8px"><label>ကိုယ်တိုင်ထည့်ရန် Video bitrate (Mbps · 0.3 – 30)<input id="rsQualCustom" type="number" min="0.3" max="30" step="0.1" inputmode="decimal" class="rs-in" placeholder="ဥပမာ 2.5 — အလွတ်ထားရင် Balanced"></label></div>
           <p class="rs-note">Small = ဖိုင်အသေးဆုံး · ဖုန်းပေါ်မှာ ပေါ့ · မြန် &nbsp;|&nbsp; Balanced = အကြံပြု (ဖိုင်ဆိုဒ် သိသိသာသာ ကျ) &nbsp;|&nbsp; High = ပုံအကြည်ဆုံး · ဖိုင်ကြီး</p><p class="rs-note" id="rsQEst"></p></div>
         <div class="rs-panel" data-t="rotate" hidden><h4 class="rs-h4">ROTATE</h4>${tiles('rot', [['0', '0°'], ['90', '90°'], ['180', '180°'], ['270', '270°']])}${rng('rotf', 'Fine rotate', -45, 45, 1, 0, '°')}<button class="rs-btn" type="button" id="rsRotReset">Reset</button><p class="rs-note">90° / 180° / 270° = ဗီဒီယိုကို လှည့်ပေးမယ် (ဖုန်းနဲ့ ဘေးတိုက်ရိုက်ထားတာ ပြင်ဖို့)။ Fine rotate = ထောင့်အနည်းငယ် ပြင်ဖို့ (ဘေးထောင့်တွေ ဖြတ်ကျန်ရင် ZOOM နဲ့ ချဲ့ပါ)။ Preview မှာ ချက်ချင်းမြင်ရပြီး Render မှာလည်း တူတူပါပါမယ်။</p></div>
@@ -3150,7 +3150,7 @@
   const dirty = () => { if (window.History2) window.History2.recapDirty(); };
   $('#rsCover').addEventListener('change', async e => { const f = e.target.files[0]; if (f && await setCover(f)) { log('✓ Thumbnail ထည့်ပြီး — Start render နှိပ်ရင် ဗီဒီယိုထဲ ပါသွားမယ်'); dirty(); } });
   $('#rsCoverDel').addEventListener('click', () => { clearCover(); drawPrev(); dirty(); });
-  $('#rsCoverDl').addEventListener('click', () => { if (S.cover) coverCanvas({ 480: 854, 720: 1280, 1080: 1920 }[S.size]).toBlob(b => { if (b) saveBlob(b, 'thumbnail.jpg'); else log('✗ Thumbnail ဖိုင် မထုတ်နိုင်ပါ'); }, 'image/jpeg', 0.92); });
+  $('#rsCoverDl').addEventListener('click', () => { if (S.cover) coverCanvas({ 480: 854, 720: 1280, 1080: 1920, 1440: 2560, 2160: 3840 }[S.size]).toBlob(b => { if (b) saveBlob(b, 'thumbnail.jpg'); else log('✗ Thumbnail ဖိုင် မထုတ်နိုင်ပါ'); }, 'image/jpeg', 0.92); });
 
   // ---- live preview (drag overlays with a finger / mouse) ----
   const pv = document.createElement('video'); pv.playsInline = true; pv.muted = true; pv.preload = 'auto';
@@ -4015,7 +4015,7 @@
     if (noV) log('ℹ Voice Over မရှိ → video ရဲ့ မူရင်းအသံ' + (ST.cues.length ? ' + SRT ' + ST.cues.length + ' ခု' : ' (SRT မရှိ — စာတန်းမပါပါ)') + ' နဲ့ render လုပ်မည်');
     if (typeof MediaRecorder === 'undefined') throw new Error('ဒီ browser မှာ MediaRecorder မရှိပါ (Chrome သုံးပါ)');
     await autoSaveNow('Render မစခင် edit လုပ်ထားတဲ့ project ကို History ထဲ auto သိမ်းပြီး'); hidePrev();
-    prog('Step 5 · ပြင်ဆင်နေသည်', null, 'ဖောင့် / ဗီဒီယို load လုပ်နေသည်'); pv.pause(); await loadFont(S.subFont); for (const id of new Set([...S.items.filter(x => x.type === 'text').map(x => x.font || 'def'), ...S.coverTexts.map(x => x.font)])) await loadFont(id); await document.fonts.ready; const L = { 480: 854, 720: 1280, 1080: 1920 }[S.size], [W, H] = dims(L), BR = vBits(W, H), AB = qOf().ab;
+    prog('Step 5 · ပြင်ဆင်နေသည်', null, 'ဖောင့် / ဗီဒီယို load လုပ်နေသည်'); pv.pause(); await loadFont(S.subFont); for (const id of new Set([...S.items.filter(x => x.type === 'text').map(x => x.font || 'def'), ...S.coverTexts.map(x => x.font)])) await loadFont(id); await document.fonts.ready; const L = { 480: 854, 720: 1280, 1080: 1920, 1440: 2560, 2160: 3840 }[S.size], [W, H] = dims(L), BR = vBits(W, H), AB = qOf().ab;
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
     const intro = S.cover ? +S.coverDur : 0; if (intro) drawCover(g, W, H); // the very first recorded frame is the thumbnail
     const v = document.createElement('video'); v.playsInline = true; v.preload = 'auto'; v.src = ST.url;
@@ -4098,6 +4098,8 @@
     if (!window.VideoEncoder || !window.AudioEncoder || !window.VideoFrame || !window.AudioData) throw new Error('ဒီ browser မှာ WebCodecs မရှိပါ');
     if (!('requestVideoFrameCallback' in HTMLVideoElement.prototype)) throw new Error('ဒီ browser မှာ requestVideoFrameCallback မရှိပါ');
     const big = W * H > 1280 * 736, names = FAST.fps > 30 ? ['avc1.64002a', 'avc1.4d002a', 'avc1.42002a'] : big ? ['avc1.640028', 'avc1.4d0028', 'avc1.42002a'] : ['avc1.64001f', 'avc1.4d001f', 'avc1.42001f']; // 50 / 60 fps needs H.264 level 4.2
+    // above Full HD (1440p / 4K) H.264 needs level 5.0 / 5.1 / 5.2, picked from the picture size and fps
+    if (W * H > 1920 * 1088) { const mbs = Math.ceil(W / 16) * Math.ceil(H / 16), lv = mbs <= 22080 && mbs * FAST.fps <= 589824 ? '32' : mbs * FAST.fps <= 983040 ? '33' : '34'; names.splice(0, names.length, 'avc1.6400' + lv, 'avc1.4d00' + lv, 'avc1.4200' + lv); }
     let vcfg = null;
     for (const codec of names) { const c = { codec, width: W, height: H, bitrate: BR, framerate: FAST.fps, avc: { format: 'avc' } }; try { const r = await VideoEncoder.isConfigSupported(c); if (r && r.supported) { vcfg = c; break; } } catch (e) { /* try the next profile */ } }
     if (!vcfg) throw new Error('H.264 encoder မရပါ (' + W + '×' + H + ')');
@@ -4554,7 +4556,7 @@
     FAST.fps = wantFps || FAST.fps; FAST.sr = +S.fastSr || FAST.sr; const FPS = FAST.fps, SR = FAST.sr, t00 = performance.now(); log('Fast render FPS: input ' + (inFps > 0 ? fmtFps(inFps) + ' fps' : 'မသိရ') + ' → output ' + FPS + ' fps' + (S.fastFps === 'auto' ? (wantFps ? ' (Auto)' : ' (Auto က input fps မဖတ်နိုင်လို့ ' + FPS + ')') : ''));
     prog('Fast render · ပြင်ဆင်နေသည်', null, 'encoder / ဖောင့် စစ်နေသည်'); pv.pause();
     await loadFont(S.subFont); for (const id of new Set([...S.items.filter(x => x.type === 'text').map(x => x.font || 'def'), ...S.coverTexts.map(x => x.font)])) await loadFont(id); await document.fonts.ready;
-    const L = { 480: 854, 720: 1280, 1080: 1920 }[S.size], [W, H] = dims(L), BR = vBits(W, H), AB = qOf().ab;
+    const L = { 480: 854, 720: 1280, 1080: 1920, 1440: 2560, 2160: 3840 }[S.size], [W, H] = dims(L), BR = vBits(W, H), AB = qOf().ab;
     const M = await fastLoadMuxer(), picked = await fastPickCodecs(W, H, BR, AB), acfg = picked.acfg; let vcfg = picked.vcfg;
     if (turbo) {
       TR = FASTCTL.tr = await turboMp4.open(ST.file);
