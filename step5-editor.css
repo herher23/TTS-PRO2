@@ -56,3 +56,27 @@ html body #rsPage section.ed5 :is(.rs-ibar i,.rs-pc button,.ed5-top button){back
 html body #rsPage section.ed5 .ed5-top .ed5-x{background:#19c3cf!important;color:#061a1c!important}
 html body #rsPage section.ed5 :is(.x-seg>.on,.rs-panel button.on){background:#3a3a3a!important;color:#19c3cf!important}
 html body #rsPage section.ed5 .ed5-in button{background:#202020!important;color:#999!important}
+
+/* larger preview */
+html body #rsPage section.ed5.ed5{border-radius:0!important;margin:0 auto!important;width:100%}
+html body #rsPage section.ed5 .rs-dock.rs-dock{margin:0!important;padding:0!important;border-radius:0!important}
+html body #rsPage section.ed5 .rs-prev canvas{display:block;width:auto!important;height:auto!important;max-width:100%!important;max-height:46vh!important;margin:0 auto}
+html body #rsPage section.ed5 .rs-pc{padding:4px 14px}
+html body #rsPage section.ed5 .x-seg{margin:0 14px!important}
+html body #rsPage section.ed5 .x-seg>div{padding:4px 6px}
+/* export sheet and progress page */
+.ed5-sheet,.ed5-busy{position:fixed;inset:0;color:#fff}
+.ed5-sheet[hidden],.ed5-busy[hidden]{display:none}
+.ed5-sheet{z-index:960;background:#000a;display:flex;align-items:flex-end;justify-content:center}
+.ed5-sheet>div{width:100%;max-width:560px;background:#1c1c1c;padding:14px 16px 28px}
+.ed5-sheet p{display:flex;justify-content:space-between;margin-bottom:14px}
+html body .ed5-sheet button{background:none;border:0;color:#fff;font-size:18px}
+html body .ed5-sheet>div>button{width:100%;padding:14px;background:#fff;color:#111;border-radius:6px;font-size:15px}
+.ed5-busy{z-index:970;background:#000;text-align:center;padding:14px 18px}
+html body .ed5-busy>button{display:block;background:none;border:0;color:#fff;font-size:34px}
+.ed5-busy h3{font-size:22px;margin:24px 0 6px}
+.ed5-busy p{color:#999;font-size:12px}
+.ed5-shot{position:relative;width:fit-content;max-width:90%;margin:28px auto;border:3px solid #333}
+.ed5-shot canvas{display:block;max-width:100%;max-height:45vh;opacity:.25}
+.ed5-shot i{position:absolute;left:0;top:-3px;height:3px;width:0;background:#fff}
+.ed5-shot b{position:absolute;inset:0;display:grid;place-items:center;font-size:30px;font-weight:400}

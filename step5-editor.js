@@ -11,7 +11,35 @@
   R.prepend(done);
   const [close, , exp] = top.children;
   close.onclick = () => document.getElementById('rsBack').click();
-  exp.onclick = () => { s.classList.add('ed5-exp'); s.classList.remove('ed5-shut'); document.getElementById('rsRender').click(); };
+  // export: choose sheet, then a full screen progress page
+  const sheet = document.createElement('div'), busy = document.createElement('div');
+  sheet.className = 'ed5-sheet'; busy.className = 'ed5-busy'; sheet.hidden = busy.hidden = true;
+  sheet.innerHTML = '<div><p><b>Export</b><button type="button" aria-label="ပိတ်မည်">✕</button></p><button type="button"><i class="fa-solid fa-download"></i> Save to device</button></div>';
+  busy.innerHTML = '<button type="button" aria-label="ရပ်မည်">‹</button><h3>Exporting…</h3><p>ပြီးတဲ့အထိ ဒီစာမျက်နှာကို မပိတ်ပါနဲ့၊ ဖုန်း screen ကို lock မချပါနဲ့</p><div class="ed5-shot"><canvas></canvas><i></i><b></b></div>';
+  document.body.append(sheet, busy);
+  const [shut, save] = sheet.querySelectorAll('button'), byId = id => document.getElementById(id);
+  exp.onclick = () => { sheet.hidden = false; };
+  shut.onclick = () => { sheet.hidden = true; };
+  busy.querySelector('button').onclick = () => byId('rsStopR').click();
+  save.onclick = () => {
+    sheet.hidden = true;
+    const out = () => document.querySelector('#rsOut video')?.src, old = out(), render = byId('rsRender');
+    const cv = busy.querySelector('canvas'), pre = byId('rsPrev');
+    cv.width = pre.width; cv.height = pre.height; cv.getContext('2d').drawImage(pre, 0, 0);
+    render.click();
+    if (!render.disabled) return;
+    busy.hidden = false;
+    const timer = setInterval(() => {
+      const pct = render.disabled ? parseFloat(byId('rsPgN').textContent) || 0 : 100;
+      busy.querySelector('b').textContent = Math.round(pct) + '%';
+      busy.querySelector('i').style.width = pct + '%';
+      if (render.disabled) return;
+      clearInterval(timer); busy.hidden = true;
+      s.classList.add('ed5-exp'); s.classList.remove('ed5-shut');
+      const src = out();
+      if (src && src !== old) byId('rsOut').querySelector('.rs-dl')?.click();
+    }, 300);
+  };
   done.onclick = () => { s.classList.remove('ed5-exp'); s.classList.add('ed5-shut'); };
   R.addEventListener('click', e => { if (e.target.closest('.rs-ibar')) s.classList.remove('ed5-exp', 'ed5-shut'); });
   const sync = () => {
@@ -63,7 +91,7 @@
     if (!s.classList.contains('ed5')) return;
     const f = document.getElementById('rsFile').files[0];
     if (f && f !== file) { file = f; thumbs(f); }
-    const t = $('#rsT').textContent, lab = tl.firstChild;
+    const t = document.getElementById('rsT')?.textContent || '', lab = tl.firstChild;
     if (lab.textContent !== t) lab.textContent = t;
     const x = Math.round(seek.value / 1000 * clip.offsetWidth);
     if (Math.abs(x - at) >= 2) { at = x; sc.scrollLeft = x; }
