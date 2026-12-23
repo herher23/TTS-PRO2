@@ -42,7 +42,7 @@
   const SUBS_NOTE = 'Subtitles mode — ဗီဒီယိုက မူရင်းအသံအတိုင်း ထွက်ပြီး မြန်မာစာတန်းကို ဗီဒီယိုထဲ ထည့်ပေးပါမယ် (Voice Over မပါပါ)။ SUBTITLE tab မှာ font / အရောင် / အနေအထား ညှိပြီး Start render နှိပ်ပါ။ Render ပြီးတဲ့အထိ ဒီစာမျက်နှာကို ဖွင့်ထားပါ။';
   const ST = { file: null, url: '', dur: 0, w: 0, h: 0, subs: [], mixed: null, cues: [], plan: [], done: {}, srcDur: 0, clips: [], subSig: null, keep: false, keepInfo: null, stash: null, subCuesSig: null };
   const S = { ratio: '16:9', rot: '0', rotf: 0, size: '720', quality: (v => (['small', 'balanced', 'high'].includes(v) || (/^c:\d+(\.\d)?$/.test(v || '') && +v.slice(2) >= 0.3 && +v.slice(2) <= 30)) ? v : 'balanced')(safeLsGet('neoyangon_recap_quality')), mx: 0, my: 0, zoom: 100, fill: 'blur', fillOp: 100, fillBlur: 50, fillBg: '#000000', fillImg: null, mirror: 'off', fb: '0', fbColor: '#ffd34d', fbW: 0.7, fbGap: 1.6, fbV: 'none', fastBoost: (v => (/^\d+(\.\d)?$/.test(v || '') && +v >= 1 && +v <= 16) ? v : '3')(safeLsGet('neoyangon_recap_fastboost')), fastFps: (v => (v === 'auto' || (/^\d+$/.test(v || '') && +v >= 5 && +v <= 120)) ? v : 'auto')(safeLsGet('neoyangon_recap_fastfps')), fastSr: (['44100', '32000', '22050'].includes(safeLsGet('neoyangon_recap_fastsr')) ? safeLsGet('neoyangon_recap_fastsr') : '32000'), fbVOp: 100, fu: '0', fuMir: '1', fuZoom: '1', fuSmart: '0', fuN: 3, fuInt: 4, fuDur: 2, fuPow: 1.15, fuSub: '0', fuSubStyle: 'yt', fuSubAt: 7.5, fuSubStay: 4.5, fuSubEvery: 0, fuSubSize: 100, fuSubX: 8.7, fuSubY: 92, fz: '0', fzEvery: 10, fzDur: 1, fzPow: 1.15, fzGr: 'out', fzBf: '0', fzBfLen: 1, fzBfPow: 1, grain: 0, hue: 0, look: 'none', sub: '1', subSize: 100, subY: 92, subX: 50, subFont: 'def', subColor: '#ffffff', subStroke: '#000000', subStrokeW: 4, subBg: 'none', subBgColor: '#000000', subBgOp: 70, subKaraoke: '0', subHi: '#ffd34d',
-              keepLen: '0', kMode: 'mute', kBg: 100, kPad: 0.15, kMax: '1.5', orig: 0, musicVol: 0.15, autoSrt: '1', items: [], sel: -1, color: '#ffffff', txtFont: 'def', imgShape: 'circle', wm: '0', wmText: '', wmOp: 55, wmSpeed: 100, wmSize: 100, wmLogo: '0', wmLogoImg: null, la: '0', laFile: null, laAt: 3, laEvery: 0, laFrom: 0, laLen: 5, laSize: 100, laX: 50, laY: 25, laKey: 50, cover: null, coverDur: '0.5', coverFit: 'crop', coverTexts: [], cvSel: -1,
+              keepLen: '0', kMode: 'mute', kBg: 100, kPad: 0.15, kMax: '1.5', orig: 0, musicVol: 0.15, autoSrt: '1', subBlurStr: 100, subBlurOp: 100, subBlurCor: 54, subBlurFea: 100, items: [], sel: -1, color: '#ffffff', txtFont: 'def', imgShape: 'circle', wm: '0', wmText: '', wmOp: 55, wmSpeed: 100, wmSize: 100, wmLogo: '0', wmLogoImg: null, la: '0', laFile: null, laAt: 3, laEvery: 0, laFrom: 0, laLen: 5, laSize: 100, laX: 50, laY: 25, laKey: 50, cover: null, coverDur: '0.5', coverFit: 'crop', coverTexts: [], cvSel: -1,
               cvStyle: { font: 'def', color: '#ffd34d', stroke: '#000000', strokeW: 5, size: 100, bg: 'none' } };
   Object.assign(S, { smart: '0', smSpd: 2, smMin: 1 }); // Step 4 · Smart Speed Recap (off by default)
   // ---- shared by the Step 5 SRT editor (5b) and drawPrev ----
@@ -60,6 +60,18 @@
   const xText = () => { const c = ST.cues.find(q => X.t >= q.a && X.t < q.b); return c ? c.text : ''; };
   const x_srtT = t => { const ms = Math.round(Math.max(0, t) * 1000), p = (n, l = 2) => String(n).padStart(l, '0'); return p(Math.floor(ms / 3600000)) + ':' + p(Math.floor(ms / 60000) % 60) + ':' + p(Math.floor(ms / 1000) % 60) + ',' + p(ms % 1000, 3); };
   const x_toSrt = cs => cs.map((c, i) => (i + 1) + '\n' + x_srtT(c.a) + ' --> ' + x_srtT(c.b) + '\n' + c.text + '\n').join('\n');
+  // Blur sliders (Strength / Opacity / Corner / Feather): [key, label, default]
+  const BLUR_ROWS = [['Str', 'Strength', 100], ['Op', 'Opacity', 100], ['Cor', 'Corner', 54], ['Fea', 'Feather', 100]];
+  const blurRow = (attr, label, val, out) => `<div class="rs-sr"><span>${label}</span><input type="range" ${attr} min="0" max="100" step="1" value="${val}" aria-label="${label}"><b class="rs-pill" ${out}>${val}%</b></div>`;
+  // Blur sliders look: dark card, thin track, white pill handle
+  (() => { const st = document.createElement('style'), i = '.rs-bl.rs-bl .rs-sr input[type=range]';
+    st.textContent = '.rs-bl{background:#1e1e1e;border-radius:16px;padding:6px 12px;margin:8px 0}.rs-bl[hidden]{display:none}'
+      + '.rs-bl .rs-sr{min-height:52px}.rs-bl .rs-sr span{color:#f2f2f2}.rs-bl.rs-bl .rs-pill{background:none!important;color:#f2f2f2!important;padding:0;text-align:right;min-width:0}'
+      + i + '{-webkit-appearance:none!important;appearance:none!important;background:transparent!important;border:0!important;box-shadow:none!important;height:34px!important;padding:0!important;margin:0}'
+      + i + '::-webkit-slider-runnable-track{height:3px!important;background:#4a4a4a!important;border:0!important;box-shadow:none!important}'
+      + i + '::-webkit-slider-thumb{-webkit-appearance:none!important;width:44px!important;height:28px!important;margin-top:-12.5px!important;border-radius:14px!important;background:#fff!important;border:0!important;box-shadow:none!important}'
+      + i + '::-moz-range-track{height:3px;background:#4a4a4a}' + i + '::-moz-range-thumb{width:44px;height:28px;border-radius:14px;background:#fff;border:0;box-shadow:none}';
+    document.head.appendChild(st); })();
   const tiles = (k, vals) => `<div class="rs-tiles" data-k="${k}">${vals.map(([v, t]) => `<div class="rs-tile" data-v="${v}" tabindex="0">${t}</div>`).join('')}</div>`;
   const rng = (k, label, min, max, step, val, u) => `<label>${label} <b data-o="${k}"></b><input type="range" data-k="${k}" data-u="${u || ''}" min="${min}" max="${max}" step="${step}" value="${val}"></label>`;
   const cdots = k => `<div class="rs-cd" data-k="${k}">${['#ffffff', '#ffd34d', '#ff9f1c', '#ff5b5b', '#59d46a', '#22d3ee', '#4da3ff', '#e879f9', '#000000'].map(c => `<span data-c="${c}" style="background:${c}" tabindex="0"></span>`).join('')}<input type="color" aria-label="Custom colour"></div>`;
@@ -311,7 +323,7 @@
           <label>နောက်ခံ အထူ (Opacity) <b id="rsTkBgOpV">70%</b><input id="rsTkBgOp" type="range" min="10" max="100" step="5" value="70"></label>
           <label>Photo ပုံစံ<select id="rsShape" class="rs-in">${opt('circle', 'လုံး (Circle)')}${opt('rounded', 'ထောင့်ဝိုင်း (Rounded)')}${opt('rect', 'မူရင်းအတိုင်း')}</select></label>
           <div class="rs-row"><label>Photo<input id="rsImg" class="rs-in" type="file" accept="image/*"></label><button id="rsAddBlur" class="rs-btn">+ Blur box</button></div>
-          <div id="rsSelBox" hidden><b id="rsSelName"></b><div class="rs-row"><label>Size <input id="rsItSize" type="range" min="0.2" max="3" step="0.05" value="1"></label><label>Opacity <input id="rsItOp" type="range" min="0.1" max="1" step="0.05" value="1"></label></div><button id="rsItDel" class="rs-btn">Delete</button></div>
+          <div id="rsSelBox" hidden><b id="rsSelName"></b><div class="rs-row"><label>Size <input id="rsItSize" type="range" min="0.2" max="3" step="0.05" value="1"></label><label id="rsItOpWrap">Opacity <input id="rsItOp" type="range" min="0.1" max="1" step="0.05" value="1"></label></div><div id="rsItBlur" class="rs-bl" hidden>${BLUR_ROWS.map(([k, t, d]) => blurRow(`id="rsIt${k}"`, t, d, `id="rsIt${k}V"`)).join('')}</div><button id="rsItDel" class="rs-btn">Delete</button></div>
           </div>
         <div class="rs-panel" data-t="music" hidden><h4 class="rs-h4">MUSIC</h4><input id="rsMusic" class="rs-in" type="file" accept="audio/*">${rng('musicVol', 'Music volume', 0, 0.6, 0.05, 0.15, 'x')}</div>
         <div class="rs-panel" data-t="sub" hidden><h4 class="rs-h4">SUBTITLE</h4>${sel('sub', 'Subtitles (မီးရှို့)', [['1', 'On'], ['0', 'Off']])}
@@ -322,7 +334,8 @@
             <p class="rs-note">စာကြောင်းတစ်ကြောင်းလုံးကို TEXT COLOR (အဖြူ) နဲ့ ပြပြီး အသံထွက်နေတဲ့ စကားလုံးတစ်လုံးကိုပဲ အဝါရောင် ပြောင်းပေးပါတယ်။ စကားလုံးတစ်လုံးချင်းစီရဲ့ အချိန်ကို အသံထွက်ရှည်တာ (syllable) အလိုက် ခန့်မှန်းတွက်ထားတာမို့ အနည်းငယ် ကွာနိုင်ပါတယ်။</p></div>
           <h4 class="rs-h4">TEXT COLOR</h4>${cdots('subColor')}
           <h4 class="rs-h4">OUTLINE COLOR</h4>${cdots('subStroke')}
-          <h4 class="rs-h4">စာနောက်ခံ</h4>${tiles('subBg', [['none', 'မထည့်'], ['line', 'တစ်ကြောင်းချင်း'], ['box', 'ဘောင်တစ်ခု'], ['bar', 'အပြည့်တန်း']])}
+          <h4 class="rs-h4">စာနောက်ခံ</h4>${tiles('subBg', [['none', 'မထည့်'], ['line', 'တစ်ကြောင်းချင်း'], ['box', 'ဘောင်တစ်ခု'], ['bar', 'အပြည့်တန်း'], ['blur', 'Blur']])}
+          <div id="rsSubBlurOpt" class="rs-bl" hidden>${BLUR_ROWS.map(([k, t, d]) => blurRow(`data-k="subBlur${k}" data-u="%"`, t, d, `data-o="subBlur${k}"`)).join('')}</div>
           <div id="rsSubBgOpt" hidden><h4 class="rs-h4">နောက်ခံ အရောင်</h4>${cdots('subBgColor')}
             ${rng('subBgOp', 'နောက်ခံ အထူ (Opacity)', 10, 100, 5, 70, '%')}</div>
           ${rng('subStrokeW', 'Outline thickness', 0, 10, 1, 4, '')}${rng('subSize', 'Subtitle size', 60, 160, 5, 100, '%')}${rng('subY', 'Subtitle position (အပေါ် / အောက်)', 5, 98, 1, 92, '%')}${rng('subX', 'Subtitle position (ဘယ် / ညာ)', 5, 95, 1, 50, '%')}<button id="rsSubPosReset" class="rs-btn" type="button">နေရာ မူလအတိုင်း ပြန်ထား</button><p class="rs-note">Preview ပေါ်က စာတန်းကို လက်နဲ့ ဖိဆွဲပြီး ရွှေ့လို့ရပါတယ်။</p></div>
@@ -2942,6 +2955,37 @@
     for (let L = base; L < W; L += period) { if (L + tw < 0) continue; draw(L); }
   }
   const BLURC = { c: null }; // small scratch canvas for the blurred background
+  // ---- soft blur patch (Blur box + subtitle Blur background). str / op / cor / fea are all 0..100 ----
+  // The given rectangle stays fully blurred; Feather fades outwards from it, so what it covers never shows through at the edges.
+  const BP = { src: document.createElement('canvas'), blur: document.createElement('canvas'), out: document.createElement('canvas'), masks: new Map() };
+  const bpSize = (c, w, h) => { if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } const x = c.getContext('2d'); x.globalCompositeOperation = 'source-over'; x.filter = 'none'; x.clearRect(0, 0, w, h); return x; };
+  function bpMask(rw, rh, x, y, w, h, rad, f) { // cached: the shape only changes when the box or a slider changes
+    const key = [rw, rh, x, y, w, h, rad, f].map(n => Math.round(n * 2)).join();
+    let c = BP.masks.get(key); if (c) return c;
+    c = document.createElement('canvas'); c.width = rw; c.height = rh;
+    const m = c.getContext('2d'), e = f / 2, far = f >= 1 ? rw + w + f * 4 : 0; // the soft edge is made with a shadow (works on every browser)
+    if (far) { m.shadowColor = '#000'; m.shadowBlur = e; m.shadowOffsetX = far; }
+    m.fillStyle = '#000'; m.beginPath(); rrect(m, x - e - far, y - e, w + e * 2, h + e * 2, rad + e); m.fill();
+    if (BP.masks.size >= 24) BP.masks.clear();
+    BP.masks.set(key, c); return c;
+  }
+  function blurPatch(g, W, H, x, y, w, h, o) {
+    const str = clamp(o.str, 0, 100) / 100, op = clamp(o.op, 0, 100) / 100;
+    if (str <= 0 || op <= 0 || w < 1 || h < 1) return;
+    const short = Math.min(w, h), r = W * str / 30, f = short * 0.6 * clamp(o.fea, 0, 100) / 100, rad = short / 2 * clamp(o.cor, 0, 100) / 100;
+    const x0 = Math.max(0, Math.floor(x - f)), y0 = Math.max(0, Math.floor(y - f)), rw = Math.min(W, Math.ceil(x + w + f)) - x0, rh = Math.min(H, Math.ceil(y + h + f)) - y0;
+    if (rw < 1 || rh < 1) return;
+    // blur at a small size and stretch back: same look, much faster while rendering
+    const pad = Math.ceil(r * 2), sx = Math.max(0, x0 - pad), sy = Math.max(0, y0 - pad), sw = Math.min(W, x0 + rw + pad) - sx, sh = Math.min(H, y0 + rh + pad) - sy;
+    const k = clamp(4 / Math.max(r, 0.01), 0.125, 1), bw = Math.max(2, Math.round(sw * k)), bh = Math.max(2, Math.round(sh * k)), kx = bw / sw, ky = bh / sh;
+    bpSize(BP.src, bw, bh).drawImage(g.canvas, sx, sy, sw, sh, 0, 0, bw, bh);
+    const b = bpSize(BP.blur, bw, bh); b.drawImage(BP.src, 0, 0); b.filter = `blur(${(r * kx).toFixed(2)}px)`; b.drawImage(BP.src, 0, 0); b.filter = 'none';
+    const c = bpSize(BP.out, rw, rh); c.drawImage(BP.blur, (x0 - sx) * kx, (y0 - sy) * ky, rw * kx, rh * ky, 0, 0, rw, rh);
+    c.globalCompositeOperation = 'destination-in'; c.drawImage(bpMask(rw, rh, x - x0, y - y0, w, h, rad, f), 0, 0); c.globalCompositeOperation = 'source-over';
+    g.save(); g.filter = 'none'; g.globalAlpha = op; g.drawImage(BP.out, x0, y0); g.restore();
+  }
+  // Blur box settings. Boxes saved before these sliders existed keep their old look (75 = the old strength, square, sharp edge).
+  const itemBlur = it => ({ str: it.str == null ? 75 : it.str, op: (it.op == null ? 1 : it.op) * 100, cor: it.cor || 0, fea: it.fea || 0 });
   function paint(g, W, H, v, o) {
     const fz = fzSource(v, o.t); if (fz) v = fz.src; // Auto Freeze: during a freeze the held picture is drawn instead of the moving video
     const vw = v.videoWidth, vh = v.videoHeight; if (!vw) return;
@@ -2969,7 +3013,7 @@
     if (S.grain > 0) drawGrain(g, W, H);
     if (S.fb === '1') drawFrameBorder(g, W, H);
     if (S.fbV !== 'none') drawFrameVideo(g, W, H, 'fv' in o ? o.fv : fbPrevVideo());
-    S.items.forEach(it => { if (it.type !== 'blur') return; const b = bounds(it, W, H, g); g.save(); g.beginPath(); g.rect(b.x0, b.y0, b.w, b.h); g.clip(); g.globalAlpha = it.op == null ? 1 : it.op; g.filter = `blur(${Math.round(W / 40)}px)`; g.drawImage(g.canvas, 0, 0); g.restore(); });
+    S.items.forEach(it => { if (it.type !== 'blur') return; const b = bounds(it, W, H, g); blurPatch(g, W, H, b.x0, b.y0, b.w, b.h, itemBlur(it)); });
     g.textAlign = 'center'; g.lineJoin = 'round';
     S.items.forEach(it => {
       if (it.type === 'blur') return; g.globalAlpha = it.op; const b = bounds(it, W, H, g);
@@ -3038,7 +3082,8 @@
     y -= Math.max(0, y + last * lh + m[last].down + py + edge - H);
     const cx = clamp(W * S.subX / 100, wide / 2, W - wide / 2), top = y - m[0].up - py, bottom = y + last * lh + m[last].down + py;
     g.canvas._subBox = { x0: cx - wide / 2, x1: cx + wide / 2, y0: top, y1: bottom, cx, base: y + last * lh };
-    if (bg !== 'none') {
+    if (bg === 'blur') blurPatch(g, W, H, cx - wide / 2, top, wide, bottom - top, { str: S.subBlurStr, op: S.subBlurOp, cor: S.subBlurCor, fea: S.subBlurFea });
+    else if (bg !== 'none') {
       // all shapes go into one path and are filled once, so overlapping lines do not get darker
       g.beginPath();
       const shape = (x, yy, w, h, r) => { g.moveTo(x + r, yy); g.arcTo(x + w, yy, x + w, yy + h, r); g.arcTo(x + w, yy + h, x, yy + h, r); g.arcTo(x, yy + h, x, yy, r); g.arcTo(x, yy, x + w, yy, r); g.closePath(); };
@@ -3270,7 +3315,11 @@
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && isOpen) closeFs(); });
   }
   // </rsfs>
-  const select = i => { S.sel = i; const it = S.items[i]; $('#rsSelBox').hidden = !it; if (it) { $('#rsSelName').textContent = it.type === 'text' ? (it.run ? 'ပြေးစာ ▶ ' : '') + '“' + it.text + '”' : it.type === 'img' ? 'Photo' : 'Blur box'; $('#rsItSize').value = it.size; $('#rsItOp').value = it.op; $('#rsItOp').disabled = false; if (it.type === 'text') { txtFontSel.value = it.font || 'def'; $('#rsAnim').value = it.anim || 'none'; $('#rsFx').value = it.fx || 'none'; $('#rsAnimLoop').value = String(it.animLoop == null ? 4 : it.animLoop); tkSync(it); } if (it.type === 'img') $('#rsShape').value = it.shape || 'rect'; } drawPrev(); };
+  const itemBlurUi = it => { // Blur box: its own 4 sliders replace the plain Opacity slider
+    const on = it.type === 'blur'; $('#rsItBlur').hidden = !on; $('#rsItOpWrap').hidden = on; if (!on) return;
+    const v = itemBlur(it); BLUR_ROWS.forEach(([k]) => { const n = Math.round(v[k.toLowerCase()]); $('#rsIt' + k).value = n; $('#rsIt' + k + 'V').textContent = n + '%'; });
+  };
+  const select = i => { S.sel = i; const it = S.items[i]; $('#rsSelBox').hidden = !it; if (it) { $('#rsSelName').textContent = it.type === 'text' ? (it.run ? 'ပြေးစာ ▶ ' : '') + '“' + it.text + '”' : it.type === 'img' ? 'Photo' : 'Blur box'; $('#rsItSize').value = it.size; $('#rsItOp').value = it.op; $('#rsItOp').disabled = false; itemBlurUi(it); if (it.type === 'text') { txtFontSel.value = it.font || 'def'; $('#rsAnim').value = it.anim || 'none'; $('#rsFx').value = it.fx || 'none'; $('#rsAnimLoop').value = String(it.animLoop == null ? 4 : it.animLoop); tkSync(it); } if (it.type === 'img') $('#rsShape').value = it.shape || 'rect'; } drawPrev(); };
   const pos = e => { const r = pc.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * pc.width, (e.clientY - r.top) / r.height * pc.height]; };
   pc.addEventListener('pointerdown', e => {
     if (coverOnScreen()) { // drag the thumbnail texts
@@ -3300,10 +3349,11 @@
   ['pointerup', 'pointercancel'].forEach(n => pc.addEventListener(n, () => { if (drag && drag.cover) dirty(); const wasSub = drag && drag.sub; drag = null; if (wasSub) drawPrev(); }));
 
   // ---- settings tabs / tiles / sliders ----
+  const subBgUi = () => { $('#rsSubBgOpt').hidden = S.subBg === 'none' || S.subBg === 'blur'; $('#rsSubBlurOpt').hidden = S.subBg !== 'blur'; };
   $$('.rs-tab').forEach(t => click(t, () => { $$('.rs-tab').forEach(x => x.classList.toggle('on', x === t)); $$('.rs-panel').forEach(p => { p.hidden = p.dataset.t !== t.dataset.t; }); drawPrev(); }));
   $('.rs-tab').classList.add('on');
   $$('.rs-tiles').forEach(box => { const k = box.dataset.k, paintOn = () => box.querySelectorAll('.rs-tile').forEach(x => x.classList.toggle('on', x.dataset.v === S[k]));
-    box._paint = paintOn; box.querySelectorAll('.rs-tile').forEach(x => click(x, () => { S[k] = x.dataset.v; paintOn(); if (k === 'subBg') { $('#rsSubBgOpt').hidden = S.subBg === 'none'; saveStyle(); } if (k === 'subKaraoke') { $('#rsKaraokeOpt').hidden = S.subKaraoke !== '1'; saveStyle(); } drawPrev(); if (k === 'quality') { safeLsSet('neoyangon_recap_quality', S.quality); const cq = $('#rsQualCustom'); if (cq) cq.value = ''; } if (k === 'fastBoost') { safeLsSet('neoyangon_recap_fastboost', S.fastBoost); const cb = $('#rsBoostCustom'); if (cb) cb.value = ''; showFpsInfo(); } if (k === 'fastFps') { safeLsSet('neoyangon_recap_fastfps', S.fastFps); const cu = $('#rsFpsCustom'); if (cu) cu.value = ''; showFpsInfo(); } if (k === 'fastSr') safeLsSet('neoyangon_recap_fastsr', S.fastSr); if (k === 'quality' || k === 'size' || k === 'ratio') showQEst(); })); paintOn(); });
+    box._paint = paintOn; box.querySelectorAll('.rs-tile').forEach(x => click(x, () => { S[k] = x.dataset.v; paintOn(); if (k === 'subBg') { subBgUi(); saveStyle(); } if (k === 'subKaraoke') { $('#rsKaraokeOpt').hidden = S.subKaraoke !== '1'; saveStyle(); } drawPrev(); if (k === 'quality') { safeLsSet('neoyangon_recap_quality', S.quality); const cq = $('#rsQualCustom'); if (cq) cq.value = ''; } if (k === 'fastBoost') { safeLsSet('neoyangon_recap_fastboost', S.fastBoost); const cb = $('#rsBoostCustom'); if (cb) cb.value = ''; showFpsInfo(); } if (k === 'fastFps') { safeLsSet('neoyangon_recap_fastfps', S.fastFps); const cu = $('#rsFpsCustom'); if (cu) cu.value = ''; showFpsInfo(); } if (k === 'fastSr') safeLsSet('neoyangon_recap_fastsr', S.fastSr); if (k === 'quality' || k === 'size' || k === 'ratio') showQEst(); })); paintOn(); });
   { // QUALITY: your own video bitrate (Mbps) in the box; an empty box = Balanced
     const cq = $('#rsQualCustom'), qb = $('.rs-tiles[data-k="quality"]'), isCustom = v => /^c:/.test(v);
     if (cq) {
@@ -3602,7 +3652,7 @@
   $('#rsSubPosReset').addEventListener('click', () => { setSubPos('subY', 92); setSubPos('subX', 50); });
   $$('.rs-dot').forEach(d => d.addEventListener('click', () => { S.color = d.dataset.c; const it = S.items[S.sel]; if (it && it.type === 'text') { it.color = S.color; drawPrev(); } }));
   // ---- subtitle style: font + colours (saved on this phone) ----
-  const STYLE_KEY = 'neoyangon_recap_substyle', STYLE_KEYS = ['subFont', 'subColor', 'subStroke', 'subStrokeW', 'subSize', 'subY', 'subBg', 'subBgColor', 'subBgOp', 'subX', 'subKaraoke', 'subHi'];
+  const STYLE_KEY = 'neoyangon_recap_substyle', STYLE_KEYS = ['subFont', 'subColor', 'subStroke', 'subStrokeW', 'subSize', 'subY', 'subBg', 'subBgColor', 'subBgOp', 'subX', 'subKaraoke', 'subHi', 'subBlurStr', 'subBlurOp', 'subBlurCor', 'subBlurFea'];
   let booting = true; // do not overwrite the saved style while it is still being restored
   const saveStyle = () => { if (!booting) safeLsSet(STYLE_KEY, JSON.stringify(Object.fromEntries(STYLE_KEYS.map(k => [k, S[k]])))); };
   const fontSel = $('#rsFont'), txtFontSel = $('#rsTxtFont');
@@ -3645,15 +3695,15 @@
     box.querySelectorAll('span').forEach(x => click(x, () => setC(x.dataset.c)));
     inp.addEventListener('input', () => setC(inp.value)); box._paint = paint; paint();
   });
-  ['subStrokeW', 'subSize', 'subY', 'subBgOp', 'subX'].forEach(k => $('input[data-k="' + k + '"]').addEventListener('input', saveStyle));
+  ['subStrokeW', 'subSize', 'subY', 'subBgOp', 'subX', 'subBlurStr', 'subBlurOp', 'subBlurCor', 'subBlurFea'].forEach(k => $('input[data-k="' + k + '"]').addEventListener('input', saveStyle));
   (() => { // restore the saved style
     let saved = {}; try { saved = JSON.parse(safeLsGet(STYLE_KEY) || '{}') || {}; } catch (err) { /* ignore */ }
-    if (['line', 'box', 'bar'].includes(saved.subBg)) S.subBg = saved.subBg;
+    if (['line', 'box', 'bar', 'blur'].includes(saved.subBg)) S.subBg = saved.subBg;
     if (saved.subKaraoke === '0' || saved.subKaraoke === '1') S.subKaraoke = saved.subKaraoke; $('.rs-tiles[data-k="subKaraoke"]')._paint(); $('#rsKaraokeOpt').hidden = S.subKaraoke !== '1';
-    $('.rs-tiles[data-k="subBg"]')._paint(); $('#rsSubBgOpt').hidden = S.subBg === 'none';
+    $('.rs-tiles[data-k="subBg"]')._paint(); subBgUi();
     ['subColor', 'subStroke', 'subBgColor', 'subHi'].forEach(k => { if (typeof saved[k] === 'string') S[k] = saved[k]; });
     const wantFont = typeof saved.subFont === 'string' ? saved.subFont : 'def';
-    ['subStrokeW', 'subSize', 'subY', 'subBgOp', 'subX'].forEach(k => { const i = $('input[data-k="' + k + '"]'); if (saved[k] !== undefined && Number.isFinite(+saved[k])) { i.value = saved[k]; i.dispatchEvent(new Event('input')); } });
+    ['subStrokeW', 'subSize', 'subY', 'subBgOp', 'subX', 'subBlurStr', 'subBlurOp', 'subBlurCor', 'subBlurFea'].forEach(k => { const i = $('input[data-k="' + k + '"]'); if (saved[k] !== undefined && Number.isFinite(+saved[k])) { i.value = saved[k]; i.dispatchEvent(new Event('input')); } });
     $$('.rs-cd:not(.cv-cd)').forEach(b => b._paint());
     const boot = list => {
       if (!booting) return; (list || []).forEach(r => { if (!fontOf(r.id)) FONTS.push({ id: r.id, name: r.name, buf: r.buf, w: 400, user: true }); });
@@ -3700,7 +3750,7 @@
     v.addEventListener('loadeddata', () => { if (!v._dead) { try { drawPrev(); } catch (err) { /* next time */ } } });
   });
   $('#rsAddTxt').addEventListener('click', async () => { const t = $('#rsTxt').value.trim(); if (t) { add({ type: 'text', text: t, color: S.color, y: 0.1, font: S.txtFont, anim: S.anim || 'none', fx: S.fx || 'none', animLoop: S.animLoop == null ? 4 : S.animLoop }); $('#rsTxt').value = ''; await loadFont(S.txtFont); drawPrev(); } });
-  $('#rsAddBlur').addEventListener('click', () => add({ type: 'blur', y: 0.9 }));
+  $('#rsAddBlur').addEventListener('click', () => add({ type: 'blur', y: 0.9, str: 100, cor: 54, fea: 100 }));
   // ---- Step 5 · Overlay: RUNNING TEXT controls (changes the selected running text; new ones start with the last chosen look) ----
   Object.assign(S, { tkBg: 'none', tkBgOp: 70, tkSpeed: 12, tkDir: 'l', tkMode: 's' });
   (() => { const st = document.createElement('style'); st.textContent = '.tk-cd{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:6px 0}.tk-cd span{width:30px;height:30px;border-radius:50%;border:2px solid var(--line,#555);cursor:pointer;box-sizing:border-box}.tk-cd span[data-c="none"]{background:repeating-linear-gradient(45deg,#9aa 0 4px,#445 4px 8px)}.tk-cd span.on{outline:3px solid var(--b2,#4da3ff);outline-offset:2px}.tk-cd input[type=color]{width:38px;height:34px;padding:0;border:1px solid var(--line,#555);border-radius:10px;background:none;cursor:pointer}'; document.head.appendChild(st); })();
@@ -3726,6 +3776,11 @@
   $('#rsImg').addEventListener('change', e => { const f = e.target.files[0]; if (!f) return; const img = new Image(); img.onload = () => add({ type: 'img', img, size: 0.8, shape: S.imgShape }); img.src = URL.createObjectURL(f); });
   $('#rsItSize').addEventListener('input', e => { if (S.items[S.sel]) { S.items[S.sel].size = +e.target.value; drawPrev(); } });
   $('#rsItOp').addEventListener('input', e => { if (S.items[S.sel]) { S.items[S.sel].op = +e.target.value; drawPrev(); } });
+  BLUR_ROWS.forEach(([k]) => $('#rsIt' + k).addEventListener('input', e => {
+    const it = S.items[S.sel]; if (!it || it.type !== 'blur') return; const n = +e.target.value;
+    if (k === 'Op') it.op = n / 100; else it[k.toLowerCase()] = n;
+    $('#rsIt' + k + 'V').textContent = n + '%'; drawPrev();
+  }));
   // Text animation (Step 5 > Overlay): changes the selected text; new texts start with the last chosen style
   $('#rsAnim').innerHTML = RS_ANIMS.map(([v, t]) => '<option value="' + v + '">' + t + '</option>').join(''); $('#rsAnim').value = S.anim || 'none'; $('#rsAnimLoop').value = String(S.animLoop == null ? 4 : S.animLoop);
   // Text color effect (Step 5 > Overlay): same rule as the animation — changes the selected text, new texts use the last chosen one
