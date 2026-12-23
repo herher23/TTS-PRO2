@@ -126,14 +126,15 @@
                 <span>MB</span>
             </span>
         </div>
-        <!-- Turbo render ON / OFF (recap-studio.js reads "recap_turbo"; default OFF) -->
-        <label class="px-3 py-1.5 rounded-md bg-black/50 border border-cyan-500/30 text-cyan-300 font-mono text-xs flex items-center justify-between gap-2" style="grid-column:1/-1;cursor:pointer">
-            <span><i class="fa-solid fa-bolt"></i> TURBO RENDER</span>
-            <span class="flex items-center gap-2">
-                <span id="nmTurboText">OFF</span>
-                <input id="nmTurbo" type="checkbox" role="switch" style="width:22px;height:22px;accent-color:#ec4899">
-            </span>
-        </label>
+        <!-- Render mode: Start / Fast / Turbo (recap-studio.js reads "recap_render_mode"; default Fast) -->
+        <div class="px-3 py-1.5 rounded-md bg-black/50 border border-cyan-500/30 text-cyan-300 font-mono text-xs" style="grid-column:1/-1">
+            <div style="margin-bottom:6px"><i class="fa-solid fa-bolt"></i> RENDER MODE</div>
+            <div id="nmModes" class="flex gap-1" role="radiogroup" aria-label="Render mode">
+                <label style="flex:1;text-align:center;padding:6px 0;border:1px solid currentColor;border-radius:6px;cursor:pointer"><input type="radio" name="nmMode" value="start" style="accent-color:#ec4899"> Start</label>
+                <label style="flex:1;text-align:center;padding:6px 0;border:1px solid currentColor;border-radius:6px;cursor:pointer"><input type="radio" name="nmMode" value="fast" style="accent-color:#ec4899"> Fast</label>
+                <label style="flex:1;text-align:center;padding:6px 0;border:1px solid currentColor;border-radius:6px;cursor:pointer"><input type="radio" name="nmMode" value="turbo" style="accent-color:#ec4899"> Turbo</label>
+            </div>
+        </div>
         <!-- Combine Clips menu box (featured card). Tap fires "combineclips:open"; combine-clips.js opens the Combine Clips screen. -->
         <button id="nmCombineBtn" class="nm-combine" type="button" aria-label="Combine Clips - Join videos">
             <span class="nm-cb-ic" aria-hidden="true">
@@ -1277,7 +1278,7 @@
     <script src="ui.js?v=12"></script>
     <script src="nara.js?v=2"></script>
     <script src="tts-voice-picker.js?v=3"></script>
-    <script src="recap-studio.js?v=64"></script>
+    <script src="recap-studio.js?v=65"></script>
     <script src="history.js?v=12"></script>
     <script src="episode-maker.js?v=11"></script>
     <script src="storage.js?v=1"></script>
@@ -1451,16 +1452,16 @@
     })();
     </script>
     <script>
-    // Menu box Turbo render ON / OFF: remembered on this phone, default OFF.
+    // Menu box render mode: remembered on this phone. No saved mode yet: Turbo if the old Turbo switch was ON, else Fast.
     (function () {
-        var box = document.getElementById('nmTurbo'), text = document.getElementById('nmTurboText');
-        if (!box || !text) return;
-        var KEY = 'recap_turbo';
-        try { box.checked = localStorage.getItem(KEY) === '1'; } catch (e) { /* storage blocked */ }
-        text.textContent = box.checked ? 'ON' : 'OFF';
-        box.addEventListener('change', function () {
-            text.textContent = box.checked ? 'ON' : 'OFF';
-            try { localStorage.setItem(KEY, box.checked ? '1' : '0'); } catch (e) { /* storage blocked */ }
+        var row = document.getElementById('nmModes');
+        if (!row) return;
+        var KEY = 'recap_render_mode', mode = 'fast';
+        try { mode = localStorage.getItem(KEY) || (localStorage.getItem('recap_turbo') === '1' ? 'turbo' : 'fast'); } catch (e) { /* storage blocked */ }
+        var list = row.querySelectorAll('input[name="nmMode"]');
+        for (var i = 0; i < list.length; i++) list[i].checked = list[i].value === mode;
+        row.addEventListener('change', function (e) {
+            try { localStorage.setItem(KEY, e.target.value); } catch (err) { /* storage blocked */ }
         });
     })();
     </script>

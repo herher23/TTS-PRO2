@@ -4504,14 +4504,19 @@
     set.full = full; set.cut = cut; return set;
   }
 
-  // the Fast render button shows which way it will render, following the Menu box "TURBO RENDER" ON / OFF
-  const paintTurboBtn = () => {
-    const b = $('#rsFast'); if (!b || !b.lastChild) return;
-    let on = false; try { on = localStorage.getItem('recap_turbo') === '1'; } catch (e) { /* storage blocked: off */ }
-    b.lastChild.textContent = on ? ' Turbo render (ON)' : ' Fast render (beta)';
+  // Menu box "RENDER MODE" (Start / Fast / Turbo): only the button of the chosen mode is shown
+  const renderMode = () => {
+    try { const m = localStorage.getItem('recap_render_mode'); if (m === 'start' || m === 'fast' || m === 'turbo') return m; return localStorage.getItem('recap_turbo') === '1' ? 'turbo' : 'fast'; }
+    catch (e) { return 'fast'; /* storage blocked */ }
   };
-  paintTurboBtn();
-  document.addEventListener('change', e => { if (e.target && e.target.id === 'nmTurbo') paintTurboBtn(); });
+  const paintRenderMode = () => {
+    const s = $('#rsRender'), f = $('#rsFast'); if (!s || !f) return;
+    const m = renderMode();
+    s.style.display = m === 'start' ? '' : 'none'; f.style.display = m === 'start' ? 'none' : '';
+    if (f.lastChild) f.lastChild.textContent = m === 'turbo' ? ' Turbo render' : ' Fast render (beta)';
+  };
+  paintRenderMode();
+  document.addEventListener('change', e => { if (e.target && e.target.name === 'nmMode') paintRenderMode(); });
 
   run('#rsFast', async () => {
     if (!ST.file) return log('⚠ ဗီဒီယို မရှိပါ (Step 1)');
@@ -4523,8 +4528,8 @@
     const rbtn = $('#rsRender'), sbtn = $('#rsStopR'); let failed = null;
     await autoSaveNow('Fast render မစခင် edit လုပ်ထားတဲ့ project ကို History ထဲ auto သိမ်းပြီး'); hidePrev();
     rbtn.disabled = true;
-    // Menu box "TURBO RENDER" ON/OFF ("recap_turbo"): ON = Fast render button tries Turbo first and hands over to Fast render if Turbo cannot do it
-    let turbo = false; try { turbo = localStorage.getItem('recap_turbo') === '1'; } catch (e) { /* storage blocked: off */ }
+    // Render mode "turbo": this button tries Turbo first and hands over to Fast render if Turbo cannot do it
+    let turbo = renderMode() === 'turbo';
     const closeTR = () => { if (FASTCTL.tr) { try { FASTCTL.tr.close(); } catch (e) { /* closed */ } FASTCTL.tr = null; } };
     let turboWhy = '';
     try {
