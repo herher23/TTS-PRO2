@@ -4504,6 +4504,15 @@
     set.full = full; set.cut = cut; return set;
   }
 
+  // the Fast render button shows which way it will render, following the Menu box "TURBO RENDER" ON / OFF
+  const paintTurboBtn = () => {
+    const b = $('#rsFast'); if (!b || !b.lastChild) return;
+    let on = false; try { on = localStorage.getItem('recap_turbo') === '1'; } catch (e) { /* storage blocked: off */ }
+    b.lastChild.textContent = on ? ' Turbo render (ON)' : ' Fast render (beta)';
+  };
+  paintTurboBtn();
+  document.addEventListener('change', e => { if (e.target && e.target.id === 'nmTurbo') paintTurboBtn(); });
+
   run('#rsFast', async () => {
     if (!ST.file) return log('⚠ ဗီဒီယို မရှိပါ (Step 1)');
     if (pgBusy > 1) return log('⚠ တခြားအလုပ်တစ်ခု လည်နေပါသေးတယ် — ပြီးမှ ပြန်နှိပ်ပါ');
@@ -4517,16 +4526,19 @@
     // Menu box "TURBO RENDER" ON/OFF ("recap_turbo"): ON = Fast render button tries Turbo first and hands over to Fast render if Turbo cannot do it
     let turbo = false; try { turbo = localStorage.getItem('recap_turbo') === '1'; } catch (e) { /* storage blocked: off */ }
     const closeTR = () => { if (FASTCTL.tr) { try { FASTCTL.tr.close(); } catch (e) { /* closed */ } FASTCTL.tr = null; } };
+    let turboWhy = '';
     try {
       if (turbo) {
         try { await fastRender(noV, keep, spans, true); }
         catch (err) {
           if ((err && err.fastCancel) || FASTCTL.userStop || FASTCTL.late) throw err; // stopped, or broke in the last step: do not start the whole video again
+          turboWhy = (err && err.message) || String(err);
           closeTR(); log(err && err.turboSlow ? 'ℹ ' + err.message : '⚠ Turbo render မရပါ (' + ((err && err.message) || err) + ') — Fast render နဲ့ အလိုအလျောက် ပြောင်းထုတ်မည်');
           await fastRender(noV, keep, spans);
         } finally { closeTR(); }
       } else await fastRender(noV, keep, spans);
     } catch (err) { failed = err; } finally { rbtn.disabled = false; sbtn.disabled = true; }
+    if (turboWhy) log('ℹ ဒီတစ်ခါ Turbo မသုံးဖြစ်ဘဲ Fast render နဲ့ ထုတ်ထားပါတယ် — အကြောင်းရင်း: ' + turboWhy);
     if (failed && failed.fastCancel) { log('■ Fast render ကို ရပ်လိုက်သည် — Start render / Fast render ပြန်နှိပ်လို့ ရပါပြီ'); prog('Fast render · ရပ်လိုက်သည်', 0, ''); }
     else if (failed && FASTCTL.userStop) log('⚠ Fast render မပြီးပါ (' + ((failed && failed.message) || failed) + ') — Stop နှိပ်ထားလို့ Start render ကို အလိုအလျောက် မပြောင်းပါ။ Start render / Fast render ပြန်နှိပ်လို့ ရပါပြီ');
     else if (failed && FASTCTL.late) log('⚠ Fast render မပြီးပါ (' + ((failed && failed.message) || failed) + ') — ဖိုင်ပေါင်းတဲ့ နောက်ဆုံးအဆင့်မှာ ပျက်တာမို့ Start render (အစကနေ အချိန်အရှည်ကြီး ပြန်ကြာမယ့်နည်း) ကို အလိုအလျောက် မစတင်ပါ။ Fast render ကို ပြန်နှိပ်ပါ (ဒါမှမဟုတ် Start render ကို ကိုယ်တိုင်နှိပ်ပါ)');
