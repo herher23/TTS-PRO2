@@ -63,15 +63,6 @@
   // Blur sliders (Strength / Opacity / Corner / Feather): [key, label, default]
   const BLUR_ROWS = [['Str', 'Strength', 100], ['Op', 'Opacity', 100], ['Cor', 'Corner', 25], ['Fea', 'Feather', 0]];
   const blurRow = (attr, label, val, out) => `<div class="rs-sr"><span>${label}</span><input type="range" ${attr} min="0" max="100" step="1" value="${val}" aria-label="${label}"><b class="rs-pill" ${out}>${val}%</b></div>`;
-  // Blur sliders look: dark card, thin track, white pill handle
-  (() => { const st = document.createElement('style'), i = '.rs-bl.rs-bl .rs-sr input[type=range]';
-    st.textContent = '.rs-bl{background:#1e1e1e;border-radius:16px;padding:6px 12px;margin:8px 0}.rs-bl[hidden]{display:none}'
-      + '.rs-bl .rs-sr{min-height:52px}.rs-bl .rs-sr span{color:#f2f2f2}.rs-bl.rs-bl .rs-pill{background:none!important;color:#f2f2f2!important;padding:0;text-align:right;min-width:0}'
-      + i + '{-webkit-appearance:none!important;appearance:none!important;background:transparent!important;border:0!important;box-shadow:none!important;height:34px!important;padding:0!important;margin:0}'
-      + i + '::-webkit-slider-runnable-track{height:3px!important;background:#4a4a4a!important;border:0!important;box-shadow:none!important}'
-      + i + '::-webkit-slider-thumb{-webkit-appearance:none!important;width:44px!important;height:28px!important;margin-top:-12.5px!important;border-radius:14px!important;background:#fff!important;border:0!important;box-shadow:none!important}'
-      + i + '::-moz-range-track{height:3px;background:#4a4a4a}' + i + '::-moz-range-thumb{width:44px;height:28px;border-radius:14px;background:#fff;border:0;box-shadow:none}';
-    document.head.appendChild(st); })();
   const tiles = (k, vals) => `<div class="rs-tiles" data-k="${k}">${vals.map(([v, t]) => `<div class="rs-tile" data-v="${v}" tabindex="0">${t}</div>`).join('')}</div>`;
   const rng = (k, label, min, max, step, val, u) => `<label>${label} <b data-o="${k}"></b><input type="range" data-k="${k}" data-u="${u || ''}" min="${min}" max="${max}" step="${step}" value="${val}"></label>`;
   const cdots = k => `<div class="rs-cd" data-k="${k}">${['#ffffff', '#ffd34d', '#ff9f1c', '#ff5b5b', '#59d46a', '#22d3ee', '#4da3ff', '#e879f9', '#000000'].map(c => `<span data-c="${c}" style="background:${c}" tabindex="0"></span>`).join('')}<input type="color" aria-label="Custom colour"></div>`;
