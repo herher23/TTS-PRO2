@@ -3211,7 +3211,7 @@
   const setSubPos = (k, val) => { const i = $('input[data-k="' + k + '"]'); i.value = Math.round(val); i.dispatchEvent(new Event('input')); };
   function grabSubtitle(e, px, py) {
     const b = pc._subBox; if (!b) return false;
-    const pad = 12 * pc.width / (pc.getBoundingClientRect().width || pc.width); // easier to catch with a finger
+    const pad = 12 * pc.width / (shownW() || pc.width); // easier to catch with a finger
     if (px < b.x0 - pad || px > b.x1 + pad || py < b.y0 - pad || py > b.y1 + pad) return false;
     drag = { sub: true, dx: px - b.cx, dy: py - b.base }; select(-1); pc.setPointerCapture(e.pointerId); drawPrev(); return true;
   }
@@ -3270,7 +3270,8 @@
     const css = document.createElement('style');
     css.textContent = '#rsFs{position:fixed;left:0;top:0;z-index:2147483000;background:#000;overflow:hidden;color:#fff;font-family:inherit}' +
       '#rsFs .rs-prev{position:absolute;inset:0;margin:0;padding:0;background:#000}' +
-      '#rsFs .rs-prev canvas{position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;object-fit:contain;border-radius:0;background:#000;display:block;pointer-events:none}' +
+      '#rsFs .rs-prev canvas{position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;object-fit:contain;border-radius:0;background:#000;display:block;touch-action:none}' +
+      '#rsFs .rs-prev canvas{height:calc(100% - 70px)}#rsFs .rs-pc,#rsFs.xmode .x-bar{padding:8px 18px 10px}' + // the buttons never cover the picture, so Blur / text near the bottom can be dragged
       '#rsFs .rs-pc,#rsFs.xmode .x-bar{position:absolute;left:0;right:0;bottom:0;margin:0;padding:36px 18px 16px;display:flex;align-items:center;gap:12px;background:linear-gradient(to top,rgba(0,0,0,.82),rgba(0,0,0,0))}' +
       '#rsFs.xmode .rs-pc,#rsFs:not(.xmode) .x-bar{display:none!important}' +
       '#rsFs .rs-pc input[type=range]{flex:1;min-width:0;width:auto;margin:0}' +
@@ -3281,11 +3282,12 @@
       '.rsfs-only{display:none!important}#rsFs .rsfs-only{display:grid!important}';
     document.head.appendChild(css);
     const prev = pc.parentElement;
-    let ph = null, isOpen = false, pushed = false, portDir = 1, landFlip = false;
+    let ph = null, isOpen = false, pushed = false, portDir = 1, landFlip = false, tallTurn = false;
     const setIcons = cls => document.querySelectorAll('#rsFS i, #xFS i').forEach(i => { i.className = 'fa-solid ' + cls; });
     const layout = () => {
       if (!fsBox) return; const w = window.innerWidth, h = window.innerHeight, st = fsBox.style; st.transformOrigin = '0 0';
       if (w > h) { st.width = w + 'px'; st.height = h + 'px'; st.transform = landFlip ? `translate(${w}px,${h}px) rotate(180deg)` : 'none'; }
+      else if (pc.height >= pc.width && !tallTurn) { st.width = w + 'px'; st.height = h + 'px'; st.transform = 'none'; } // 9:16 / 1:1 stays upright
       else { st.width = h + 'px'; st.height = w + 'px'; st.transform = portDir === 1 ? `translateX(${w}px) rotate(90deg)` : `translateY(${h}px) rotate(-90deg)`; }
     };
     const openFs = () => {
@@ -3307,8 +3309,8 @@
     document.addEventListener('click', e => {
       const t = e.target; if (!t || !t.closest) return;
       if (t.closest('#rsFS, #xFS')) return isOpen ? closeFs() : openFs();
-      if (t.closest('#rsFsRot, #xFsRot')) { if (window.innerWidth > window.innerHeight) landFlip = !landFlip; else portDir = -portDir; return layout(); }
-      if (isOpen && fsBox && fsBox.contains(t) && !t.closest('.rs-pc, .x-bar')) { const b = $(X.on ? '#xPlay' : '#rsPP'); if (b) b.click(); } // tap the picture = play / pause
+      if (t.closest('#rsFsRot, #xFsRot')) { if (window.innerWidth > window.innerHeight) landFlip = !landFlip; else if (pc.height >= pc.width) tallTurn = !tallTurn; else portDir = -portDir; return layout(); }
+      if (isOpen && fsBox && fsBox.contains(t) && !t.closest('.rs-pc, .x-bar')) { if (t === pc && pc.fsGrabbed) { pc.fsGrabbed = false; return; } const b = $(X.on ? '#xPlay' : '#rsPP'); if (b) b.click(); } // tap the picture = play / pause
     });
     window.addEventListener('resize', layout); window.addEventListener('orientationchange', () => setTimeout(layout, 200));
     window.addEventListener('popstate', () => { if (isOpen) { pushed = false; closeFs(true); } });
@@ -3320,7 +3322,12 @@
     const v = itemBlur(it); BLUR_ROWS.forEach(([k]) => { const n = Math.round(v[k.toLowerCase()]); $('#rsBlur' + k).value = n; $('#rsBlur' + k + 'V').textContent = n + '%'; });
   };
   const select = i => { S.sel = i; const it = S.items[i]; $('#rsSelBox').hidden = !it; if (it) { $('#rsSelName').textContent = it.type === 'text' ? (it.run ? 'ပြေးစာ ▶ ' : '') + '“' + it.text + '”' : it.type === 'img' ? 'Photo' : 'Blur box'; $('#rsItSize').value = it.size; $('#rsItOp').value = it.op; $('#rsItOp').disabled = false; itemBlurUi(it); if (it.type === 'text') { txtFontSel.value = it.font || 'def'; $('#rsAnim').value = it.anim || 'none'; $('#rsFx').value = it.fx || 'none'; $('#rsAnimLoop').value = String(it.animLoop == null ? 4 : it.animLoop); tkSync(it); } if (it.type === 'img') $('#rsShape').value = it.shape || 'rect'; } drawPrev(); };
-  const pos = e => { const r = pc.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * pc.width, (e.clientY - r.top) / r.height * pc.height]; };
+  const fsFit = () => Math.min(pc.offsetWidth / pc.width, pc.offsetHeight / pc.height); // full screen: screen px per canvas px
+  const shownW = () => pc.closest('#rsFs') ? pc.width * fsFit() : pc.getBoundingClientRect().width;
+  const pos = e => {
+    if (pc.closest('#rsFs')) { const k = fsFit(); return [(e.offsetX - (pc.offsetWidth - pc.width * k) / 2) / k, (e.offsetY - (pc.offsetHeight - pc.height * k) / 2) / k]; }
+    const r = pc.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * pc.width, (e.clientY - r.top) / r.height * pc.height];
+  };
   pc.addEventListener('pointerdown', e => {
     if (coverOnScreen()) { // drag the thumbnail texts
       const [px, py] = pos(e);
@@ -3334,7 +3341,7 @@
     { // selected Blur box: grab one of its 4 corner handles to resize it freely (opposite corner stays fixed)
       const sIt = S.sel >= 0 ? S.items[S.sel] : null;
       if (sIt && sIt.type === 'blur') {
-        const cs = blurCorners(bounds(sIt, pc.width, pc.height, pg)), rr = Math.max(blurHandleR(pc.width, pc.height) * 2.2, 22 * pc.width / (pc.getBoundingClientRect().width || pc.width));
+        const cs = blurCorners(bounds(sIt, pc.width, pc.height, pg)), rr = Math.max(blurHandleR(pc.width, pc.height) * 2.2, 22 * pc.width / (shownW() || pc.width));
         let hit = -1, best = 1e9; cs.forEach((c, k) => { const d = Math.hypot(px - c[0], py - c[1]); if (d <= rr && d < best) { best = d; hit = k; } });
         if (hit >= 0) { const oc = cs[3 - hit]; drag = { rs: true, ax: oc[0], ay: oc[1] }; pc.setPointerCapture(e.pointerId); return; }
       }
@@ -3347,6 +3354,8 @@
   });
   pc.addEventListener('pointermove', e => { if (drag && drag.sub) { const [mx, my] = pos(e), x = (mx - drag.dx) / pc.width * 100; setSubPos('subY', (my - drag.dy) / pc.height * 100); setSubPos('subX', Math.abs(x - 50) < 3 ? 50 : x); return; } if (drag && drag.cover) { const [mx, my] = pos(e); drag.cover.x = clamp((mx - drag.dx) / pc.width, 0, 1); drag.cover.y = clamp((my - drag.dy) / pc.height, 0, 1); return drawPrev(); } if (drag && drag.rs) { const it = S.items[S.sel]; if (!it) return; const [mx, my] = pos(e), W = pc.width, H = pc.height, nx = clamp(mx, 0, W), ny = clamp(my, 0, H), minW = W * 0.05, minH = H * 0.03; let x0, x1, y0, y1; if (nx >= drag.ax) { x0 = drag.ax; x1 = Math.max(nx, drag.ax + minW); } else { x1 = drag.ax; x0 = Math.min(nx, drag.ax - minW); } if (ny >= drag.ay) { y0 = drag.ay; y1 = Math.max(ny, drag.ay + minH); } else { y1 = drag.ay; y0 = Math.min(ny, drag.ay - minH); } it.x = (x0 + x1) / 2 / W; it.y = (y0 + y1) / 2 / H; it.bw = (x1 - x0) / (W * it.size); it.bh = (y1 - y0) / (H * it.size); return drawPrev(); } if (!drag || S.sel < 0) return; const [px, py] = pos(e), it = S.items[S.sel]; it.x = clamp((px - drag.dx) / pc.width, 0, 1); it.y = clamp((py - drag.dy) / pc.height, 0, 1); drawPrev(); });
   ['pointerup', 'pointercancel'].forEach(n => pc.addEventListener(n, () => { if (drag && drag.cover) dirty(); const wasSub = drag && drag.sub; drag = null; if (wasSub) drawPrev(); }));
+
+  pc.addEventListener('pointerdown', () => { pc.fsGrabbed = !!drag; }); // full screen: a tap that grabbed something must not play / pause
 
   // ---- settings tabs / tiles / sliders ----
   const subBgUi = () => { $('#rsSubBgOpt').hidden = S.subBg === 'none' || S.subBg === 'blur'; $('#rsSubBlurOpt').hidden = S.subBg !== 'blur'; };
