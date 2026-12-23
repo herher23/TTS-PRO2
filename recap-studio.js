@@ -4101,10 +4101,11 @@
     const plan = ST.plan, cues = ST.cues, last = plan[plan.length - 1], total = last ? last.o + last.len : 1; let pi = -1, t0 = 0, ended = false;
     let wake = null; try { wake = await navigator.wakeLock.request('screen'); } catch (e) { /* optional */ }
     const btn = $('#rsStopR'); btn.disabled = false;
-    const finish = () => { if (ended) return; ended = true; v.pause(); if (fv) fv.pause(); if (lav) lav.pause(); try { vs.stop(); ms && ms.stop(); } catch (e) { /* stopped */ } rec.stop(); };
+    let held = false; const pb = $('#rsFastResume');
+    const finish = () => { if (ended) return; ended = true; if (pb) { pb.hidden = true; pb.onclick = null; } v.pause(); if (fv) fv.pause(); if (lav) lav.pause(); try { vs.stop(); ms && ms.stop(); } catch (e) { /* stopped */ } rec.stop(); };
     btn.onclick = finish; v.onended = finish; const done = new Promise(ok => { rec.onstop = ok; });
     function frame() {
-      if (ended) return; const ot = ac.currentTime - t0;
+      if (ended) return; if (held) return requestAnimationFrame(frame); const ot = ac.currentTime - t0;
       while (pi + 1 < plan.length && ot >= plan[pi + 1].o) { const p = plan[++pi]; v.playbackRate = clamp((p.vb - p.va) / p.len, 0.5, 3); const sv = e2s(p.va); if (Math.abs(v.currentTime - sv) > 0.6) v.currentTime = sv; }
       if (!gapFix(v)) return finish(); // skips the deleted parts; ends when the last clip ends
       if (duck) duckAt(v.currentTime);
@@ -4121,6 +4122,15 @@
       await new Promise(ok => { const hold = () => { if (ended || ac.currentTime >= t0) return ok(); if (intro) { drawCover(g, W, H); prog('Step 5 · Thumbnail ထည့်နေသည်', null, intro + 's'); } else paint(g, W, H, v, { mirror: mirrorAt(0), text: '', sel: false, t: 0, fv, lav, la: 'live' }); requestAnimationFrame(hold); }; hold(); });
     }
     if (!ended) { await v.play(); frame(); }
+    if (!ended && pb && rec.pause) {
+      const side = [fv, lav].filter(Boolean);
+      pb.innerHTML = '<i class="fa-solid fa-pause"></i> Pause'; pb.hidden = false;
+      pb.onclick = async () => {
+        if (ended) return; held = !held; pb.innerHTML = held ? '<i class="fa-solid fa-forward"></i> Resume' : '<i class="fa-solid fa-pause"></i> Pause';
+        if (held) { rec.pause(); v.pause(); side.forEach(x => x.pause()); await ac.suspend(); log('⏸ ခဏရပ်ထားသည်'); }
+        else { await ac.resume(); if (ended) return; await v.play().catch(() => {}); side.forEach(x => x.play().catch(() => {})); rec.resume(); log('▶ Resume'); }
+      };
+    }
     await done; if (fv) { try { fv.pause(); fv.removeAttribute('src'); fv.load(); } catch (e) { /* gone */ } } if (lav) { try { lav.pause(); lav.removeAttribute('src'); lav.load(); } catch (e) { /* gone */ } } if (wake) wake.release(); ac.close(); btn.disabled = true; prog('Step 5 · ဖိုင် ပြင်ဆင်နေသည်', null, 'ဗီဒီယိုကို ပေါင်းစည်းနေသည်');
     const type = rec.mimeType || mime || 'video/webm', ext = type.includes('mp4') ? 'mp4' : 'webm'; let vblob = new Blob(parts, { type: type.split(';')[0] });
     if (!vblob.size) throw new Error('Render ထွက်လာတဲ့ဖိုင် ဗလာဖြစ်နေသည် — ပြန်ကြိုးစားပါ');
@@ -4782,9 +4792,12 @@
       if (turbo) {
         // ---- Turbo: every picture comes out of the video decoder in order and is painted + encoded at once (no waiting for the screen). Stop = finish NOW with the pictures made so far ----
         btn.onclick = () => { stopped = true; FASTCTL.userStop = true; };
+        const tb = $('#rsFastResume'), lab = () => { tb.innerHTML = paused ? '<i class="fa-solid fa-forward"></i> Resume' : '<i class="fa-solid fa-pause"></i> Pause'; };
+        if (tb) { lab(); tb.hidden = false; tb.onclick = () => { paused = !paused; lab(); log(paused ? '⏸ ခဏရပ်ထားသည်' : '▶ Resume'); }; }
         try {
           TR.seek(s0);
           while (!stopped && !fin) {
+            if (paused) { await new Promise(r => setTimeout(r, 150)); continue; }
             const td0 = performance.now(); const fr = await TR.next(); PERF.dec += performance.now() - td0; if (!fr) { fin = true; break; }
             TR.cur = fr;
             try { await step(fr.timestamp / 1e6 - 1); } finally { TR.cur = null; fr.close(); }

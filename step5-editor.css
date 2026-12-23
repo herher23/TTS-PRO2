@@ -99,3 +99,21 @@ html body #rsPage section.ed5.ed5{box-sizing:border-box!important;padding-left:0
 .rs section.ed5 #rs5E *{box-sizing:border-box;min-width:0}
 .rs section.ed5 #xSel .x-tools{grid-template-columns:repeat(4,minmax(0,1fr))}
 .rs section.ed5 #xSel .x-tools:last-child{grid-template-columns:repeat(2,minmax(0,1fr))}
+/* Stop / Pause on the export screen */
+.ed5-ctl{display:flex;gap:10px;max-width:360px;margin:22px auto 8px}
+html body .ed5-busy .ed5-ctl button{flex:1;padding:14px 8px;border:0;border-radius:10px;font-size:15px;font-weight:700;color:#fff}
+html body .ed5-busy .ed5-ctl .ed5-stop{background:#d6282b}
+html body .ed5-busy .ed5-ctl .ed5-pause{background:#19c3cf;color:#061a1c}
+html body .ed5-busy .ed5-ctl button:disabled{background:#232323;color:#777}
+
+/* message box inside the Step 5 screen and on the export screen */
+html body #rsPage section.ed5 #rsLog{display:block;flex:none;height:auto;max-height:104px;min-height:44px;overflow-y:auto;margin:0 12px;padding:8px 10px;background:#1b1b1b;border:1px solid #2a2a2a;border-radius:10px;color:#ddd;text-align:left}
+.ed5-log{max-width:360px;max-height:130px;overflow-y:auto;margin:14px auto;padding:8px 10px;text-align:left;white-space:pre-wrap;font:12px/1.5 ui-monospace,monospace;background:#151515;border:1px solid #2a2a2a;border-radius:10px;color:#ccc}
+/* output video in the preview's place */
+html body #rsPage section.ed5 #rsOut,.rs section.ed5 .ed5-again{display:none}
+html body #rsPage section.ed5.ed5-out .rs-dock :is(.rs-prev,.x-seg){display:none!important}
+html body #rsPage section.ed5.ed5-out #rsOut{display:block;padding:0 12px 8px;text-align:center}
+html body #rsPage section.ed5.ed5-out #rsOut video{display:block;width:100%;max-height:44vh;margin:0 auto 4px;background:#000}
+html body #rsPage section.ed5.ed5-out #rsOut .rs-links{justify-content:center}
+html body #rsPage section.ed5.ed5-out .ed5-again{display:block;background:none!important;padding:4px 14px 8px;border:0;font-size:14px}
+.rs section.ed5 .ed5-tools>.ed5-outtab[hidden]{display:none}
