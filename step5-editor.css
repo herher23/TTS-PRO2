@@ -80,3 +80,13 @@ html body .ed5-busy>button{display:block;background:none;border:0;color:#fff;fon
 .ed5-shot canvas{display:block;max-width:100%;max-height:45vh;opacity:.25}
 .ed5-shot i{position:absolute;left:0;top:-3px;height:3px;width:0;background:#fff}
 .ed5-shot b{position:absolute;inset:0;display:grid;place-items:center;font-size:30px;font-weight:400}
+.ed5-modes{display:flex;gap:8px;margin-bottom:8px}
+html body .ed5-sheet .ed5-modes button{flex:1;padding:10px 4px;border:1px solid #444;border-radius:6px;font-size:13px}
+html body .ed5-sheet .ed5-modes button.on{border-color:#19c3cf;color:#19c3cf}
+.ed5-sheet small{display:block;color:#999;margin-bottom:12px}
+.ed5-busy{overflow-y:auto}
+html body .ed5-busy>.ed5-burger{position:absolute;right:14px;top:12px;font-size:24px}
+.ed5-busy h4{font-size:14px;color:#19c3cf;margin-bottom:8px}
+.ed5-menu{position:fixed;top:56px;right:10px;z-index:980;background:#262626;border-radius:10px;padding:6px;min-width:200px;max-height:70vh;overflow-y:auto}
+.ed5-menu[hidden]{display:none}
+html body .ed5-menu button{display:block;width:100%;text-align:left;background:none;border:0;color:#eee;padding:11px 12px}
