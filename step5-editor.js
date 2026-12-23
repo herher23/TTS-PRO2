@@ -205,6 +205,12 @@
   }).observe(outBox, { childList: true, subtree: true });
   outTab.hidden = !outBox.querySelector('video');
 
+  // the progress bar of another step (Step 1-4 still working) must not cover this screen; it shows again after leaving
+  const pgName = document.getElementById('rsPgL');
+  const pgMine = () => document.getElementById('rsPg').classList.toggle('ed5-other', /^Step [1-4]/.test(pgName.textContent));
+  new MutationObserver(pgMine).observe(pgName, { childList: true, characterData: true, subtree: true });
+  pgMine();
+
   // the message box comes into this screen while Step 5 is open, and goes back afterwards
   const logBox = document.getElementById('rsLog'), home = document.createComment('rsLog');
   logBox.before(home);
