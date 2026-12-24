@@ -150,18 +150,22 @@
       <div class="rs-tools"><button id="rsTlStrip" class="rs-btn">။ ၊ ! ? ဖယ်ရန် (STRIP)</button><button id="rsTlSpd" class="rs-btn">READING SPEED FIX</button><button id="rsTlTs" class="rs-btn">TIMESTAMP CHECK</button><button id="rsTlUn" class="rs-btn">ဘာသာမပြန်ရသေးတာ CHECK</button><button id="rsTlRetry" class="rs-btn">ကျန်တာပြန်ဘာသာပြန်ရန် (RETRY)</button><button id="rsTlNv" class="rs-btn">အသံမပါတဲ့ စာကြောင်း CHECK</button></div>
       <div id="rsNvBox" class="rs-nvbox" hidden><p class="rs-note nv-title"></p><div class="rs-tools"><button class="rs-btn rs-delbtn nv-all" type="button">အားလုံး ဖျက်မည်</button><button class="rs-btn nv-undo" type="button">↶ Undo</button></div><div class="rs-segs nv-list"></div></div>
       <div class="rs-wcard" id="rsRoleBar">
-        <div class="rs-wt"><div><b>ယောက်ျား / မိန်းမ အသံ ခွဲရန်</b><small id="rsRoleCnt">Narrator 0 · ♂ ယောက်ျား 0 · ♀ မိန်းမ 0</small></div></div>
+        <div class="rs-wt"><div><b>ယောက်ျား / မိန်းမ အသံ ခွဲရန်</b><small id="rsRoleCnt">Narrator 0 · ♂ ယောက်ျား 0 · ♀ မိန်းမ 0</small></div><label class="rs-sw"><input type="checkbox" id="rsRoleOpen" aria-label="ယောက်ျား / မိန်းမ အသံ ခွဲရန် ဖွင့်မယ်" autocomplete="off"><i></i></label></div>
+        <div id="rsRoleBody" style="display:flex;flex-direction:column;gap:10px" hidden>
         <div class="rs-grid"><label>Chunk Size<input id="rsRoleChunk" type="number" min="1" step="1" inputmode="numeric" class="rs-in" placeholder="Auto"></label><label id="rsRolePartBox" hidden>Part<select id="rsRolePart" class="rs-in"></select></label></div>
         <div class="rs-links"><button id="rsRoleAi" class="rs-btn" type="button">AI နဲ့ ခွဲမယ်</button><button id="rsRoleCp" class="rs-btn" type="button">Prompt copy</button><button id="rsRoleClr" class="rs-btn" type="button">အားလုံး Narrator</button></div>
         <textarea class="rs-in" data-rolepaste rows="3" placeholder='Manual: ပြင်ပ AI ကပေးတဲ့ ["N","M","F", ...] ကို ဒီမှာ paste လုပ်ပါ'></textarea>
         <button id="rsRoleImp" class="rs-btn" type="button">Import roles</button>
+        </div>
       </div>
       <div class="rs-wcard" id="rsCastBar">
-        <div class="rs-wt"><div><b>ဇာတ်ကောင် ၈ မျိုး ခွဲရန် (ဇာတ်ကြောင်း / လူကြီး / ကလေး / ဇာတ်ကောင်)</b><small id="rsCastCnt">ဇာတ်ကြောင်း ♂ 0 · ဇာတ်ကြောင်း ♀ 0 · လူကြီး ♂ 0 · လူကြီး ♀ 0 · ၇ နှစ်ကလေး ♂ 0 · ၇ နှစ်ကလေး ♀ 0 · ဇာတ်ကောင် ♂ 0 · ဇာတ်ကောင် ♀ 0</small></div></div>
+        <div class="rs-wt"><div><b>ဇာတ်ကောင် ၈ မျိုး ခွဲရန် (ဇာတ်ကြောင်း / လူကြီး / ကလေး / ဇာတ်ကောင်)</b><small id="rsCastCnt">ဇာတ်ကြောင်း ♂ 0 · ဇာတ်ကြောင်း ♀ 0 · လူကြီး ♂ 0 · လူကြီး ♀ 0 · ၇ နှစ်ကလေး ♂ 0 · ၇ နှစ်ကလေး ♀ 0 · ဇာတ်ကောင် ♂ 0 · ဇာတ်ကောင် ♀ 0</small></div><label class="rs-sw"><input type="checkbox" id="rsCastOpen" aria-label="ဇာတ်ကောင် ၈ မျိုး ခွဲရန် ဖွင့်မယ်" autocomplete="off"><i></i></label></div>
+        <div id="rsCastBody" style="display:flex;flex-direction:column;gap:14px" hidden>
         <div class="rs-grid"><label>Chunk Size<input id="rsCastChunk" type="number" min="1" step="1" inputmode="numeric" class="rs-in" placeholder="Auto"></label><label id="rsCastPartBox" hidden>Part<select id="rsCastPart" class="rs-in"></select></label></div>
         <div class="rs-links"><button id="rsCastAi" class="rs-btn" type="button">AI နဲ့ ၈ မျိုး ခွဲမယ်</button><button id="rsCastCp" class="rs-btn" type="button">Prompt copy</button><button id="rsCastClr" class="rs-btn" type="button">ဇာတ်ကောင် ခွဲထားတာ ရှင်းမယ်</button></div>
         <textarea class="rs-in" data-castpaste rows="3" placeholder='Manual: ပြင်ပ AI ကပေးတဲ့ [{"id":1,"code":"NM"},{"id":2,"code":"AF"}, ...] (သို့) ["NM","AF", ...] ကို ဒီမှာ paste လုပ်ပါ'></textarea>
         <button id="rsCastImp" class="rs-btn" type="button">Import ဇာတ်ကောင်</button>
+        </div>
       </div>
       <div id="rsTlRep" class="rs-rep"></div><div id="rsSegs3" class="rs-segs"></div></section>
     <section class="rs-card holo-glass" data-p="4">
@@ -649,6 +653,8 @@
   $('#rsTlMore').addEventListener('change', e => { $('#rsTlManual').classList.toggle('rs-few', !e.target.checked); });
   // Step 4: voice settings stay hidden until the switch is ON; hidden controls keep their values and are still used
   $('#rsVoAdvOn').addEventListener('change', e => { $('#rsVoAdv').hidden = !e.target.checked; });
+  // Step 3 voice-split cards: only the title and counts show until the card's switch is ON; hiding a card keeps its roles
+  ['Role', 'Cast'].forEach(k => $('#rs' + k + 'Open').addEventListener('change', e => { $('#rs' + k + 'Body').hidden = !e.target.checked; }));
   fillSet('#rsTlSet', [['targetLang', 'Target language']]);
   // Step 3 Chunk Size: empty = Auto (the app picks the size from the number of lines, at most 300 per chunk, split evenly); type a number to set it yourself
   const rsChunkIn = (() => {

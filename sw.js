@@ -89,7 +89,9 @@ self.addEventListener('fetch', e => {
   }
   if (r.cache === 'only-if-cached' && r.mode !== 'same-origin') return;
   const req = r.mode === 'no-cors' ? new Request(r, { credentials: 'omit' }) : r;
-  e.respondWith(fetch(req).then(res => {
+  // app files: always ask the server whether there is a newer copy, so a replaced file shows up on the next open
+  const fresh = u.origin === location.origin && r.method === 'GET' ? { cache: 'no-cache' } : undefined;
+  e.respondWith(fetch(req, fresh).then(res => {
     if (res.status === 0) return res;   // opaque response ကို မထိပါ
     const h = new Headers(res.headers);
     h.set('Cross-Origin-Embedder-Policy', 'credentialless');
