@@ -38,3 +38,6 @@ html body .vp-ctl > b, html body .tvp-ctl > b { color: #f2f2f2 !important; }
 html body .rs-sr .rs-pill { background: none !important; color: #f2f2f2 !important; padding: 0; min-width: 0; text-align: right; }
 .rs-bl { background: #1e1e1e; border-radius: 16px; margin: 8px 0; }
 .rs-bl[hidden] { display: none; }
+
+/* Step 4 Speed: take the whole row, a half-width column leaves no room for the track */
+html body #rsVoNum > label:has(> input[type=range]) { grid-column: 1 / -1; }

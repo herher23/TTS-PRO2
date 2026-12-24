@@ -115,10 +115,14 @@
     </div>
     </section>
     <section class="rs-card holo-glass" data-p="2"><div class="rs-grid" id="rsTrSet"></div>
+      <div class="rs-wt"><div><b>ဂဏန်းတွေ ပြင်ဆင်မယ်</b></div><label class="rs-sw"><input type="checkbox" id="rsTrAdvOn" aria-label="ဂဏန်းတွေ ပြင်ဆင်မယ်" autocomplete="off"><i></i></label></div>
+      <div id="rsTrAdv" style="display:flex;flex-direction:column;gap:10px" hidden>
+      <div class="rs-grid" id="rsTrNum"></div>
       <label>Cue အရှည် (စာလုံးရေ — ကိုယ်လိုသလို ရိုက်ထည့်ပါ)<input id="rsTrLen" class="rs-in" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" placeholder="36" autocomplete="off"></label>
       <div class="rs-cuepre" id="rsTrPre">${[['14', 'တို'], ['24', 'အလယ်'], ['36', 'ရှည်'], ['50', 'အရှည်ဆုံး']].map(([v, t]) => `<div class="rs-tile" data-v="${v}" tabindex="0">${t} (${v})</div>`).join('')}</div>
       <p class="rs-note" id="rsTrCueNote">5 – 200 ကြား ဂဏန်း ရိုက်နိုင်ပါတယ်။ ဂဏန်းသေးရင် cue တိုတိုလေးတွေ၊ ကြီးရင် ရှည်ရှည်တွေ ထွက်ပါမယ်။</p>
       <label>စာတန်း နောက်ရွှေ့ချိန် (ms — စာတန်း စောနေရင် ဂဏန်းတိုးပါ၊ နောက်ကျနေရင် လျှော့ပါ)<input id="rsTrDelay" class="rs-in" type="text" inputmode="numeric" maxlength="5" placeholder="250" autocomplete="off"></label>
+      </div>
       <label>Noise လျှော့မည် (စာမထုတ်ခင် အသံကို သန့်စင်ပေးတယ် — လေသံ / ဆူညံသံ များရင် စာမှား၊ အမှိုက်စာ လျော့စေတယ်)</label>
       <div class="rs-cuepre" id="rsTrNr"><div class="rs-tile" data-v="0" tabindex="0">ပိတ်</div><div class="rs-tile" data-v="1" tabindex="0">အနည်း</div><div class="rs-tile" data-v="2" tabindex="0">အလယ်</div><div class="rs-tile" data-v="3" tabindex="0">ပြင်း</div></div>
       <p class="rs-note" id="rsTrNrNote"></p>
@@ -132,7 +136,8 @@
     <section class="rs-card holo-glass" data-p="3"><div class="rs-grid" id="rsTlSet"></div>
       <div class="rs-mt" id="rsMode"><span role="button" tabindex="0" data-m="auto">Auto</span><span role="button" tabindex="0" data-m="manual">Manual</span></div>
       <div id="rsTlAuto"><button id="rsTl" class="rs-btn">ဘာသာပြန်မည်</button></div>
-      <div id="rsTlManual" hidden><h4 class="rs-h4">Manual import</h4>
+      <div id="rsTlManual" class="rs-few" hidden><h4 class="rs-h4">Manual import</h4>
+        <div class="rs-wt" id="rsTlMoreRow"><div><b>Prompt အားလုံး ပြမယ်</b></div><label class="rs-sw"><input type="checkbox" id="rsTlMore" aria-label="Prompt အားလုံး ပြမယ်" autocomplete="off"><i></i></label></div>
         <label id="rsPartBox" hidden>Part<select id="rsPart" class="rs-in"></select></label>
         <div class="rs-links"><button id="rsCpTr" class="rs-btn">Translate prompt</button><button id="rsCpRt" class="rs-btn">Retell prompt</button><button id="rsCpSh" class="rs-btn">Short recap prompt</button><button id="rsCpDl" class="rs-btn">Dialogue prompt</button><button id="rsCpCa" class="rs-btn">Casual prompt</button><button id="rsCpCu" class="rs-btn">Custom prompt</button></div>
         <div class="rs-links"><button id="rsCpDe" class="rs-btn">Detailed prompt</button><button id="rsCpFa" class="rs-btn">Fast-paced prompt</button><button id="rsCpCi" class="rs-btn">Cinematic prompt</button><button id="rsCpEm" class="rs-btn">Emotional prompt</button><button id="rsCpDr" class="rs-btn">Dramatic prompt</button><button id="rsCpCo" class="rs-btn">Comedy prompt</button><button id="rsCpLi" class="rs-btn">Literal prompt</button><button id="rsCpEx" class="rs-btn">Explainer prompt</button><button id="rsCpHy" class="rs-btn">Hybrid prompt</button></div>
@@ -187,10 +192,14 @@
           <p class="rs-note" id="rsNaraSt"></p>
           <div class="rs-links"><button id="rsNaraEng" class="rs-btn" type="button">Engine စစ်မည်</button></div>
           <p class="rs-note">Voice တစ်ခုကို ~181 MB တစ်ခါပဲ ဒေါင်းရပြီး ဖုန်းထဲ သိမ်းထားမယ်။ အင်္ဂလိပ်စာလုံးတွေ အသံမထွက်ပါ။ ဖုန်းအလိုက် အသံထုတ်ရတာ နှေးနိုင်တယ်။ Voice by Nara Mini v1 © Nara Audio (Apache-2.0) · browser port: SagaPyaw</p></div></div>
+      <div class="rs-wt"><div><b>အသံ Setting ပြင်ဆင်မယ်</b></div><label class="rs-sw"><input type="checkbox" id="rsVoAdvOn" aria-label="အသံ Setting ပြင်ဆင်မယ်" autocomplete="off"><i></i></label></div>
+      <div id="rsVoAdv" style="display:flex;flex-direction:column;gap:10px" hidden>
+      <div class="rs-grid" id="rsVoNum"></div>
       ${sel('pause', 'စာကြောင်းကြား နားချိန်', [['0.18', 'ပုံမှန် (0.18s)'], ['0.30', 'ရှည် (0.3s)'], ['0.08', 'တို (0.08s)'], ['0.02', 'မထည့်']])}
       ${sel('natural', 'ဆက်ဖတ်ပေး (စာကြောင်းတိုတွေကို ပေါင်းဖတ် → လူပြောသလို)', [['1', 'On (အကြံပြု)'], ['0', 'Off']])}
       ${sel('warm', 'အသံ နွေးအောင် (EQ + compressor)', [['1', 'On'], ['0', 'Off']])}
       ${rng('vpitch', 'Pitch (Thiha / Nilar)', -30, 30, 1, 10, 'Hz')}
+      </div>
       <div class="rs-wcard" id="rsRoles">
         <div class="rs-wt"><div><b>ယောက်ျား / မိန်းမ အသံ ခွဲမယ်</b><small id="rsRoleSum">Step 3 မှာ စာကြောင်းတွေကို ကျား/မ ခွဲပါ</small></div><label class="rs-sw"><input type="checkbox" id="rsRolesOn" aria-label="ယောက်ျား မိန်းမ အသံ ခွဲမယ်"><i></i></label></div>
         <div id="rsRolesBox" hidden>
@@ -626,7 +635,20 @@
     pull(); mirrors.push(pull); return w;
   }
   const fillSet = (box, list) => list.forEach(([id, l]) => { const m = mirror(id, l); if (m) $(box).appendChild(m); });
-  fillSet('#rsTrSet', [['transcribeLangSelect', 'Language'], ['transcribeProviderOrder', 'Provider'], ['transcribeChunkSize', 'Chunk Size'], ['transcribeWorkerCount', 'Workers'], ['transcribeTimeoutSec', 'Timeout (s)'], ['transcribeMaxRetries', 'Max Retries']]);
+  fillSet('#rsTrSet', [['transcribeLangSelect', 'Language'], ['transcribeProviderOrder', 'Provider']]);
+  fillSet('#rsTrNum', [['transcribeChunkSize', 'Chunk Size'], ['transcribeWorkerCount', 'Workers'], ['transcribeTimeoutSec', 'Timeout (s)'], ['transcribeMaxRetries', 'Max Retries']]);
+  // Step 2: number boxes stay hidden until the switch is ON (always OFF when the app opens). Hidden boxes keep their values and are still used.
+  $('#rsTrAdvOn').addEventListener('change', e => { $('#rsTrAdv').hidden = !e.target.checked; });
+  // Step 3 Manual: only Translate / Retell / Explainer show until the switch is ON (always OFF when the app opens)
+  if (!document.getElementById('rsFewCss')) {
+    const st = document.createElement('style'); st.id = 'rsFewCss';
+    st.textContent = 'html[data-theme] main #rsTlManual.rs-few .rs-links>button.rs-btn:not(#rsCpTr):not(#rsCpRt):not(#rsCpEx),html[data-theme] main #rsTlManual.rs-few #rsCpTx{display:none!important}'
+      + 'html[data-theme] main #rsTlManual.rs-few .rs-links>button#rsCpEx.rs-btn{grid-column:1/-1;grid-template-columns:auto auto;justify-content:center;column-gap:16px}';
+    document.head.appendChild(st);
+  }
+  $('#rsTlMore').addEventListener('change', e => { $('#rsTlManual').classList.toggle('rs-few', !e.target.checked); });
+  // Step 4: voice settings stay hidden until the switch is ON; hidden controls keep their values and are still used
+  $('#rsVoAdvOn').addEventListener('change', e => { $('#rsVoAdv').hidden = !e.target.checked; });
   fillSet('#rsTlSet', [['targetLang', 'Target language']]);
   // Step 3 Chunk Size: empty = Auto (the app picks the size from the number of lines, at most 300 per chunk, split evenly); type a number to set it yourself
   const rsChunkIn = (() => {
@@ -644,14 +666,15 @@
   const chunkAutoSize = n => n <= 300 ? Math.max(n, 1) : Math.ceil(n / Math.ceil(n / 300));
   const chunkNow = n => { const v = parseInt(rsChunkIn.value, 10); return v >= 1 ? v : chunkAutoSize(n); };
   fillSet('#rsTlSet', [['workerCount', 'Workers'], ['timeoutSec', 'Timeout (s)'], ['maxRetries', 'Max Retries'], ['proofreadPassChk', 'Proofread']]);
-  fillSet('#rsVoSet', [['voiceSelect', 'Voice (Thiha / Nilar / Gemini)'], ['speedSlider', 'Speed']]);
+  fillSet('#rsVoSet', [['voiceSelect', 'Voice (Thiha / Nilar / Gemini)']]);
+  fillSet('#rsVoNum', [['speedSlider', 'Speed']]);
   // Step 4 Chunk Size (စာလုံး): empty = Auto (အရင်အတိုင်း — စာကြောင်းတိုတွေကို ~160 လုံးအထိ ပေါင်းဖတ်). Number = တစ်ကြိမ် TTS ကို ပို့မယ့် အများဆုံး စာလုံးရေ၊ ဒီထက်ရှည်တဲ့ စာကြောင်းကို ။ ၊ . ! ? နေရာမှာ ဖြတ်ပြီး ထုတ်မယ်
   const rsVoChunkIn = (() => {
     const w = document.createElement('label'), c = document.createElement('input'); w.append('Chunk Size (စာလုံး)');
-    c.type = 'number'; c.min = '30'; c.step = '10'; c.placeholder = 'Auto'; c.className = 'rs-in'; c.setAttribute('inputmode', 'numeric'); w.appendChild(c); $('#rsVoSet').appendChild(w);
+    c.type = 'number'; c.min = '30'; c.step = '10'; c.placeholder = 'Auto'; c.className = 'rs-in'; c.setAttribute('inputmode', 'numeric'); w.appendChild(c); $('#rsVoNum').appendChild(w);
     return c;
   })();
-  fillSet('#rsVoSet', [['ttsWorkers', 'Workers'], ['ttsTimeout', 'Timeout (s)'], ['ttsRetries', 'Max Retries']]);
+  fillSet('#rsVoNum', [['ttsWorkers', 'Workers'], ['ttsTimeout', 'Timeout (s)'], ['ttsRetries', 'Max Retries']]);
   const syncAll = () => mirrors.forEach(f => f());
   window.addEventListener('DOMContentLoaded', () => setTimeout(syncAll, 0));
   const CUE_KEY = 'neoyangon_recap_cue_len', CUE_KEY_SUBS = 'neoyangon_subs_cue_len', cueKey = () => SUBS() ? CUE_KEY_SUBS : CUE_KEY, cueDef = () => SUBS() ? 20 : 36, cueEl = $('#rsTrLen');
@@ -4999,7 +5022,7 @@
     // Step 3: plain translation only (no retell styles, no ♂/♀ or 8-character voice split — those are for a voice-over)
     RETELL_IDS.forEach(id => showIf($(id), !on));
     showIf($('#rsCpDe') && $('#rsCpDe').parentNode, !on);
-    showIf($('#rsCpTx'), !on); showIf($('#rsRoleBar'), !on); showIf($('#rsCastBar'), !on);
+    showIf($('#rsCpTx'), !on); showIf($('#rsTlMoreRow'), !on); showIf($('#rsRoleBar'), !on); showIf($('#rsCastBar'), !on);
     // Next buttons: Step 3 → Step 5 in Subtitles mode
     $$('#rsPage section[data-p] .rs-next').forEach(b => { const n = +b.closest('section').dataset.p; if (n < STEPS.length) b.innerHTML = `Next · ${STEPS[stepAfter(n) - 1]} <i class="fa-solid fa-arrow-right"></i>`; });
     subPanelPending = on;
