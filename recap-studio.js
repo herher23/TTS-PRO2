@@ -2605,8 +2605,13 @@
   function loadFont(id) { // resolves true when the font can be drawn on the canvas
     const f = fontOf(id); if (!f || (!f.url && !f.buf)) return Promise.resolve(true);
     if (!fontLoads[id]) fontLoads[id] = (async () => {
-      try { const ff = new FontFace('rsf-' + id, f.buf ? f.buf.slice(0) : `url(${f.url})`, { weight: String(f.w || 400) }); await ff.load(); document.fonts.add(ff); fontOk[id] = true; return true; }
-      catch (err) { log('⚠ Font "' + f.name + '" မဖွင့်နိုင်ပါ' + (f.url ? ' — ' + f.url + ' ဖိုင်ကို index.html နားက fonts folder ထဲ တင်ထားပါ' : '')); return false; }
+      // built-in fonts: try the fonts/ folder first, then beside index.html (uploading from a phone often loses the folder)
+      try {
+        const make = src => new FontFace('rsf-' + id, src, { weight: String(f.w || 400) }).load();
+        const ff = f.buf ? await make(f.buf.slice(0)) : await make(`url(${f.url})`).catch(() => make(`url(${f.url.replace('fonts/', '')})`));
+        document.fonts.add(ff); fontOk[id] = true; return true;
+      }
+      catch (err) { delete fontLoads[id]; log('⚠ Font "' + f.name + '" မဖွင့်နိုင်ပါ' + (f.url ? ' — ' + f.url + ' ဖိုင်ကို index.html နားက fonts folder ထဲ တင်ထားပါ' : '')); return false; }
     })();
     return fontLoads[id];
   }
