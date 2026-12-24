@@ -1310,7 +1310,7 @@
     if (!ST.subs.length) return log('⚠ Transcription အရင်လုပ်ပါ (Step 2)');
     if (!getKeys().length) return log('⚠ Gemini key မရှိပါ — အပေါ်က API KEYS မှာ ထည့်ပါ');
     translationAborted = false;
-    let retell = false; try { retell = !$('.rs-subs') && localStorage.getItem('rs_tl_retell') === '1'; } catch (e) { /* storage blocked */ }
+    let retell = false; try { retell = localStorage.getItem($('.rs-subs') ? 'rs_tl_retell_subs' : 'rs_tl_retell') === '1'; } catch (e) { /* storage blocked */ }
     window.rsRetell = retell; // read by translateChunkWithRetry (script.js); cleared below so the SRT tab is not affected
     if (retell) log('Retell prompt ပုံစံနဲ့ ဘာသာပြန်ပါမယ်');
     const g = (inp, d, min) => Math.max(parseInt(inp.value, 10) || d, min), lang = targetLangSelect.value, to = g(timeoutSecInput, 60, 5);

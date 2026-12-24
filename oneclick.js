@@ -24,7 +24,7 @@
 
     // ခလုတ်သေး ၆ ခု — Step 3 / Step 4 ထဲက switch တွေကိုပဲ ဒီကနေ ဖွင့်/ပိတ် (AI Recap mode မှာပဲ ပြ)
     const style2 = document.createElement('style');
-    style2.textContent = '#rsOpts{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0 0}.rs-subs #rsOpts{display:none}' +
+    style2.textContent = '#rsOpts{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0 0}.rs-subs #rsOpts button:nth-child(n+3){display:none!important}' +
       '#rsOpts button{display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0;text-align:left;font-size:12px;line-height:1.7;padding:7px 8px 7px 12px;border-radius:999px;border:1px solid rgba(139,92,246,.65)!important;background:transparent!important;box-shadow:none!important;color:inherit!important}' +
       '#rsOpts button::before{content:none!important}' +
       '#rsOpts button::after{content:"OFF";flex:none;font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;background:rgba(127,127,127,.3)}' +
@@ -50,8 +50,9 @@
       if (v) { off(other); flip(open, true); }
       flip(voice, v); voiceDirty = true;
     };
-    const retellOn = () => { try { return localStorage.getItem('rs_tl_retell') === '1'; } catch (e) { return false; } };
-    const setRetell = v => { try { localStorage.setItem('rs_tl_retell', v ? '1' : '0'); } catch (e) { /* storage blocked */ } };
+    const tlKey = () => $('.rs-subs') ? 'rs_tl_retell_subs' : 'rs_tl_retell'; // each mode remembers its own choice
+    const retellOn = () => { try { return localStorage.getItem(tlKey()) === '1'; } catch (e) { return false; } };
+    const setRetell = v => { try { localStorage.setItem(tlKey(), v ? '1' : '0'); } catch (e) { /* storage blocked */ } };
     const chips = [
       ['Translate prompt', 'ပုံမှန် ဘာသာပြန်', () => !retellOn(), v => setRetell(!v)],
       ['Retell prompt', 'Recap ပြောပြပုံစံနဲ့ ဘာသာပြန်', retellOn, v => setRetell(v)],
