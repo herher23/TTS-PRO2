@@ -1310,19 +1310,22 @@
     if (!ST.subs.length) return log('⚠ Transcription အရင်လုပ်ပါ (Step 2)');
     if (!getKeys().length) return log('⚠ Gemini key မရှိပါ — အပေါ်က API KEYS မှာ ထည့်ပါ');
     translationAborted = false;
+    let retell = false; try { retell = !$('.rs-subs') && localStorage.getItem('rs_tl_retell') === '1'; } catch (e) { /* storage blocked */ }
+    window.rsRetell = retell; // read by translateChunkWithRetry (script.js); cleared below so the SRT tab is not affected
+    if (retell) log('Retell prompt ပုံစံနဲ့ ဘာသာပြန်ပါမယ်');
     const g = (inp, d, min) => Math.max(parseInt(inp.value, 10) || d, min), lang = targetLangSelect.value, to = g(timeoutSecInput, 60, 5);
     log('ဘာသာပြန်နေသည်... (' + lang + ') — SRT ဘာသာပြန် tab ရဲ့ prompt အတိုင်း'); prog('Step 3 · ဘာသာပြန်နေသည်', 0, 'စတင်နေသည်');
     const keepTr = window.updateTransProgress; let obs = null; // script.js reports finished chunks here -> mirror them on the card
     window.updateTransProgress = (d, t) => { if (keepTr) keepTr(d, t); prog('Step 3 · ဘာသာပြန်နေသည်', t ? d / t : 0, d + ' / ' + t + ' အပိုင်း'); };
     try {
       ST.subs = await translateSrtWithWorkers(ST.subs, chunkNow(ST.subs.length), lang, g(workerCountInput, 3, 1), g(maxRetriesInput, 3, 1), to);
-      if (!translationAborted && isProofreadEnabled()) {
+      if (!retell && !translationAborted && isProofreadEnabled()) { // proofreading would push a retell back to a literal subtitle
         log('Proofread လုပ်နေသည်...'); prog('Step 3 · Proofread', null, 'စစ်နေသည်');
         obs = new MutationObserver(() => { const m = [...transLogBox.textContent.matchAll(/Proofread (\d+)\/(\d+)/g)].pop(); if (m) prog('Step 3 · Proofread', +m[1] / +m[2], m[1] + ' / ' + m[2] + ' အပိုင်း'); });
         obs.observe(transLogBox, { childList: true, subtree: true, characterData: true });
         await proofreadTranslatedSubs(ST.subs, lang, to);
       }
-    } finally { window.updateTransProgress = keepTr; if (obs) obs.disconnect(); }
+    } finally { window.rsRetell = false; window.updateTransProgress = keepTr; if (obs) obs.disconnect(); }
     renderSegs(); mark(3); prog('Step 3 · ဘာသာပြန် ✓', 1, ST.subs.length + ' segments'); log('✓ ဘာသာပြန်ပြီး — စာကို ပြင်လို့ရပါတယ်');
   });
 

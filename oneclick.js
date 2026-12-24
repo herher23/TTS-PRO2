@@ -50,7 +50,11 @@
       if (v) { off(other); flip(open, true); }
       flip(voice, v); voiceDirty = true;
     };
+    const retellOn = () => { try { return localStorage.getItem('rs_tl_retell') === '1'; } catch (e) { return false; } };
+    const setRetell = v => { try { localStorage.setItem('rs_tl_retell', v ? '1' : '0'); } catch (e) { /* storage blocked */ } };
     const chips = [
+      ['Translate prompt', 'ပုံမှန် ဘာသာပြန်', () => !retellOn(), v => setRetell(!v)],
+      ['Retell prompt', 'Recap ပြောပြပုံစံနဲ့ ဘာသာပြန်', retellOn, v => setRetell(v)],
       ['AI ♂♀ ခွဲရန်', 'ယောက်ျား / မိန်းမ အသံ ခွဲရန်', () => on('#rsRoleOpen'), split('Role', 'Cast')],
       ['♂♀ အသံခွဲမယ်', 'ယောက်ျား / မိန်းမ အသံ ခွဲမယ်', () => on('#rsRolesOn'), speak('Role', 'Cast')],
       ['AI ၈ မျိုး ခွဲရန်', 'ဇာတ်ကောင် ၈ မျိုး ခွဲရန်', () => on('#rsCastOpen'), split('Cast', 'Role')],
@@ -64,25 +68,6 @@
     });
     function paintChips() { chips.forEach(([c, get]) => { c.setAttribute('aria-pressed', String(get())); c.disabled = running; }); }
     setInterval(paintChips, 800); // Step 3 / 4 ထဲကနေ ပြောင်းရင်လည်း လိုက်ပြောင်းအောင်
-
-    // Prompt copy ခလုတ် ၂ ခု — Step 3 ထဲက Translate / Retell prompt ခလုတ်ကိုပဲ ဒီကနေ နှိပ်ပေးတာ
-    const style3 = document.createElement('style');
-    style3.textContent = '#rsPr{display:flex;gap:6px;margin:8px 0 0}#rsPr button{flex:1;min-width:0;font-size:13px}.rs-subs #rsPr [data-rt]{display:none}';
-    document.head.appendChild(style3);
-    const pr = document.createElement('div'); pr.id = 'rsPr';
-    [['#rsCpTr', 'Translate prompt'], ['#rsCpRt', 'Retell prompt']].forEach(([id, label]) => {
-      const c = document.createElement('button'); c.type = 'button'; c.className = 'rs-btn'; c.textContent = label; if (id === '#rsCpRt') c.dataset.rt = '1'; pr.appendChild(c);
-      c.addEventListener('click', () => {
-        if (!done(2)) { msg.textContent = 'Step 2 စာထုတ်ပြီးမှ prompt copy လုပ်လို့ရပါမယ်'; return; }
-        const real = $(id); if (!real) return;
-        real.click(); // click ထဲမှာပဲ ခေါ်မှ clipboard ခွင့်ပြုတယ်
-        setTimeout(() => {
-          const ok = real.textContent.includes('Copied');
-          msg.textContent = ok ? '✓ ' + label + ' copy ပြီးပါပြီ။ AI မှာ paste လုပ်ပြီး အဖြေကို Step 3 မှာ ထည့်ပါ' : 'Copy မရပါ — Step 3 ကို ဖွင့်ပြီး ကြည့်ပါ';
-        }, 500);
-      });
-    });
-    btn.before(pr);
 
     let running = false, stop = false, waiting = false;
     const paint = () => { btn.textContent = running ? '■ One Click ရပ်မည်' : '⚡ One Click'; };

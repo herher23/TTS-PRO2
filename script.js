@@ -1930,7 +1930,8 @@ async function translateChunkWithRetry(chunk, targetLang, maxRetries, timeoutSec
         try {
             const budgetCps = (targetLang === 'Myanmar (Burmese)') ? getReadingBudgetCps() : 0;
             const promptContext = budgetCps ? Object.assign({}, context, { budgets: computeReadingBudgets(chunk, budgetCps) }) : context;
-            const prompt = buildTranslationPrompt(lines, targetLang, promptContext);
+            let prompt = buildTranslationPrompt(lines, targetLang, promptContext);
+            if (window.rsRetell) prompt = `MODE: RETELL — this is a movie-recap narration, not a literal subtitle translation. Retell each numbered line in ${targetLang} as an engaging third-person recap narrator would say it, flowing naturally from one line to the next. Keep exactly one output string per input line, in the same order (never merge, split or skip), keep each line about as long to speak as its source line, never lose its meaning and do not invent plot facts. Where the text below says "subtitle style", this retell style takes priority.\n\n` + prompt;
             const payload = {
                 contents: [{ parts: [{ text: prompt }] }],
                 generationConfig: {
