@@ -94,7 +94,7 @@
   </div>
   <div id="rsPage" hidden>
     <div class="rs-ph"><div id="rsBack" class="rs-back" tabindex="0"><i class="fa-solid fa-arrow-left"></i></div><b id="rsPT"></b></div>
-    <section class="rs-card holo-glass" data-p="1"><input id="rsFile" class="rs-in" type="file" accept="video/*,audio/*"><div id="rsChips" class="rs-chips"><span>ဗီဒီယို ရွေးပါ (MP4 / MOV / MKV)</span></div><div class="rs-wt"><div><b>Transcription အလိုအလျောက် စမယ်</b></div><label class="rs-sw"><input type="checkbox" id="rsAutoTr" aria-label="Transcription အလိုအလျောက် စမယ်" checked><i></i></label></div>
+    <section class="rs-card holo-glass" data-p="1"><input id="rsFile" class="rs-in" type="file" accept="video/*,audio/*"><div id="rsChips" class="rs-chips"><span>ဗီဒီယို ရွေးပါ (MP4 / MOV / MKV)</span></div>
     <div id="edBox" class="ed" hidden>
       <div class="ed-stage"><video id="edV" playsinline preload="auto"></video></div>
       <div class="ed-bar"><b id="edT" class="ed-time">0:00.0 / 0:00</b><button type="button" id="edPP" class="ed-ic" aria-label="Play / Pause"><i class="fa-solid fa-play"></i></button><button type="button" id="edUn" class="ed-ic" aria-label="Undo"><i class="fa-solid fa-rotate-left"></i></button><button type="button" id="edRe" class="ed-ic" aria-label="Redo"><i class="fa-solid fa-rotate-right"></i></button></div>
@@ -910,7 +910,6 @@
       ST.srcFps = 0; paintChips(); detectSrcFps(f); edLoad();
       mark(1); drawPrev(); prog('Step 1 · ဗီဒီယို ✓', 1, fmtT(ST.dur) + ' · ' + (f.size / 1048576).toFixed(1) + ' MB');
       // the video is ready: go to Step 2 and start Transcription by itself (switch is in the Step 1 card; nothing starts if another job is running or another file was chosen meanwhile)
-      if ($('#rsAutoTr') && $('#rsAutoTr').checked) setTimeout(() => { if (ST.file !== f || !$('#rsTr') || $('#rsTr').disabled) return; go(2); setTimeout(() => { if (ST.file === f && !$('#rsTr').disabled) $('#rsTr').click(); }, 300); }, 600);
     };
   });
 
@@ -1911,22 +1910,41 @@
     if (arr.length !== n) throw new Error('စာကြောင်းရေ မကိုက်ပါ — ပါလာတာ ' + arr.length + ' ခု၊ လိုတာ ' + n + ' ခု');
     return arr.map(one);
   }
+  // Request settings for the AI split. Low thinking (Gemini 3) and an exact array length keep the answer short and quick.
+  // Temperature stays at the default (Google advises that for Gemini 3, low values can make it loop). HTTP 400 -> plain settings.
+  function splitConfig(model, n, cast, strict) {
+    const items = { type: 'STRING' }, cfg = { responseMimeType: 'application/json', responseSchema: { type: 'ARRAY', items } };
+    if (strict) {
+      items.enum = cast ? ['NM', 'NF', 'AM', 'AF', 'KM', 'KF', 'CM', 'CF'] : ['N', 'M', 'F'];
+      cfg.responseSchema.minItems = cfg.responseSchema.maxItems = n;
+      if (/^gemini-3/.test(model)) cfg.thinkingConfig = { thinkingLevel: 'low' };
+    }
+    return cfg;
+  }
   async function askRoles(prompt, n, parser) { // same Gemini key / model rotation as the translation
-    let cred = nextTransCredential(), lastErr;
-    for (let a = 0; a < 3; a++) {
-      const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 60000);
+    let cred = nextTransCredential(), lastErr, strict = true;
+  const pn = $('#rsPgD'), base = pn ? pn.textContent : '', t0 = Date.now(); // show the waiting time, so it never looks frozen
+  const tick = setInterval(() => { if (pn) pn.textContent = base + ' · AI ကို စောင့်နေသည် ' + Math.round((Date.now() - t0) / 1000) + 's'; }, 1000);
+  try {
+  for (let a = 0; a < 6; a++) {
+    // same key health rules as the translation: stop if out of quota, wait for resting keys, skip bad ones
+    if (geminiQuotaGone()) throw makeGeminiQuotaError();
+    await waitForHealthyKey(() => false, msg => log('⚠ ' + msg));
+    if (!cred || !isKeyHealthy(cred.key)) cred = nextTransCredential();
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 45000);
       try {
         const res = await fetch(`https://vpn2-pro.herher650.workers.dev/?https://generativelanguage.googleapis.com/v1beta/models/${cred.model}:generateContent?key=${cred.key}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctl.signal,
-          body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json', responseSchema: { type: 'ARRAY', items: { type: 'STRING' } }, temperature: 0.2 } }) });
+          body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: splitConfig(cred.model, n, !!parser, strict)}) });
         clearTimeout(timer);
-        if (!res.ok) { if ([400, 401, 403, 404, 429].includes(res.status)) { cred = advanceTransCredential() || cred; lastErr = new Error('HTTP ' + res.status); await sleep(retryBackoffMs(a)); continue; } throw new Error('HTTP ' + res.status); }
+        if (!res.ok) { if (res.status === 400) strict = false; if ([400, 401, 403, 404, 429].includes(res.status)) { cred = advanceTransCredential() || cred; lastErr = new Error('HTTP ' + res.status); log('⚠ AI ခွဲခြင်း ' + (a + 1) + '/6 — HTTP ' + res.status + ' (' + cred.model + ')၊ ထပ်ကြိုးစားနေသည်'); await sleep(retryBackoffMs(a)); continue; } throw new Error('HTTP ' + res.status); }
         const data = await res.json(), raw = data && data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts && data.candidates[0].content.parts[0] && data.candidates[0].content.parts[0].text;
         if (!raw) throw new Error('Empty response from model');
         return (parser || parseRoles)(raw, n);
-      } catch (e) { clearTimeout(timer); lastErr = e && e.name === 'AbortError' ? new Error('Timeout') : e; cred = advanceTransCredential() || cred; }
+      } catch (e) { clearTimeout(timer); lastErr = e && e.name === 'AbortError' ? new Error('Timeout') : e; log('⚠ AI ခွဲခြင်း ' + (a + 1) + '/6 — ' + lastErr.message + ' (' + cred.model + ')'); cred = advanceTransCredential() || cred; }
       await sleep(retryBackoffMs(a));
     }
     throw lastErr || new Error('ကျား/မ ခွဲမရပါ');
+  } finally { clearInterval(tick); }
   }
   function rolesApplied(src) {
     const c = roleCounts(); roleRefresh();
@@ -1936,7 +1954,7 @@
   }
   const needTr = () => { if (!ST.subs.length || !ST.subs.some(x => (x.translatedText || '').trim())) { log('⚠ ဘာသာပြန်အရင်လုပ်ပါ (Step 3)'); return true; } return false; };
   // chunk size for the AI male/female split: the Chunk Size box if a number is typed, otherwise Auto = picked from the number of lines (at most 50 per request, split evenly, no tiny last chunk)
-  const roleChunkSize = n => { const v = parseInt(($('#rsRoleChunk') || {}).value, 10); return v >= 1 ? v : (n <= 50 ? Math.max(n, 1) : Math.ceil(n / Math.ceil(n / 50))); };
+  const roleChunkSize = n => { const v = parseInt(($('#rsRoleChunk') || {}).value, 10); return v >= 1 ? v : (n <= 25 ? Math.max(n, 1) : Math.ceil(n / Math.ceil(n / 25))); };
   // Part for the male/female split works like Part at the top of Step 3: type a Chunk Size and the Part list appears (Auto = no Part, every line). Part k is used by Prompt copy and Import roles; AI နဲ့ ခွဲမယ် still goes through all chunks by itself
   const roleTyped = () => { const v = parseInt(($('#rsRoleChunk') || {}).value, 10); return v >= 1 ? v : 0; };
   function refreshRoleParts() {
@@ -2027,7 +2045,7 @@
 
   // Chunk Size + Part for the 8-kind split: same idea as the ♂ / ♀ card (a typed Chunk Size is shared with Step 3's own Chunk Size box; Auto = by the number of lines, at most 50 per request)
   const castTyped = () => { const v = parseInt(($('#rsCastChunk') || {}).value, 10); return v >= 1 ? v : 0; };
-  const castChunkSize = n => castTyped() || (n <= 50 ? Math.max(n, 1) : Math.ceil(n / Math.ceil(n / 50)));
+  const castChunkSize = n => castTyped() || (n <= 25 ? Math.max(n, 1) : Math.ceil(n / Math.ceil(n / 25)));
   function refreshCastParts() {
     const sel = $('#rsCastPart'); if (!sel) return;
     const n = ST.subs.length, sz = castTyped(), parts = sz ? Math.max(Math.ceil(n / sz), 1) : 1, keep = +sel.value || 0;
@@ -4980,7 +4998,6 @@
   const CUE_NOTE = $('#rsTrCueNote').textContent;
   const CUE_PRE = { recap: [['14', 'တို'], ['24', 'အလယ်'], ['36', 'ရှည်'], ['50', 'အရှည်ဆုံး']], subs: [['12', 'အတိုဆုံး'], ['16', 'တို'], ['20', 'အလယ်'], ['28', 'ရှည်']] };
   const CUE_NOTE_SUBS = 'Subtitles mode — စာတန်းတစ်ကြောင်းကို တိုတိုလေး ဖြတ်ရင် ဖတ်ရလွယ်ပါတယ် (၁၂ – ၂၈ ကို အကြံပြုပါတယ်)။ 5 – 200 ကြား ဂဏန်း ကိုယ်တိုင် ရိုက်လို့ရပါတယ်။ ဒီ mode ရဲ့ တန်ဖိုးကို AI Recap နဲ့ သီးခြား မှတ်ထားပါမယ်။';
-  const MODE_NOTE_SUBS = 'Subtitles mode — Video ထည့် → Step 2 စာထုတ် → Step 3 မြန်မာဘာသာပြန် → Step 5 Render။ Voice Over (Step 4) မပါပါ၊ မူရင်းအသံအတိုင်း ထားပြီး မြန်မာစာတန်းကို ဗီဒီယိုထဲ ထည့်ပေးပါမယ်။';
   const RETELL_IDS = ['#rsCpRt', '#rsCpSh', '#rsCpDl', '#rsCpCa', '#rsCpCu', '#rsCpDe', '#rsCpFa', '#rsCpCi', '#rsCpEm', '#rsCpDr', '#rsCpCo', '#rsCpLi', '#rsCpEx', '#rsCpHy'];
   let subPanelPending = false;
   const showIf = (n, on) => { if (n) n.style.display = on ? '' : 'none'; };
@@ -5019,7 +5036,7 @@
     const on = SUBS();
     el.classList.toggle('rs-subs', on);
     $$('#rsModeBar span').forEach(x => x.classList.toggle('on', x.dataset.md === MODE));
-    const mn = $('#rsModeNote'); mn.textContent = on ? MODE_NOTE_SUBS : ''; showIf(mn, on);
+    
     // Step 2: separate remembered cue length + shorter presets
     const pre = CUE_PRE[on ? 'subs' : 'recap'];
     $$('#rsTrPre .rs-tile').forEach((x, i) => { if (pre[i]) { x.dataset.v = pre[i][0]; x.textContent = pre[i][1] + ' (' + pre[i][0] + ')'; } });
