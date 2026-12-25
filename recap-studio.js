@@ -1095,6 +1095,12 @@
   }
   edV.addEventListener('play', () => { edPP(); if (!E.raf) E.raf = requestAnimationFrame(edTick); });
   edV.addEventListener('pause', edPP);
+  // diagnostics: write to the log why the editor player stopped or stalled
+  const edPause = edV.pause.bind(edV); let edBy = '';
+  edV.pause = () => { if (!edV.paused) edBy = ((new Error().stack || '').split('\n')[2] || 'code').trim().replace(/https?:\/\/[^/]+\//, ''); edPause(); };
+  const edWhy = what => log('ⓘ Player ' + what + ' · ' + edV.currentTime.toFixed(1) + 's · ready ' + edV.readyState + (edV.error ? ' · error ' + edV.error.code : ''));
+  edV.addEventListener('pause', () => { edWhy('ရပ် (' + (edBy || 'browser က ရပ်') + ')'); edBy = ''; });
+  ['waiting', 'stalled', 'error'].forEach(n => edV.addEventListener(n, () => { if (!edV.paused || n === 'error') edWhy(n); }));
   edV.addEventListener('ended', () => { E.et = edDur(); edPaint(); });
   edV.addEventListener('seeked', () => { if (!E.drag && edV.paused && hasClips()) { E.et = clamp(s2e(edV.currentTime), 0, edDur()); edPaint(); } });
   $('#edPP').addEventListener('click', () => {
