@@ -1095,12 +1095,6 @@
   }
   edV.addEventListener('play', () => { edPP(); if (!E.raf) E.raf = requestAnimationFrame(edTick); });
   edV.addEventListener('pause', edPP);
-  // diagnostics: write to the log why the editor player stopped or stalled
-  const edPause = edV.pause.bind(edV); let edBy = '';
-  edV.pause = () => { if (!edV.paused) edBy = ((new Error().stack || '').split('\n')[2] || 'code').trim().replace(/https?:\/\/[^/]+\//, ''); edPause(); };
-  const edWhy = what => log('ⓘ Player ' + what + ' · ' + edV.currentTime.toFixed(1) + 's · ready ' + edV.readyState + (edV.error ? ' · error ' + edV.error.code : ''));
-  edV.addEventListener('pause', () => { edWhy('ရပ် (' + (edBy || 'browser က ရပ်') + ')'); edBy = ''; });
-  ['waiting', 'stalled', 'error'].forEach(n => edV.addEventListener(n, () => { if (!edV.paused || n === 'error') edWhy(n); }));
   edV.addEventListener('ended', () => { E.et = edDur(); edPaint(); });
   edV.addEventListener('seeked', () => { if (!E.drag && edV.paused && hasClips()) { E.et = clamp(s2e(edV.currentTime), 0, edDur()); edPaint(); } });
   $('#edPP').addEventListener('click', () => {
@@ -4076,7 +4070,6 @@
 
     // ---- play: the voice-over drives the clock, the video follows the plan (like the final render) ----
     function stop() {
-      if (X.playing) log('ⓘ Step5 ရပ် · ' + pv.currentTime.toFixed(1) + 's · ' + ((new Error().stack || '').split('\n')[2] || '').trim().replace(/https?:\/\/[^/]+\//, ''));
       X.playing = false; cancelAnimationFrame(X.raf); if (X.A) X.A.pause(); if (!pv.paused) pv.pause(); pv.muted = true; setIc('play'); }
     function loopV() {
       if (!X.playing) return; if (!gapFix(pv)) return stop();
@@ -4092,9 +4085,7 @@
       if (i >= 0) { X.pi = i; const p = ST.plan[i], sv = srcAt(i, t), rate = clamp((p.vb - p.va) / Math.max(p.len, 1e-6), 0.5, 3); if (Math.abs(pv.currentTime - sv) > 0.4) pv.currentTime = sv; if (pv.playbackRate !== rate) pv.playbackRate = rate; if (pv.paused) pv.play().catch(() => {}); } else if (!pv.paused) pv.pause();
       drawPrev(); if (X.A.ended || t >= total() - 0.02) return stop(); X.raf = requestAnimationFrame(loop);
     }
-    ['pause', 'waiting', 'stalled', 'error'].forEach(n => pv.addEventListener(n, () => { if (X.playing) log('ⓘ Step5 video ' + n + ' · ' + pv.currentTime.toFixed(1) + 's · ready ' + pv.readyState); }));
     click($('#xPlay'), () => {
-      log('ⓘ ▶ နှိပ်ခံရ · ' + (X.playing ? 'ရပ်မယ်' : 'ဖွင့်မယ်'));
       if (X.playing) return stop(); if (!ST.file) return msg('⚠ ဗီဒီယို အရင်ရွေးပါ — Video import ကို နှိပ်ပါ'); if (noVo()) return playVideo(); if (!ST.voUrl) return msg('⚠ Voice Over (Step 4) အရင်လုပ်ပါ');
       if (!X.A) { X.A = new Audio(); X.A.preload = 'auto'; } if (X.A._u !== ST.voUrl) { X.A.src = ST.voUrl; X.A._u = ST.voUrl; }
       X.A.currentTime = X.t >= total() - 0.05 ? 0 : X.t; X.A.play().then(() => { X.playing = true; setIc('pause'); loop(); }).catch(err => msg('⚠ Play မရပါ: ' + err.message));
