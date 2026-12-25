@@ -3343,13 +3343,13 @@
       '.rsfs-only{display:none!important}#rsFs .rsfs-only{display:grid!important}';
     document.head.appendChild(css);
     const prev = pc.parentElement;
-    let ph = null, isOpen = false, pushed = false, portDir = 1, landFlip = false, tallTurn = false;
+    let ph = null, isOpen = false, pushed = false, portTurn = 0, landFlip = false; // portTurn: 0 = upright, 1 / -1 = turned right / left
     const setIcons = cls => document.querySelectorAll('#rsFS i, #xFS i').forEach(i => { i.className = 'fa-solid ' + cls; });
     const layout = () => {
       if (!fsBox) return; const w = window.innerWidth, h = window.innerHeight, st = fsBox.style; st.transformOrigin = '0 0';
       if (w > h) { st.width = w + 'px'; st.height = h + 'px'; st.transform = landFlip ? `translate(${w}px,${h}px) rotate(180deg)` : 'none'; }
-      else if (pc.height >= pc.width && !tallTurn) { st.width = w + 'px'; st.height = h + 'px'; st.transform = 'none'; } // 9:16 / 1:1 stays upright
-      else { st.width = h + 'px'; st.height = w + 'px'; st.transform = portDir === 1 ? `translateX(${w}px) rotate(90deg)` : `translateY(${h}px) rotate(-90deg)`; }
+      else if (!portTurn) { st.width = w + 'px'; st.height = h + 'px'; st.transform = 'none'; } // every ratio is shown as it is
+      else { st.width = h + 'px'; st.height = w + 'px'; st.transform = portTurn === 1 ? `translateX(${w}px) rotate(90deg)` : `translateY(${h}px) rotate(-90deg)`; }
     };
     const openFs = () => {
       if (isOpen) return; if (!pv.videoWidth) return log('⚠ ဗီဒီယို အရင်ရွေးပါ');
@@ -3370,7 +3370,7 @@
     document.addEventListener('click', e => {
       const t = e.target; if (!t || !t.closest) return;
       if (t.closest('#rsFS, #xFS')) return isOpen ? closeFs() : openFs();
-      if (t.closest('#rsFsRot, #xFsRot')) { if (window.innerWidth > window.innerHeight) landFlip = !landFlip; else if (pc.height >= pc.width) tallTurn = !tallTurn; else portDir = -portDir; return layout(); }
+      if (t.closest('#rsFsRot, #xFsRot')) { if (window.innerWidth > window.innerHeight) landFlip = !landFlip; else portTurn = portTurn === 0 ? 1 : portTurn === 1 ? -1 : 0; return layout(); }
       if (isOpen && fsBox && fsBox.contains(t) && !t.closest('.rs-pc, .x-bar')) { if (t === pc && pc.fsGrabbed) { pc.fsGrabbed = false; return; } const b = $(X.on ? '#xPlay' : '#rsPP'); if (b) b.click(); } // tap the picture = play / pause
     });
     window.addEventListener('resize', layout); window.addEventListener('orientationchange', () => setTimeout(layout, 200));
@@ -3905,7 +3905,7 @@
       <p class="rs-note" id="xMode" hidden></p><p class="rs-note" id="xMsg"></p>
       <div class="x-list" id="xList"></div>
       <details id="xRawD"><summary aria-label="SRT text edit"><i class="fa-solid fa-pen-to-square"></i></summary><textarea id="xRaw" class="rs-in" rows="9" spellcheck="false" aria-label="SRT စာသား"></textarea><div class="x-tools" style="grid-template-columns:1fr 1fr"><div id="xRawOk" tabindex="0"><i class="fa-solid fa-check"></i>Apply</div><div id="xRawRe" tabindex="0"><i class="fa-solid fa-arrows-rotate"></i>ပြန်ယူ</div></div></details>
-      <input id="xImp" type="file" accept=".srt,.txt,text/plain" hidden>`;
+      <input id="xImp" type="file" hidden>`;
     const rh = document.createElement('h4'); rh.className = 'rs-h4'; rh.id = 'xRH'; rh.hidden = true; rh.style.display = 'none';
     sec.insertBefore(ed, wrap); sec.insertBefore(rh, wrap);
     // YouTube-style player: video + play row + Render | SRT Edit stay at the top; everything below scrolls under them
@@ -4062,10 +4062,11 @@
         const [x, y] = L[i].split('-->'), a = tSec(x), bb = tSec(y), text = L.slice(i + 1).join(' ').trim(); if (Number.isFinite(a) && Number.isFinite(bb) && bb > a && text) out.push({ a, b: bb, text });
       }); return out.sort((p, q) => p.a - q.a);
     };
-    const applyCues = (arr, label) => { if (!arr.length) return msg('⚠ SRT ဖတ်မရပါ (အချိန် 00:00:01,000 --> 00:00:03,000 ပုံစံ ရှိရမယ်)'); push(); ST.cues.length = 0; ST.cues.push(...arr); redo(-1); $('#xRaw').value = x_toSrt(ST.cues); msg('✓ ' + label + ' — စာတန်း ' + arr.length + ' ခု'); };
+    const applyCues = (arr, label) => { log(arr.length ? '✓ ' + label + ' — ' + arr.length + ' ခု' : '⚠ SRT ဖတ်မရပါ — အချိန်ပါတဲ့ .srt ဖိုင် ဖြစ်ရပါမယ်'); if (!arr.length) return msg('⚠ SRT ဖတ်မရပါ (အချိန် 00:00:01,000 --> 00:00:03,000 ပုံစံ ရှိရမယ်)'); push(); ST.cues.length = 0; ST.cues.push(...arr); ST.impFile = ST.file; redo(-1); $('#xRaw').value = x_toSrt(ST.cues); msg('✓ ' + label + ' — စာတန်း ' + arr.length + ' ခု'); };
     click($('#xDl'), () => { if (!ST.cues.length) return msg('⚠ စာတန်း မရှိပါ'); save(new Blob([x_toSrt(ST.cues)], { type: 'text/plain;charset=utf-8' }), 'subtitles-video-time.srt'); });
     click($('#xUp'), () => $('#xImp').click());
-    $('#xImp').addEventListener('change', async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { applyCues(parse(await f.text()), 'SRT ထည့်ပြီး'); } catch (err) { msg('⚠ ဖိုင်ဖတ်မရပါ: ' + err.message); } });
+    $('#xImp').addEventListener('change', async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const u = new Uint8Array(await f.arrayBuffer()), enc = u[0] === 0xFF && u[1] === 0xFE ? 'utf-16le' : u[0] === 0xFE && u[1] === 0xFF ? 'utf-16be' : 'utf-8';
+    applyCues(parse(new TextDecoder(enc).decode(u)), 'SRT ထည့်ပြီး'); } catch (err) { msg('⚠ ဖိုင်ဖတ်မရပါ: ' + err.message); } });
     $('#xRawD').addEventListener('toggle', () => { if ($('#xRawD').open) $('#xRaw').value = x_toSrt(ST.cues); });
     click($('#xRawRe'), () => { $('#xRaw').value = x_toSrt(ST.cues); });
     click($('#xRawOk'), () => applyCues(parse($('#xRaw').value), 'Apply လုပ်ပြီး'));
@@ -5032,6 +5033,7 @@
   // Step 5 opens → the subtitle cues follow Step 3 (only rebuilt when Step 2 / Step 3 changed, so SRT Edit changes stay)
   function subsSync(force) {
     if (!SUBS() || ST.mixed) return;
+    if (!ST.subs.length && ST.cues.length && ST.impFile === ST.file) return; // keep an imported SRT
     const sig = subsSig();
     if (!force && ST.subCuesSig === sig && (ST.cues.length || !ST.subs.length)) return;
     if (ST.subCuesSig && ST.subCuesSig !== sig && X.undo.length && ST.cues.length && !confirm('Step 2 / Step 3 စာ ပြောင်းသွားလို့ စာတန်းတွေ ပြန်တည်ဆောက်ရပါမယ်။ SRT Edit မှာ ပြင်ထားတာတွေ ပျောက်ပါမယ်။ ဆက်လုပ်မလား?')) { ST.subCuesSig = sig; return; }
