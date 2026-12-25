@@ -509,7 +509,7 @@ if (typeof window !== 'undefined') window.Mp4Split = Mp4Split;
   $('#epMerge').addEventListener('change', refresh);
 
   // ---------- saving ----------
-  const save = (blob, name) => { const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = name; a.style.display = 'none'; document.body.appendChild(a); a.click(); setTimeout(() => { a.remove(); URL.revokeObjectURL(u); }, 45000); };
+  const save = (blob, name) => { const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = name; a.style.display = 'none'; document.body.appendChild(a); a.click(); setTimeout(() => { a.remove(); URL.revokeObjectURL(u); }, 300000); }; // the APK downloader reads large files slowly
   // result card: Download button on every episode (also in auto mode) so a failed episode can be saved again by hand.
   function addCard(r) {
     const d = document.createElement('div'); d.className = 'ep-item ' + (r.err ? 'err' : 'ok');
@@ -529,8 +529,12 @@ if (typeof window !== 'undefined') window.Mp4Split = Mp4Split;
   }
   // streaming download through the service worker when available (no memory needed); otherwise copy into memory and save
   async function saveEpisode(blob, name, stop, onB) {
-    try { const sk = await Mp4Split.streamSave(blob, name, stop, onB); return { sw: true, skipped: sk || 0 }; }
-    catch (e) { if (!e || e.code !== 'NOSW') throw e; }
+    // inside an APK (Android WebView) the app's downloader cannot see service-worker URLs: save as a normal file, like Export
+    const inApp = !!(window.WebToApk || window.AppMint) || /; wv\)/.test(navigator.userAgent);
+    if (!inApp) {
+      try { const sk = await Mp4Split.streamSave(blob, name, stop, onB); return { sw: true, skipped: sk || 0 }; }
+      catch (e) { if (!e || e.code !== 'NOSW') throw e; }
+    }
     save(await Mp4Split.materialize(blob, stop, onB), name);
     return { sw: false, skipped: 0 };
   }
