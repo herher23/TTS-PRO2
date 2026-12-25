@@ -459,12 +459,33 @@
     for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.round(30 * Math.sin(2 * Math.PI * 40 * i / rate)), true);
     return URL.createObjectURL(new Blob([v], { type: 'audio/wav' }));
   }
+  // The phone's media card is made to show the SAME thing as the in-app progress card: step name, %, detail text and the bar.
+  // (The bar's scale is 100 "seconds" = 100 %.)
+  let bgSig = '', bgWatch = null;
+  function bgArt(pct, label) { // the card's picture: big percentage + bar
+    const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = 256;
+    const gr = g.createLinearGradient(0, 0, 256, 256); gr.addColorStop(0, '#2563eb'); gr.addColorStop(0.5, '#7c3aed'); gr.addColorStop(1, '#db2777'); g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
+    g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = 'bold 76px sans-serif'; g.fillText(pct == null ? '…' : pct + '%', 128, 142);
+    g.font = 'bold 30px sans-serif'; g.fillText((/Step \d/.exec(label) || ['AI Recap'])[0], 128, 58);
+    g.fillStyle = 'rgba(255,255,255,.3)'; g.fillRect(28, 184, 200, 18); g.fillStyle = '#fff'; g.fillRect(28, 184, 2 * (pct || 0), 18);
+    return c.toDataURL('image/png');
+  }
+  function bgPaint() {
+    if (!bgAudio || !('mediaSession' in navigator) || !window.MediaMetadata) return;
+    const txt = id => ($(id) ? $(id).textContent : ''), label = txt('#rsPgL') || 'AI Recap · အလုပ်လုပ်နေသည်', num = txt('#rsPgN'), detail = txt('#rsPgD');
+    const m = /^(\d+)%$/.exec(num), pct = m ? Math.min(+m[1], 100) : null, sig = label + '|' + num + '|' + detail;
+    try {
+      if (sig !== bgSig) { bgSig = sig; navigator.mediaSession.metadata = new MediaMetadata({ title: label + (num ? ' · ' + num : ''), artist: detail, artwork: [{ src: bgArt(pct, label), sizes: '256x256', type: 'image/png' }] }); }
+      if (navigator.mediaSession.setPositionState) navigator.mediaSession.setPositionState({ duration: 100, position: pct || 0, playbackRate: 0.0001 }); // tiny rate: the bar moves only when the job does
+    } catch (e) { /* this phone does not support it: the job itself is not affected */ }
+  }
   function bgStart() {
     bgJobs++; clearTimeout(bgStopT);
     try {
-      if (!bgAudio) { bgAudio = new Audio(bgWav()); bgAudio.loop = true; }
+      if (!bgAudio) { bgAudio = new Audio(bgWav()); bgAudio.loop = true; bgAudio.addEventListener('playing', bgPaint); }
+      if (!bgWatch && $('#rsPg')) { bgWatch = new MutationObserver(() => { if (bgAudio && !bgAudio.paused) bgPaint(); }); bgWatch.observe($('#rsPg'), { subtree: true, childList: true, characterData: true }); }
       if (bgAudio.paused) { const p = bgAudio.play(); if (p) p.catch(() => {}); }
-      if ('mediaSession' in navigator && window.MediaMetadata) navigator.mediaSession.metadata = new MediaMetadata({ title: 'AI Recap · အလုပ်လုပ်နေသည်' });
+      bgSig = ''; bgPaint();
     } catch (e) { /* optional: the job itself is not affected */ }
   }
   function bgEnd() { // wait a little before stopping, so One Click's next step follows without a gap
