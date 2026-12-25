@@ -100,8 +100,11 @@ self.addEventListener('fetch', e => {
   }).catch(() => Response.error()));
 });
 
-// tapping a "Step finished" notification brings the app back to the front
+// tapping a notification (or its Open button) brings the app back to the front; its Stop button tells the page to stop
 self.addEventListener('notificationclick', e => {
   e.notification.close();
-  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => list.length ? list[0].focus() : self.clients.openWindow('./')));
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+    if (e.action === 'stop') { list.forEach(c => c.postMessage({ type: 'recap-stop' })); return; }
+    return list.length ? list[0].focus() : self.clients.openWindow('./');
+  }));
 });

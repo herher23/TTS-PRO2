@@ -478,7 +478,33 @@
       if (sig !== bgSig) { bgSig = sig; navigator.mediaSession.metadata = new MediaMetadata({ title: label + (num ? ' · ' + num : ''), artist: detail, artwork: [{ src: bgArt(pct, label), sizes: '256x256', type: 'image/png' }] }); }
       if (navigator.mediaSession.setPositionState) navigator.mediaSession.setPositionState({ duration: 100, position: pct || 0, playbackRate: 0.0001 }); // tiny rate: the bar moves only when the job does
     } catch (e) { /* this phone does not support it: the job itself is not affected */ }
+    noteProgress(label, pct, detail);
   }
+  // A second, ordinary notification with a text progress bar and Open / Stop buttons (a web page cannot draw a real bar there).
+  let noteSig = '', noteAt = 0, noteQ = Promise.resolve();
+  const noteReg = async () => { const r = navigator.serviceWorker && await navigator.serviceWorker.getRegistration(); return r && r.active ? r : null; };
+  function noteProgress(label, pct, detail) {
+    if (!bgJobs || !('Notification' in window) || Notification.permission !== 'granted') return;
+    const sig = label + '|' + pct, now = Date.now();
+    if (sig === noteSig || (now - noteAt < 1500 && pct !== 100 && noteSig.split('|')[0] === label)) return; // do not flood the phone
+    noteSig = sig; noteAt = now;
+    const on = Math.round((pct || 0) * 16 / 100), bar = pct == null ? 'လုပ်နေသည်…' : '█'.repeat(on) + '░'.repeat(16 - on) + '  ' + pct + '%';
+    noteQ = noteQ.then(async () => {
+      const r = await noteReg(); if (!r || !bgJobs) return;
+      await r.showNotification(label, { tag: 'recap-progress', body: bar + (detail ? '\n' + detail : ''), icon: 'icon-192.png', silent: true, renotify: false,
+        actions: [{ action: 'open', title: 'Open' }, { action: 'stop', title: 'ရပ်မယ်' }] });
+    }).catch(() => {});
+  }
+  function noteClose() {
+    noteSig = '';
+    noteQ = noteQ.then(async () => { const r = await noteReg(); if (r) (await r.getNotifications({ tag: 'recap-progress' })).forEach(n => n.close()); }).catch(() => {});
+  }
+  // "ရပ်မယ်" on the notification (sent here by sw.js): the same as pressing the app's own Stop buttons
+  if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', e => {
+    if (!e.data || e.data.type !== 'recap-stop') return;
+    const one = $('#rsOne'); if (one && one.textContent.includes('■')) one.click();
+    ['#rsTrStop', '#rsTlStop', '#rsStop', '#rsStopR'].forEach(id => { const b = $(id); if (b && !b.disabled) b.click(); });
+  });
   function bgStart() {
     bgJobs++; clearTimeout(bgStopT);
     try {
@@ -490,6 +516,7 @@
   }
   function bgEnd() { // wait a little before stopping, so One Click's next step follows without a gap
     if (--bgJobs > 0) return;
+    noteClose();
     bgStopT = setTimeout(() => { if (bgAudio) bgAudio.pause(); if ('mediaSession' in navigator) navigator.mediaSession.metadata = null; }, 15000);
   }
   const run = (id, fn) => $(id).addEventListener('click', async e => {
