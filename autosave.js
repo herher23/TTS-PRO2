@@ -1,12 +1,13 @@
 // Auto-save / auto-resume for every tool tab (Media→SRT, SRT ဘာသာပြန်, စာသား→အသံ, AI Recap, Episode).
 // What you type / choose in each tab is saved in THIS browser (IndexedDB) a few seconds after you change it, and is put back
-// automatically when the page is refreshed or opened again — including the tab you were on and (for AI Recap) the project and step.
+// automatically when the page is refreshed or opened again — including the tab you were on.
+// The AI Recap project is NOT reopened automatically: open it from History when you want it.
 // Never copied here: API keys, passwords and chosen files. (The AI Recap project itself — video, text, voice — is kept by History.)
 (function () {
   'use strict';
-  const DB_NAME = 'neoyangon_autosave_v1', STORE = 'kv', HIST_DB = 'neoyangon_history_v1';
+  const DB_NAME = 'neoyangon_autosave_v1', STORE = 'kv';
   const VIEWS = ['ttsView', 'translatorView', 'transcribeView', 'recapView', 'episodeView'];
-  const SKIP_ID = /key|token|secret|passw|seek|progress|^rs(Qual|Boost|Fps)Custom$/i;        // API keys, passwords, playback positions
+  const SKIP_ID = /key|token|secret|passw|seek|progress|^rs(Qual|Boost|Fps)Custom$|^(rsPaste|rsCvText|rsTxt|xTxt|xRaw)$/i;        // API keys, passwords, playback positions, one project's own text
   const SKIP_BOX = '#edBox, #keyModal, #histModal';                // the Step 1 clip editor keeps its own state in the project
   const SEL = VIEWS.map(v => '#' + v + ' input, #' + v + ' textarea, #' + v + ' select').join(',');
   const SAVE_MS = 4000, WATCH_MS = 15000, MAX_TEXT = 3000000;
@@ -23,7 +24,7 @@
     const view = el.closest('[id$="View"]'); if (!view || !VIEWS.includes(view.id)) return null;
     let id = el.id || el.dataset.k || null;
     if (!id) { const cd = el.closest('.rs-cd[data-k]'); if (cd) id = 'cd:' + cd.dataset.k; }
-    if (!id || SKIP_ID.test(id)) return null;
+    if (!id || (id !== 'laKey' && SKIP_ID.test(id))) return null; // laKey = green-screen strength, not an API key
     return view.id + '|' + id + '|' + el.tagName.toLowerCase() + (el.type ? ':' + el.type : '');
   }
   function scan() { // [{ kk, el }] — duplicated keys get #2, #3 ... so every control has its own slot
@@ -41,15 +42,14 @@
   function snapshot() {
     const fields = {}; scan().forEach(({ kk, el }) => { fields[kk] = valOf(el); });
     const tiles = {}; document.querySelectorAll('#recapView .rs-tiles[data-k]').forEach(b => { if (b.closest(SKIP_BOX)) return; const on = b.querySelector('.rs-tile.on'); if (on) tiles[b.dataset.k] = on.dataset.v; });
-    let extra = null, step = 0; try { if (rs()) { extra = rs().extra ? rs().extra() : null; step = rs().page ? rs().page() : 0; } } catch (e) { /* recap not ready */ }
     // keep saved values of controls that have not been created yet (e.g. a tab that builds itself later) so they are not lost
     if (loaded && loaded.fields) Object.keys(loaded.fields).forEach(k => { if (!(k in fields) && !applied.has(k)) fields[k] = loaded.fields[k]; });
-    return { v: 1, tab: activeTab(), step, fields, tiles, extra };
+    return { v: 1, tab: activeTab(), fields, tiles };
   }
   async function save(force) {
     if (!ready || restoring) return;
     let st; try { st = snapshot(); } catch (e) { return; }
-    const sig = JSON.stringify([st.tab, st.step, st.fields, st.tiles, st.extra]);
+    const sig = JSON.stringify([st.tab, st.fields, st.tiles]);
     if (!force && sig === last) return; last = sig; st.ts = Date.now();
     try { await kvSet('ui', st); } catch (e) { last = ''; }
   }
@@ -75,48 +75,6 @@
       });
     } finally { restoring = false; }
     return n;
-  }
-
-  // AI Recap project: latest record of History (read-only here; History itself writes it)
-  function latestRecap() {
-    return new Promise(ok => {
-      let r; try { r = indexedDB.open(HIST_DB); } catch (e) { return ok(null); }
-      r.onupgradeneeded = () => { try { r.transaction.abort(); } catch (e) { /* ignore */ } }; // never create History's database from here
-      r.onerror = () => ok(null);
-      r.onsuccess = () => {
-        const db = r.result; if (!db.objectStoreNames.contains('items')) { db.close(); return ok(null); }
-        const q = db.transaction('items', 'readonly').objectStore('items').getAll();
-        q.onsuccess = () => { db.close(); ok((q.result || []).filter(x => x.tool === 'recap').sort((a, b) => b.ts - a.ts)[0] || null); };
-        q.onerror = () => { db.close(); ok(null); };
-      };
-    });
-  }
-  let resuming = false, resumed = false;
-  async function resumeRecap(st) {
-    if (resumed || resuming || !rs() || !rs().restore || (rs().isEmpty && !rs().isEmpty())) return false;
-    resuming = true;
-    try {
-      const rec = await latestRecap(); if (!rec) return false;
-      await rs().restore(rec); resumed = true;
-      if (st && st.extra && rs().applyExtra) await rs().applyExtra(st.extra);
-      applied.clear(); restoreFields(st);
-      toast('✓ ပြီးခဲ့တဲ့ AI Recap project ကို ပြန်ဖွင့်ပြီး');
-      return true;
-    } catch (e) { console.warn('Auto-resume failed', e); return false; }
-    finally { resuming = false; }
-  }
-
-  // ---------------- small notice with a way out ----------------
-  function toast(msg) {
-    try {
-      let t = document.getElementById('asToast'); if (t) t.remove();
-      t = document.createElement('div'); t.id = 'asToast'; t.setAttribute('role', 'status');
-      t.style.cssText = 'position:fixed;left:12px;right:12px;bottom:calc(96px + env(safe-area-inset-bottom));z-index:60;max-width:520px;margin:0 auto;padding:10px 14px;border-radius:14px;background:#1d1715;color:#fff;font-size:13px;display:flex;gap:10px;align-items:center;justify-content:space-between;box-shadow:0 8px 24px rgba(0,0,0,.4)';
-      const s = document.createElement('span'); s.textContent = msg; const b = document.createElement('b'); b.textContent = 'အသစ်စမယ်'; b.setAttribute('role', 'button'); b.tabIndex = 0; b.style.cssText = 'color:#ffb38a;cursor:pointer;white-space:nowrap';
-      const fresh = async () => { try { await kvDel('ui'); } catch (e) { /* nothing saved */ } location.reload(); };
-      b.addEventListener('click', fresh); b.addEventListener('keydown', e => { if (e.key === 'Enter') fresh(); });
-      t.append(s, b); document.body.appendChild(t); setTimeout(() => t.remove(), 7000);
-    } catch (e) { /* cosmetic only */ }
   }
 
   // ---------------- wiring ----------------
@@ -146,15 +104,8 @@
     let st = null; try { st = await kvGet('ui'); } catch (e) { /* no storage */ }
     loaded = st;
     if (st) {
-      let n = restoreFields(st);
-      if (st.tab && st.tab !== activeTab()) { const b = document.querySelector('.tab-btn[data-view="' + st.tab + '"]'); if (b) { b.click(); n++; } }
-      if (st.tab === 'recap') { await resumeRecap(st, false); if (st.step && rs() && rs().go) rs().go(st.step); } // back to the project AND the step page you were on
-      else { // only load the (large) project when the Recap tab is opened
-        const b = document.getElementById('tabRecapBtn');
-        if (b) b.addEventListener('click', () => { resumeRecap(st, false); }, { once: true });
-      }
-      if (st.extra && rs() && rs().applyExtra && !resumed) { try { await rs().applyExtra(st.extra); } catch (e) { /* ignore */ } }
-      if (n && !resumed) toast('✓ ပြီးခဲ့တဲ့ အလုပ်ကို ပြန်ဖွင့်ပြီး');
+      restoreFields(st);
+      if (st.tab && st.tab !== activeTab()) { const b = document.querySelector('.tab-btn[data-view="' + st.tab + '"]'); if (b) b.click(); }
     }
     ready = true;
     // tabs that build their screen later (Episode …): keep applying the saved values to new controls for a while

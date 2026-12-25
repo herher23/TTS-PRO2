@@ -659,7 +659,7 @@
   // Step 3 Chunk Size: empty = Auto (the app picks the size from the number of lines, at most 300 per chunk, split evenly); type a number to set it yourself
   const rsChunkIn = (() => {
     const w = document.createElement('label'), c = document.createElement('input'); w.append('Chunk Size');
-    c.type = 'number'; c.min = '1'; c.step = '1'; c.placeholder = 'Auto'; c.className = 'rs-in'; c.setAttribute('inputmode', 'numeric'); w.appendChild(c); $('#rsTlSet').appendChild(w);
+    c.id = 'rsTlChunk'; c.type = 'number'; c.min = '1'; c.step = '1'; c.placeholder = 'Auto'; c.className = 'rs-in'; c.setAttribute('inputmode', 'numeric'); w.appendChild(c); $('#rsTlSet').appendChild(w);
     c.addEventListener('input', () => { const v = parseInt(c.value, 10); if (v >= 1 && chunkSizeInput) { chunkSizeInput.value = String(v); chunkSizeInput.dispatchEvent(new Event('input', { bubbles: true })); } });
     return c;
   })();
@@ -677,7 +677,7 @@
   // Step 4 Chunk Size (စာလုံး): empty = Auto (အရင်အတိုင်း — စာကြောင်းတိုတွေကို ~160 လုံးအထိ ပေါင်းဖတ်). Number = တစ်ကြိမ် TTS ကို ပို့မယ့် အများဆုံး စာလုံးရေ၊ ဒီထက်ရှည်တဲ့ စာကြောင်းကို ။ ၊ . ! ? နေရာမှာ ဖြတ်ပြီး ထုတ်မယ်
   const rsVoChunkIn = (() => {
     const w = document.createElement('label'), c = document.createElement('input'); w.append('Chunk Size (စာလုံး)');
-    c.type = 'number'; c.min = '30'; c.step = '10'; c.placeholder = 'Auto'; c.className = 'rs-in'; c.setAttribute('inputmode', 'numeric'); w.appendChild(c); $('#rsVoNum').appendChild(w);
+    c.id = 'rsVoChunk'; c.type = 'number'; c.min = '30'; c.step = '10'; c.placeholder = 'Auto'; c.className = 'rs-in'; c.setAttribute('inputmode', 'numeric'); w.appendChild(c); $('#rsVoNum').appendChild(w);
     return c;
   })();
   fillSet('#rsVoNum', [['ttsWorkers', 'Workers'], ['ttsTimeout', 'Timeout (s)'], ['ttsRetries', 'Max Retries']]);
@@ -5145,6 +5145,32 @@
       TM.v = { ...(rec.tm || {}) }; TM.t0 = {}; tmPaint(); showPrev(); renderSegs(); refreshList(); log('✓ History ကနေ project ပြန်ဖွင့်ပြီး');
     }
   };
+
+  // ---- settings that have no saved copy anywhere else: Look (grain / hue / filter), text colour, thumbnail text style, text / blur overlays.
+  // Remembered in this browser, so they are the same after a refresh and for every new project. ----
+  (() => {
+    const KEY = 'neoyangon_recap_prefs', HEX = /^#[0-9a-f]{6}$/i;
+    let ready = false, last = safeLsGet(KEY) || '';
+    const save = () => {
+      if (!ready) return;
+      const s = JSON.stringify({ grain: S.grain, hue: S.hue, look: S.look, color: S.color, cvStyle: S.cvStyle, items: S.items.filter(x => x.type !== 'img') });
+      if (s !== last) { last = s; safeLsSet(KEY, s); }
+    };
+    (async () => {
+      let p = {}; try { p = JSON.parse(last) || {}; } catch (e) { /* start with the defaults */ }
+      try {
+        ['grain', 'hue'].forEach(k => { const i = $('[data-lkr="' + k + '"]'); if (Number.isFinite(p[k])) { i.value = p[k]; i.dispatchEvent(new Event('input')); } });
+        if (typeof p.look === 'string') { const b = $$('.lk-f').find(x => x.dataset.f === p.look); if (b) b.click(); }
+        if (HEX.test(p.color || '')) S.color = p.color;
+        if (p.cvStyle) { Object.assign(S.cvStyle, p.cvStyle); cvPanel(); }
+        if (Array.isArray(p.items) && p.items.length && !S.items.length) await window.RecapStudio.applyExtra({ items: p.items });
+      ready = true; // only after a good restore, so a failure can never overwrite what was saved
+      } catch (e) { console.warn('Could not restore settings', e); }
+    })();
+    setInterval(save, 1000);
+    window.addEventListener('pagehide', save);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') save(); });
+  })();
 })();
 
 // ---- Step 5 · Render: Stop button is always readable ----
