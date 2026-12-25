@@ -48,15 +48,45 @@
     sheet.querySelector('small').before(rateBox);
     ['input', 'change'].forEach(n => rateBox.addEventListener(n, () => { rate.value = rateBox.value; rate.dispatchEvent(new Event(n, { bubbles: true })); setTimeout(paintOpts, 0); }));
   }
+  // Fast render speed / FPS (type a number) and audio rate, moved here from the bottom panel
+  const nums = [['rsBoostCustom', 'fastBoost', 'Fast render Speed (× 1 – 16)', '3'], ['rsFpsCustom', 'fastFps', 'Fast render FPS (5 – 120)', '30']].map(([id, k, title, def]) => {
+    const app = document.getElementById(id), tiles = s.querySelector('.rs-tiles[data-k="' + k + '"]');
+    if (!app || !tiles) return null;
+    const head = document.createElement('h6'), box = document.createElement('input');
+    head.textContent = title; box.type = 'number'; box.min = app.min; box.max = app.max; box.step = app.step; box.inputMode = app.inputMode; box.className = 'ed5-rate'; box.placeholder = def; box.setAttribute('aria-label', title);
+    sheet.querySelector('small').before(head, box);
+    const send = (v, n) => { app.value = v; app.dispatchEvent(new Event(n, { bubbles: true })); };
+    box.addEventListener('input', () => send(box.value, 'input'));
+    box.addEventListener('change', () => { if (box.value.trim() === '') send(def, 'input'); send(app.value, 'change'); box.blur(); paintOpts(); });
+    const current = () => { const v = tiles.querySelector('.on')?.dataset.v || app.value; return v === 'auto' ? '' : v; };
+    return [box, current, v => v === '' ? 'Auto' : v];
+  }).filter(Boolean);
+  const audio = [...(s.querySelector('.rs-tiles[data-k="fastSr"]')?.children || [])].map(tile => {
+    if (!tile.previousElementSibling) { const head = document.createElement('h6'); head.textContent = 'Fast render Audio'; const row = document.createElement('div'); row.className = 'ed5-opts'; sheet.querySelector('small').before(head, row); }
+    const b = document.createElement('button'); b.type = 'button'; b.append(tile.textContent.trim(), document.createElement('i'));
+    sheet.querySelector('small').previousElementSibling.append(b);
+    b.onclick = () => { tile.click(); paintOpts(); };
+    return [b, tile];
+  });
+  // these settings are now in the Export sheet only (from the "FAST RENDER SPEED" heading to the end of that panel)
+  for (let el = [...s.querySelectorAll('.rs-panel h4')].find(h => h.textContent.trim() === 'FAST RENDER SPEED'); el; el = el.nextElementSibling) el.style.setProperty('display', 'none', 'important');
+  // the settings stay folded away; this ON/OFF button opens them for editing
+  const panel = sheet.firstElementChild, advRow = document.createElement('div'), adv = document.createElement('button');
+  advRow.className = 'ed5-advrow'; adv.type = 'button'; adv.append('⚙ Setting ပြင်မယ်', document.createElement('i')); advRow.append(adv);
+  sheet.querySelector('.ed5-modes').after(advRow);
+  const setAdv = on => { panel.classList.toggle('adv', on); adv.classList.toggle('on', on); adv.setAttribute('aria-pressed', String(on)); adv.lastChild.textContent = on ? 'ON' : 'OFF'; };
+  adv.onclick = () => setAdv(!panel.classList.contains('adv'));
+  setAdv(false);
   function paintOpts() {
+    nums.forEach(([box, current]) => { if (document.activeElement !== box) box.value = current(); });
     const custom = !!rate && !opts[1].some(([, tile]) => tile.classList.contains('on')); // a preset replaces the typed bitrate
     if (rate && document.activeElement !== rateBox) rateBox.value = custom ? rate.value : '';
-    opts.flat().forEach(([b, tile]) => { const on = tile.classList.contains('on'); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); b.lastChild.textContent = on ? 'ON' : 'OFF'; });
-    sheet.querySelector('small').textContent = [info(), custom && rate.value && rate.value + ' Mbps'].filter(Boolean).join(' · ');
+    [...opts.flat(), ...audio].forEach(([b, tile]) => { const on = tile.classList.contains('on'); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); b.lastChild.textContent = on ? 'ON' : 'OFF'; });
+    sheet.querySelector('small').textContent = [info(), custom && rate.value && rate.value + ' Mbps', ...nums.map(([, current], i) => i ? (current() || 'Auto') + ' fps' : '×' + current()), audio.find(([, t]) => t.classList.contains('on'))?.[1].textContent.trim()].filter(Boolean).join(' · ');
   }
   exp.onclick = () => {
     pick(document.querySelector('input[name="nmMode"]:checked')?.value || 'start');
-    paintOpts(); sheet.hidden = false;
+    setAdv(false); paintOpts(); sheet.hidden = false;
   };
   // the app's own floating menu stays on top; choosing a page leaves the editor first
   document.addEventListener('click', e => {
