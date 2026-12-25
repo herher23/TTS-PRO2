@@ -98,7 +98,7 @@
       const rec = await latestRecap(); if (!rec) return false;
       await rs().restore(rec); resumed = true;
       if (st && st.extra && rs().applyExtra) await rs().applyExtra(st.extra);
-      restoreFields(st);
+      applied.clear(); restoreFields(st);
       toast('✓ ပြီးခဲ့တဲ့ AI Recap project ကို ပြန်ဖွင့်ပြီး');
       return true;
     } catch (e) { console.warn('Auto-resume failed', e); return false; }
