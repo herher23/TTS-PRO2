@@ -94,7 +94,7 @@
   </div>
   <div id="rsPage" hidden>
     <div class="rs-ph"><div id="rsBack" class="rs-back" tabindex="0"><i class="fa-solid fa-arrow-left"></i></div><b id="rsPT"></b></div>
-    <section class="rs-card holo-glass" data-p="1"><input id="rsFile" class="rs-in" type="file" accept="video/*,audio/*"><div id="rsChips" class="rs-chips"><span>ဗီဒီယို ရွေးပါ (MP4 / MOV / MKV)</span></div><div class="rs-wt"><div><b>Transcription အလိုအလျောက် စမယ်</b></div><label class="rs-sw"><input type="checkbox" id="rsAutoTr" aria-label="Transcription အလိုအလျောက် စမယ်" checked><i></i></label></div>
+    <section class="rs-card holo-glass" data-p="1"><input id="rsFile" class="rs-in" type="file" accept="video/*,audio/*"><div id="rsChips" class="rs-chips"><span>ဗီဒီယို ရွေးပါ (MP4 / MOV / MKV)</span></div>
     <div id="edBox" class="ed" hidden>
       <div class="ed-stage"><video id="edV" playsinline preload="auto"></video></div>
       <div class="ed-bar"><b id="edT" class="ed-time">0:00.0 / 0:00</b><button type="button" id="edPP" class="ed-ic" aria-label="Play / Pause"><i class="fa-solid fa-play"></i></button><button type="button" id="edUn" class="ed-ic" aria-label="Undo"><i class="fa-solid fa-rotate-left"></i></button><button type="button" id="edRe" class="ed-ic" aria-label="Redo"><i class="fa-solid fa-rotate-right"></i></button></div>
@@ -910,7 +910,6 @@
       ST.srcFps = 0; paintChips(); detectSrcFps(f); edLoad();
       mark(1); drawPrev(); prog('Step 1 · ဗီဒီယို ✓', 1, fmtT(ST.dur) + ' · ' + (f.size / 1048576).toFixed(1) + ' MB');
       // the video is ready: go to Step 2 and start Transcription by itself (switch is in the Step 1 card; nothing starts if another job is running or another file was chosen meanwhile)
-      if ($('#rsAutoTr') && $('#rsAutoTr').checked) setTimeout(() => { if (ST.file !== f || !$('#rsTr') || $('#rsTr').disabled) return; go(2); setTimeout(() => { if (ST.file === f && !$('#rsTr').disabled) $('#rsTr').click(); }, 300); }, 600);
     };
   });
 
@@ -1096,6 +1095,12 @@
   }
   edV.addEventListener('play', () => { edPP(); if (!E.raf) E.raf = requestAnimationFrame(edTick); });
   edV.addEventListener('pause', edPP);
+  // diagnostics: write to the log why the editor player stopped or stalled
+  const edPause = edV.pause.bind(edV); let edBy = '';
+  edV.pause = () => { if (!edV.paused) edBy = ((new Error().stack || '').split('\n')[2] || 'code').trim().replace(/https?:\/\/[^/]+\//, ''); edPause(); };
+  const edWhy = what => log('ⓘ Player ' + what + ' · ' + edV.currentTime.toFixed(1) + 's · ready ' + edV.readyState + (edV.error ? ' · error ' + edV.error.code : ''));
+  edV.addEventListener('pause', () => { edWhy('ရပ် (' + (edBy || 'browser က ရပ်') + ')'); edBy = ''; });
+  ['waiting', 'stalled', 'error'].forEach(n => edV.addEventListener(n, () => { if (!edV.paused || n === 'error') edWhy(n); }));
   edV.addEventListener('ended', () => { E.et = edDur(); edPaint(); });
   edV.addEventListener('seeked', () => { if (!E.drag && edV.paused && hasClips()) { E.et = clamp(s2e(edV.currentTime), 0, edDur()); edPaint(); } });
   $('#edPP').addEventListener('click', () => {
@@ -1311,19 +1316,22 @@
     if (!ST.subs.length) return log('⚠ Transcription အရင်လုပ်ပါ (Step 2)');
     if (!getKeys().length) return log('⚠ Gemini key မရှိပါ — အပေါ်က API KEYS မှာ ထည့်ပါ');
     translationAborted = false;
+    let retell = false; try { retell = localStorage.getItem($('.rs-subs') ? 'rs_tl_retell_subs' : 'rs_tl_retell') === '1'; } catch (e) { /* storage blocked */ }
+    window.rsRetell = retell; // read by translateChunkWithRetry (script.js); cleared below so the SRT tab is not affected
+    if (retell) log('Retell prompt ပုံစံနဲ့ ဘာသာပြန်ပါမယ်');
     const g = (inp, d, min) => Math.max(parseInt(inp.value, 10) || d, min), lang = targetLangSelect.value, to = g(timeoutSecInput, 60, 5);
     log('ဘာသာပြန်နေသည်... (' + lang + ') — SRT ဘာသာပြန် tab ရဲ့ prompt အတိုင်း'); prog('Step 3 · ဘာသာပြန်နေသည်', 0, 'စတင်နေသည်');
     const keepTr = window.updateTransProgress; let obs = null; // script.js reports finished chunks here -> mirror them on the card
     window.updateTransProgress = (d, t) => { if (keepTr) keepTr(d, t); prog('Step 3 · ဘာသာပြန်နေသည်', t ? d / t : 0, d + ' / ' + t + ' အပိုင်း'); };
     try {
       ST.subs = await translateSrtWithWorkers(ST.subs, chunkNow(ST.subs.length), lang, g(workerCountInput, 3, 1), g(maxRetriesInput, 3, 1), to);
-      if (!translationAborted && isProofreadEnabled()) {
+      if (!retell && !translationAborted && isProofreadEnabled()) { // proofreading would push a retell back to a literal subtitle
         log('Proofread လုပ်နေသည်...'); prog('Step 3 · Proofread', null, 'စစ်နေသည်');
         obs = new MutationObserver(() => { const m = [...transLogBox.textContent.matchAll(/Proofread (\d+)\/(\d+)/g)].pop(); if (m) prog('Step 3 · Proofread', +m[1] / +m[2], m[1] + ' / ' + m[2] + ' အပိုင်း'); });
         obs.observe(transLogBox, { childList: true, subtree: true, characterData: true });
         await proofreadTranslatedSubs(ST.subs, lang, to);
       }
-    } finally { window.updateTransProgress = keepTr; if (obs) obs.disconnect(); }
+    } finally { window.rsRetell = false; window.updateTransProgress = keepTr; if (obs) obs.disconnect(); }
     renderSegs(); mark(3); prog('Step 3 · ဘာသာပြန် ✓', 1, ST.subs.length + ' segments'); log('✓ ဘာသာပြန်ပြီး — စာကို ပြင်လို့ရပါတယ်');
   });
 
@@ -1911,22 +1919,41 @@
     if (arr.length !== n) throw new Error('စာကြောင်းရေ မကိုက်ပါ — ပါလာတာ ' + arr.length + ' ခု၊ လိုတာ ' + n + ' ခု');
     return arr.map(one);
   }
+  // Request settings for the AI split. Low thinking (Gemini 3) and an exact array length keep the answer short and quick.
+  // Temperature stays at the default (Google advises that for Gemini 3, low values can make it loop). HTTP 400 -> plain settings.
+  function splitConfig(model, n, cast, strict) {
+    const items = { type: 'STRING' }, cfg = { responseMimeType: 'application/json', responseSchema: { type: 'ARRAY', items } };
+    if (strict) {
+      items.enum = cast ? ['NM', 'NF', 'AM', 'AF', 'KM', 'KF', 'CM', 'CF'] : ['N', 'M', 'F'];
+      cfg.responseSchema.minItems = cfg.responseSchema.maxItems = n;
+      if (/^gemini-3/.test(model)) cfg.thinkingConfig = { thinkingLevel: 'low' };
+    }
+    return cfg;
+  }
   async function askRoles(prompt, n, parser) { // same Gemini key / model rotation as the translation
-    let cred = nextTransCredential(), lastErr;
-    for (let a = 0; a < 3; a++) {
-      const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 60000);
+    let cred = nextTransCredential(), lastErr, strict = true;
+  const pn = $('#rsPgD'), base = pn ? pn.textContent : '', t0 = Date.now(); // show the waiting time, so it never looks frozen
+  const tick = setInterval(() => { if (pn) pn.textContent = base + ' · AI ကို စောင့်နေသည် ' + Math.round((Date.now() - t0) / 1000) + 's'; }, 1000);
+  try {
+  for (let a = 0; a < 6; a++) {
+    // same key health rules as the translation: stop if out of quota, wait for resting keys, skip bad ones
+    if (geminiQuotaGone()) throw makeGeminiQuotaError();
+    await waitForHealthyKey(() => false, msg => log('⚠ ' + msg));
+    if (!cred || !isKeyHealthy(cred.key)) cred = nextTransCredential();
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 45000);
       try {
         const res = await fetch(`https://vpn2-pro.herher650.workers.dev/?https://generativelanguage.googleapis.com/v1beta/models/${cred.model}:generateContent?key=${cred.key}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctl.signal,
-          body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json', responseSchema: { type: 'ARRAY', items: { type: 'STRING' } }, temperature: 0.2 } }) });
+          body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: splitConfig(cred.model, n, !!parser, strict)}) });
         clearTimeout(timer);
-        if (!res.ok) { if ([400, 401, 403, 404, 429].includes(res.status)) { cred = advanceTransCredential() || cred; lastErr = new Error('HTTP ' + res.status); await sleep(retryBackoffMs(a)); continue; } throw new Error('HTTP ' + res.status); }
+        if (!res.ok) { if (res.status === 400) strict = false; if ([400, 401, 403, 404, 429].includes(res.status)) { cred = advanceTransCredential() || cred; lastErr = new Error('HTTP ' + res.status); log('⚠ AI ခွဲခြင်း ' + (a + 1) + '/6 — HTTP ' + res.status + ' (' + cred.model + ')၊ ထပ်ကြိုးစားနေသည်'); await sleep(retryBackoffMs(a)); continue; } throw new Error('HTTP ' + res.status); }
         const data = await res.json(), raw = data && data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts && data.candidates[0].content.parts[0] && data.candidates[0].content.parts[0].text;
         if (!raw) throw new Error('Empty response from model');
         return (parser || parseRoles)(raw, n);
-      } catch (e) { clearTimeout(timer); lastErr = e && e.name === 'AbortError' ? new Error('Timeout') : e; cred = advanceTransCredential() || cred; }
+      } catch (e) { clearTimeout(timer); lastErr = e && e.name === 'AbortError' ? new Error('Timeout') : e; log('⚠ AI ခွဲခြင်း ' + (a + 1) + '/6 — ' + lastErr.message + ' (' + cred.model + ')'); cred = advanceTransCredential() || cred; }
       await sleep(retryBackoffMs(a));
     }
     throw lastErr || new Error('ကျား/မ ခွဲမရပါ');
+  } finally { clearInterval(tick); }
   }
   function rolesApplied(src) {
     const c = roleCounts(); roleRefresh();
@@ -1936,7 +1963,7 @@
   }
   const needTr = () => { if (!ST.subs.length || !ST.subs.some(x => (x.translatedText || '').trim())) { log('⚠ ဘာသာပြန်အရင်လုပ်ပါ (Step 3)'); return true; } return false; };
   // chunk size for the AI male/female split: the Chunk Size box if a number is typed, otherwise Auto = picked from the number of lines (at most 50 per request, split evenly, no tiny last chunk)
-  const roleChunkSize = n => { const v = parseInt(($('#rsRoleChunk') || {}).value, 10); return v >= 1 ? v : (n <= 50 ? Math.max(n, 1) : Math.ceil(n / Math.ceil(n / 50))); };
+  const roleChunkSize = n => { const v = parseInt(($('#rsRoleChunk') || {}).value, 10); return v >= 1 ? v : (n <= 25 ? Math.max(n, 1) : Math.ceil(n / Math.ceil(n / 25))); };
   // Part for the male/female split works like Part at the top of Step 3: type a Chunk Size and the Part list appears (Auto = no Part, every line). Part k is used by Prompt copy and Import roles; AI နဲ့ ခွဲမယ် still goes through all chunks by itself
   const roleTyped = () => { const v = parseInt(($('#rsRoleChunk') || {}).value, 10); return v >= 1 ? v : 0; };
   function refreshRoleParts() {
@@ -2027,7 +2054,7 @@
 
   // Chunk Size + Part for the 8-kind split: same idea as the ♂ / ♀ card (a typed Chunk Size is shared with Step 3's own Chunk Size box; Auto = by the number of lines, at most 50 per request)
   const castTyped = () => { const v = parseInt(($('#rsCastChunk') || {}).value, 10); return v >= 1 ? v : 0; };
-  const castChunkSize = n => castTyped() || (n <= 50 ? Math.max(n, 1) : Math.ceil(n / Math.ceil(n / 50)));
+  const castChunkSize = n => castTyped() || (n <= 25 ? Math.max(n, 1) : Math.ceil(n / Math.ceil(n / 25)));
   function refreshCastParts() {
     const sel = $('#rsCastPart'); if (!sel) return;
     const n = ST.subs.length, sz = castTyped(), parts = sz ? Math.max(Math.ceil(n / sz), 1) : 1, keep = +sel.value || 0;
@@ -2587,8 +2614,13 @@
   function loadFont(id) { // resolves true when the font can be drawn on the canvas
     const f = fontOf(id); if (!f || (!f.url && !f.buf)) return Promise.resolve(true);
     if (!fontLoads[id]) fontLoads[id] = (async () => {
-      try { const ff = new FontFace('rsf-' + id, f.buf ? f.buf.slice(0) : `url(${f.url})`, { weight: String(f.w || 400) }); await ff.load(); document.fonts.add(ff); fontOk[id] = true; return true; }
-      catch (err) { log('⚠ Font "' + f.name + '" မဖွင့်နိုင်ပါ' + (f.url ? ' — ' + f.url + ' ဖိုင်ကို index.html နားက fonts folder ထဲ တင်ထားပါ' : '')); return false; }
+      // built-in fonts: try the fonts/ folder first, then beside index.html (uploading from a phone often loses the folder)
+      try {
+        const make = src => new FontFace('rsf-' + id, src, { weight: String(f.w || 400) }).load();
+        const ff = f.buf ? await make(f.buf.slice(0)) : await make(`url(${f.url})`).catch(() => make(`url(${f.url.replace('fonts/', '')})`));
+        document.fonts.add(ff); fontOk[id] = true; return true;
+      }
+      catch (err) { delete fontLoads[id]; log('⚠ Font "' + f.name + '" မဖွင့်နိုင်ပါ' + (f.url ? ' — ' + f.url + ' ဖိုင်ကို index.html နားက fonts folder ထဲ တင်ထားပါ' : '')); return false; }
     })();
     return fontLoads[id];
   }
@@ -3311,13 +3343,13 @@
       '.rsfs-only{display:none!important}#rsFs .rsfs-only{display:grid!important}';
     document.head.appendChild(css);
     const prev = pc.parentElement;
-    let ph = null, isOpen = false, pushed = false, portDir = 1, landFlip = false, tallTurn = false;
+    let ph = null, isOpen = false, pushed = false, portTurn = 0, landFlip = false; // portTurn: 0 = upright, 1 / -1 = turned right / left
     const setIcons = cls => document.querySelectorAll('#rsFS i, #xFS i').forEach(i => { i.className = 'fa-solid ' + cls; });
     const layout = () => {
       if (!fsBox) return; const w = window.innerWidth, h = window.innerHeight, st = fsBox.style; st.transformOrigin = '0 0';
       if (w > h) { st.width = w + 'px'; st.height = h + 'px'; st.transform = landFlip ? `translate(${w}px,${h}px) rotate(180deg)` : 'none'; }
-      else if (pc.height >= pc.width && !tallTurn) { st.width = w + 'px'; st.height = h + 'px'; st.transform = 'none'; } // 9:16 / 1:1 stays upright
-      else { st.width = h + 'px'; st.height = w + 'px'; st.transform = portDir === 1 ? `translateX(${w}px) rotate(90deg)` : `translateY(${h}px) rotate(-90deg)`; }
+      else if (!portTurn) { st.width = w + 'px'; st.height = h + 'px'; st.transform = 'none'; } // every ratio is shown as it is
+      else { st.width = h + 'px'; st.height = w + 'px'; st.transform = portTurn === 1 ? `translateX(${w}px) rotate(90deg)` : `translateY(${h}px) rotate(-90deg)`; }
     };
     const openFs = () => {
       if (isOpen) return; if (!pv.videoWidth) return log('⚠ ဗီဒီယို အရင်ရွေးပါ');
@@ -3338,7 +3370,7 @@
     document.addEventListener('click', e => {
       const t = e.target; if (!t || !t.closest) return;
       if (t.closest('#rsFS, #xFS')) return isOpen ? closeFs() : openFs();
-      if (t.closest('#rsFsRot, #xFsRot')) { if (window.innerWidth > window.innerHeight) landFlip = !landFlip; else if (pc.height >= pc.width) tallTurn = !tallTurn; else portDir = -portDir; return layout(); }
+      if (t.closest('#rsFsRot, #xFsRot')) { if (window.innerWidth > window.innerHeight) landFlip = !landFlip; else portTurn = portTurn === 0 ? 1 : portTurn === 1 ? -1 : 0; return layout(); }
       if (isOpen && fsBox && fsBox.contains(t) && !t.closest('.rs-pc, .x-bar')) { if (t === pc && pc.fsGrabbed) { pc.fsGrabbed = false; return; } const b = $(X.on ? '#xPlay' : '#rsPP'); if (b) b.click(); } // tap the picture = play / pause
     });
     window.addEventListener('resize', layout); window.addEventListener('orientationchange', () => setTimeout(layout, 200));
@@ -3873,7 +3905,7 @@
       <p class="rs-note" id="xMode" hidden></p><p class="rs-note" id="xMsg"></p>
       <div class="x-list" id="xList"></div>
       <details id="xRawD"><summary aria-label="SRT text edit"><i class="fa-solid fa-pen-to-square"></i></summary><textarea id="xRaw" class="rs-in" rows="9" spellcheck="false" aria-label="SRT စာသား"></textarea><div class="x-tools" style="grid-template-columns:1fr 1fr"><div id="xRawOk" tabindex="0"><i class="fa-solid fa-check"></i>Apply</div><div id="xRawRe" tabindex="0"><i class="fa-solid fa-arrows-rotate"></i>ပြန်ယူ</div></div></details>
-      <input id="xImp" type="file" accept=".srt,.txt,text/plain" hidden>`;
+      <input id="xImp" type="file" hidden>`;
     const rh = document.createElement('h4'); rh.className = 'rs-h4'; rh.id = 'xRH'; rh.hidden = true; rh.style.display = 'none';
     sec.insertBefore(ed, wrap); sec.insertBefore(rh, wrap);
     // YouTube-style player: video + play row + Render | SRT Edit stay at the top; everything below scrolls under them
@@ -4030,17 +4062,20 @@
         const [x, y] = L[i].split('-->'), a = tSec(x), bb = tSec(y), text = L.slice(i + 1).join(' ').trim(); if (Number.isFinite(a) && Number.isFinite(bb) && bb > a && text) out.push({ a, b: bb, text });
       }); return out.sort((p, q) => p.a - q.a);
     };
-    const applyCues = (arr, label) => { if (!arr.length) return msg('⚠ SRT ဖတ်မရပါ (အချိန် 00:00:01,000 --> 00:00:03,000 ပုံစံ ရှိရမယ်)'); push(); ST.cues.length = 0; ST.cues.push(...arr); redo(-1); $('#xRaw').value = x_toSrt(ST.cues); msg('✓ ' + label + ' — စာတန်း ' + arr.length + ' ခု'); };
+    const applyCues = (arr, label) => { log(arr.length ? '✓ ' + label + ' — ' + arr.length + ' ခု' : '⚠ SRT ဖတ်မရပါ — အချိန်ပါတဲ့ .srt ဖိုင် ဖြစ်ရပါမယ်'); if (!arr.length) return msg('⚠ SRT ဖတ်မရပါ (အချိန် 00:00:01,000 --> 00:00:03,000 ပုံစံ ရှိရမယ်)'); push(); ST.cues.length = 0; ST.cues.push(...arr); ST.impFile = ST.file; redo(-1); $('#xRaw').value = x_toSrt(ST.cues); msg('✓ ' + label + ' — စာတန်း ' + arr.length + ' ခု'); };
     click($('#xDl'), () => { if (!ST.cues.length) return msg('⚠ စာတန်း မရှိပါ'); save(new Blob([x_toSrt(ST.cues)], { type: 'text/plain;charset=utf-8' }), 'subtitles-video-time.srt'); });
     click($('#xUp'), () => $('#xImp').click());
-    $('#xImp').addEventListener('change', async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { applyCues(parse(await f.text()), 'SRT ထည့်ပြီး'); } catch (err) { msg('⚠ ဖိုင်ဖတ်မရပါ: ' + err.message); } });
+    $('#xImp').addEventListener('change', async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const u = new Uint8Array(await f.arrayBuffer()), enc = u[0] === 0xFF && u[1] === 0xFE ? 'utf-16le' : u[0] === 0xFE && u[1] === 0xFF ? 'utf-16be' : 'utf-8';
+    applyCues(parse(new TextDecoder(enc).decode(u)), 'SRT ထည့်ပြီး'); } catch (err) { msg('⚠ ဖိုင်ဖတ်မရပါ: ' + err.message); } });
     $('#xRawD').addEventListener('toggle', () => { if ($('#xRawD').open) $('#xRaw').value = x_toSrt(ST.cues); });
     click($('#xRawRe'), () => { $('#xRaw').value = x_toSrt(ST.cues); });
     click($('#xRawOk'), () => applyCues(parse($('#xRaw').value), 'Apply လုပ်ပြီး'));
     click($('#xVid1'), () => { stop(); $('#rsFile').click(); });
 
     // ---- play: the voice-over drives the clock, the video follows the plan (like the final render) ----
-    function stop() { X.playing = false; cancelAnimationFrame(X.raf); if (X.A) X.A.pause(); if (!pv.paused) pv.pause(); pv.muted = true; setIc('play'); }
+    function stop() {
+      if (X.playing) log('ⓘ Step5 ရပ် · ' + pv.currentTime.toFixed(1) + 's · ' + ((new Error().stack || '').split('\n')[2] || '').trim().replace(/https?:\/\/[^/]+\//, ''));
+      X.playing = false; cancelAnimationFrame(X.raf); if (X.A) X.A.pause(); if (!pv.paused) pv.pause(); pv.muted = true; setIc('play'); }
     function loopV() {
       if (!X.playing) return; if (!gapFix(pv)) return stop();
       const t = clamp(s2e(pv.currentTime), 0, total()); X.t = t; scrollTo(t); xTime(); const c = cueAt(t); if (c >= 0 && c !== X.sel) select(c, false);
@@ -4055,7 +4090,9 @@
       if (i >= 0) { X.pi = i; const p = ST.plan[i], sv = srcAt(i, t), rate = clamp((p.vb - p.va) / Math.max(p.len, 1e-6), 0.5, 3); if (Math.abs(pv.currentTime - sv) > 0.4) pv.currentTime = sv; if (pv.playbackRate !== rate) pv.playbackRate = rate; if (pv.paused) pv.play().catch(() => {}); } else if (!pv.paused) pv.pause();
       drawPrev(); if (X.A.ended || t >= total() - 0.02) return stop(); X.raf = requestAnimationFrame(loop);
     }
+    ['pause', 'waiting', 'stalled', 'error'].forEach(n => pv.addEventListener(n, () => { if (X.playing) log('ⓘ Step5 video ' + n + ' · ' + pv.currentTime.toFixed(1) + 's · ready ' + pv.readyState); }));
     click($('#xPlay'), () => {
+      log('ⓘ ▶ နှိပ်ခံရ · ' + (X.playing ? 'ရပ်မယ်' : 'ဖွင့်မယ်'));
       if (X.playing) return stop(); if (!ST.file) return msg('⚠ ဗီဒီယို အရင်ရွေးပါ — Video import ကို နှိပ်ပါ'); if (noVo()) return playVideo(); if (!ST.voUrl) return msg('⚠ Voice Over (Step 4) အရင်လုပ်ပါ');
       if (!X.A) { X.A = new Audio(); X.A.preload = 'auto'; } if (X.A._u !== ST.voUrl) { X.A.src = ST.voUrl; X.A._u = ST.voUrl; }
       X.A.currentTime = X.t >= total() - 0.05 ? 0 : X.t; X.A.play().then(() => { X.playing = true; setIc('pause'); loop(); }).catch(err => msg('⚠ Play မရပါ: ' + err.message));
@@ -4980,7 +5017,6 @@
   const CUE_NOTE = $('#rsTrCueNote').textContent;
   const CUE_PRE = { recap: [['14', 'တို'], ['24', 'အလယ်'], ['36', 'ရှည်'], ['50', 'အရှည်ဆုံး']], subs: [['12', 'အတိုဆုံး'], ['16', 'တို'], ['20', 'အလယ်'], ['28', 'ရှည်']] };
   const CUE_NOTE_SUBS = 'Subtitles mode — စာတန်းတစ်ကြောင်းကို တိုတိုလေး ဖြတ်ရင် ဖတ်ရလွယ်ပါတယ် (၁၂ – ၂၈ ကို အကြံပြုပါတယ်)။ 5 – 200 ကြား ဂဏန်း ကိုယ်တိုင် ရိုက်လို့ရပါတယ်။ ဒီ mode ရဲ့ တန်ဖိုးကို AI Recap နဲ့ သီးခြား မှတ်ထားပါမယ်။';
-  const MODE_NOTE_SUBS = 'Subtitles mode — Video ထည့် → Step 2 စာထုတ် → Step 3 မြန်မာဘာသာပြန် → Step 5 Render။ Voice Over (Step 4) မပါပါ၊ မူရင်းအသံအတိုင်း ထားပြီး မြန်မာစာတန်းကို ဗီဒီယိုထဲ ထည့်ပေးပါမယ်။';
   const RETELL_IDS = ['#rsCpRt', '#rsCpSh', '#rsCpDl', '#rsCpCa', '#rsCpCu', '#rsCpDe', '#rsCpFa', '#rsCpCi', '#rsCpEm', '#rsCpDr', '#rsCpCo', '#rsCpLi', '#rsCpEx', '#rsCpHy'];
   let subPanelPending = false;
   const showIf = (n, on) => { if (n) n.style.display = on ? '' : 'none'; };
@@ -5001,6 +5037,7 @@
   // Step 5 opens → the subtitle cues follow Step 3 (only rebuilt when Step 2 / Step 3 changed, so SRT Edit changes stay)
   function subsSync(force) {
     if (!SUBS() || ST.mixed) return;
+    if (!ST.subs.length && ST.cues.length && ST.impFile === ST.file) return; // keep an imported SRT
     const sig = subsSig();
     if (!force && ST.subCuesSig === sig && (ST.cues.length || !ST.subs.length)) return;
     if (ST.subCuesSig && ST.subCuesSig !== sig && X.undo.length && ST.cues.length && !confirm('Step 2 / Step 3 စာ ပြောင်းသွားလို့ စာတန်းတွေ ပြန်တည်ဆောက်ရပါမယ်။ SRT Edit မှာ ပြင်ထားတာတွေ ပျောက်ပါမယ်။ ဆက်လုပ်မလား?')) { ST.subCuesSig = sig; return; }
@@ -5019,7 +5056,7 @@
     const on = SUBS();
     el.classList.toggle('rs-subs', on);
     $$('#rsModeBar span').forEach(x => x.classList.toggle('on', x.dataset.md === MODE));
-    const mn = $('#rsModeNote'); mn.textContent = on ? MODE_NOTE_SUBS : ''; showIf(mn, on);
+    
     // Step 2: separate remembered cue length + shorter presets
     const pre = CUE_PRE[on ? 'subs' : 'recap'];
     $$('#rsTrPre .rs-tile').forEach((x, i) => { if (pre[i]) { x.dataset.v = pre[i][0]; x.textContent = pre[i][1] + ' (' + pre[i][0] + ')'; } });
