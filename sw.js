@@ -99,3 +99,9 @@ self.addEventListener('fetch', e => {
     return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
   }).catch(() => Response.error()));
 });
+
+// tapping a "Step finished" notification brings the app back to the front
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => list.length ? list[0].focus() : self.clients.openWindow('./')));
+});

@@ -448,14 +448,37 @@
   const tmAbort = n => { if (TM.t0[n]) { delete TM.t0[n]; tmPaint(); } };
   const tmReset = () => { TM.v = {}; TM.t0 = {}; tmPaint(); };
   tmPaint();
+  // ---- keep working in the background: while a long job runs, play a (practically) inaudible loop, so the phone's browser treats
+  // the page as "playing media" and is much less likely to freeze it when you switch apps. ----
+  const BG_RUN = ['#rsTr', '#rsTrRetry', '#rsTrResume', '#rsTl', '#rsTlRetry', '#rsRoleAi', '#rsCastAi', '#rsVo', '#rsVoRetry', '#rsRender', '#rsFast'];
+  let bgAudio = null, bgJobs = 0, bgStopT = 0;
+  function bgWav() { // 10 s of a very quiet 40 Hz tone (8 kHz, 16-bit mono)
+    const rate = 8000, n = rate * 10, v = new DataView(new ArrayBuffer(44 + n * 2)), str = (o, t) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+    str(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); str(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, n * 2, true);
+    for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.round(30 * Math.sin(2 * Math.PI * 40 * i / rate)), true);
+    return URL.createObjectURL(new Blob([v], { type: 'audio/wav' }));
+  }
+  function bgStart() {
+    bgJobs++; clearTimeout(bgStopT);
+    try {
+      if (!bgAudio) { bgAudio = new Audio(bgWav()); bgAudio.loop = true; }
+      if (bgAudio.paused) { const p = bgAudio.play(); if (p) p.catch(() => {}); }
+      if ('mediaSession' in navigator && window.MediaMetadata) navigator.mediaSession.metadata = new MediaMetadata({ title: 'AI Recap · အလုပ်လုပ်နေသည်' });
+    } catch (e) { /* optional: the job itself is not affected */ }
+  }
+  function bgEnd() { // wait a little before stopping, so One Click's next step follows without a gap
+    if (--bgJobs > 0) return;
+    bgStopT = setTimeout(() => { if (bgAudio) bgAudio.pause(); if ('mediaSession' in navigator) navigator.mediaSession.metadata = null; }, 15000);
+  }
   const run = (id, fn) => $(id).addEventListener('click', async e => {
-    const b = e.currentTarget, use = pgUse, tn = TM_RUN[id]; b.disabled = true; pgBusy++; if (tn) tmStart(tn);
+    const b = e.currentTarget, use = pgUse, tn = TM_RUN[id]; b.disabled = true; pgBusy++; if (tn) tmStart(tn); const bg = BG_RUN.includes(id); if (bg) bgStart();
     try { await fn(); } catch (err) {
       log('✗ ' + ((err && err.message) || err));
       if (pgUse === use) { setTxt('#rsPgL', 'အလုပ် မပြီးပါ'); setTxt('#rsPgN', ''); $('#rsBar').style.width = '0%'; } // don't show the error under an older job's name
       failBar();
     } finally {
-      b.disabled = false; pgBusy--; if (tn) tmAbort(tn);
+      b.disabled = false; pgBusy--; if (tn) tmAbort(tn); if (bg) bgEnd();
       const c = $('#rsPg').classList;
       // finished, stopped or ended early: hide soon. A job that never touched the card leaves a still-moving bar alone.
       if (!pgBusy && !$('#rsPg').hidden && !c.contains('err') && (pgUse !== use || !c.contains('busy'))) pgLater(c.contains('full') ? 2500 : 3500);
@@ -704,7 +727,22 @@
     const info = Object.assign({ 1: ST.file ? `${fmtT(ST.dur)} · ${ST.w}×${ST.h}` : 'ဗီဒီယို မရွေးရသေးပါ', 2: ST.subs.length ? ST.subs.length + ' segments' : '', 3: ST.subs.some(s => s.translatedText) ? targetLangSelect.value : '', 4: ST.mixed ? fmtT(ST.mixed.duration) : '', 5: tmTotal() }, extra);
     $$('.rs-step').forEach((d, i) => { const n = i + 1, ok = ST.done[n]; d.classList.toggle('ok', !!ok); d.querySelector('small').textContent = info[n] || ''; d.querySelector('.rs-badge').textContent = ok ? 'Completed' : 'Pending'; d.querySelector('.rs-ck').innerHTML = ok ? '<i class="fa-solid fa-check"></i>' : n; });
   }
-  const mark = n => { ST.done[n] = true; tmDone(n); refreshList(); if (window.History2) History2.recapDirty(); };
+  // ---- phone notification (notification bar) when a step finishes. The page must still be open (it may be in the background). ----
+  const STEP_NAMES = { 2: 'Transcription', 3: 'Translation', 4: 'Voice Over', 5: 'Render' };
+  async function notifyStep(n) {
+    if (!STEP_NAMES[n] || !('Notification' in window) || Notification.permission !== 'granted') return;
+    const title = '✓ Step ' + n + ' · ' + STEP_NAMES[n] + ' ပြီးပါပြီ', opt = { body: ST.file ? ST.file.name : 'AI Recap', icon: 'icon-192.png', tag: 'recap-step-' + n, renotify: true, vibrate: [200, 100, 200] };
+    try {
+      const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
+      if (reg && reg.active) await reg.showNotification(title, opt); else new Notification(title, opt);
+    } catch (e) { log('⚠ Notification မပို့နိုင်ပါ: ' + e.message); }
+  }
+  // the browser only allows asking for permission from a tap: ask at the first button tap in AI Recap
+  document.addEventListener('click', e => {
+    if (!e.isTrusted || !('Notification' in window) || Notification.permission !== 'default' || !e.target.closest || !e.target.closest('#recapView button')) return;
+    try { const p = Notification.requestPermission(); if (p) p.catch(() => {}); } catch (err) { /* not supported here */ }
+  }, true);
+  const mark = n => { ST.done[n] = true; tmDone(n); refreshList(); notifyStep(n); if (window.History2) History2.recapDirty(); };
   function go(n) {
     if (SUBS() && n === 4) n = 5; // Subtitles mode has no Voice Over step
     pgTidy(); $('#rsList').hidden = true; $('#rsPage').hidden = false; $('#rsPT').textContent = `Step ${n} · ${STEPS[n - 1]}`;
