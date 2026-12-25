@@ -137,24 +137,6 @@
                 <label style="flex:1;text-align:center;padding:6px 0;border:1px solid currentColor;border-radius:6px;cursor:pointer"><input type="radio" name="nmMode" value="turbo" style="accent-color:#ec4899"> Turbo</label>
             </div>
         </div>
-        <!-- AI Recap log box show / hide (remembered on this phone) -->
-        <style>html.rs-nolog #rsLog{display:none!important}</style>
-        <div class="px-3 py-1.5 rounded-md bg-black/50 border border-cyan-500/30 text-cyan-300 font-mono text-xs flex items-center justify-between gap-2" style="grid-column:1/-1">
-            <label for="nmLogOn"><i class="fa-solid fa-terminal"></i> LOG BOX</label>
-            <span class="flex items-center gap-2">
-                <strong id="nmLogTxt">ON</strong>
-                <input id="nmLogOn" type="checkbox" role="switch" checked style="width:22px;height:22px;accent-color:#ec4899">
-            </span>
-        </div>
-        <script>
-        (function () {
-            var c = document.getElementById('nmLogOn'), t = document.getElementById('nmLogTxt');
-            function paint() { document.documentElement.classList.toggle('rs-nolog', !c.checked); t.textContent = c.checked ? 'ON' : 'OFF'; }
-            try { c.checked = localStorage.getItem('rs_log_box') !== '0'; } catch (e) { /* storage blocked */ }
-            c.addEventListener('change', function () { paint(); try { localStorage.setItem('rs_log_box', c.checked ? '1' : '0'); } catch (e) { /* storage blocked */ } });
-            paint();
-        })();
-        </script>
         <!-- Combine Clips menu box (featured card). Tap fires "combineclips:open"; combine-clips.js opens the Combine Clips screen. -->
         <button id="nmCombineBtn" class="nm-combine" type="button" aria-label="Combine Clips - Join videos">
             <span class="nm-cb-ic" aria-hidden="true">
@@ -1294,18 +1276,18 @@
             <div id="keyModalTranscribe"></div>
         </div>
     </div>
-    <script src="script.js?v=16"></script>
+    <script src="script.js?v=15"></script>
     <script src="ui.js?v=12"></script>
     <script src="nara.js?v=2"></script>
     <script src="tts-voice-picker.js?v=3"></script>
-    <script src="recap-studio.js?v=89"></script>
+    <script src="recap-studio.js?v=78"></script>
     <script src="history.js?v=12"></script>
     <script src="episode-maker.js?v=11"></script>
     <script src="storage.js?v=1"></script>
     <script src="combine-clips.js?v=2"></script>
     <script src="step5-editor.js?v=13"></script>
     <script src="servers.js?v=1"></script>
-    <script src="oneclick.js?v=7"></script>
+    <script src="oneclick.js?v=1"></script>
     <script>
     (function () {
         var fab = document.getElementById('appMenuFab'), menu = document.getElementById('appMenu'), scrim = document.getElementById('appMenuScrim');
