@@ -178,6 +178,29 @@
             paint();
         })();
         </script>
+        <!-- "Step N ပြီး" notifications: on / off (remembered on this phone; recap-studio.js reads "rs_noti_step") -->
+        <div class="px-3 py-1.5 rounded-md bg-black/50 border border-cyan-500/30 text-cyan-300 font-mono text-xs flex items-center justify-between gap-2" style="grid-column:1/-1">
+            <label for="nmStepNotiOn"><i class="fa-solid fa-circle-check"></i> STEP ပြီး NOTIFICATION</label>
+            <span class="flex items-center gap-2">
+                <strong id="nmStepNotiTxt">ON</strong>
+                <input id="nmStepNotiOn" type="checkbox" role="switch" checked style="width:22px;height:22px;accent-color:#ec4899">
+            </span>
+        </div>
+        <script>
+        (function () {
+            var c = document.getElementById('nmStepNotiOn'), t = document.getElementById('nmStepNotiTxt');
+            function paint() { t.textContent = c.checked ? 'ON' : 'OFF'; }
+            try { c.checked = localStorage.getItem('rs_noti_step') !== '0'; } catch (e) { /* storage blocked */ }
+            c.addEventListener('change', function () {
+                paint(); try { localStorage.setItem('rs_noti_step', c.checked ? '1' : '0'); } catch (e) { /* storage blocked */ }
+                if (c.checked) { if (window.Notification && Notification.permission === 'default') Notification.requestPermission(); return; }
+                if (navigator.serviceWorker) navigator.serviceWorker.getRegistration().then(function (r) {
+                    if (r) r.getNotifications().then(function (l) { l.forEach(function (n) { if (n.tag.indexOf('recap-step-') === 0) n.close(); }); });
+                });
+            });
+            paint();
+        })();
+        </script>
         <!-- Combine Clips menu box (featured card). Tap fires "combineclips:open"; combine-clips.js opens the Combine Clips screen. -->
         <button id="nmCombineBtn" class="nm-combine" type="button" aria-label="Combine Clips - Join videos">
             <span class="nm-cb-ic" aria-hidden="true">
@@ -1321,7 +1344,7 @@
     <script src="ui.js?v=12"></script>
     <script src="nara.js?v=2"></script>
     <script src="tts-voice-picker.js?v=3"></script>
-    <script src="recap-studio.js?v=101"></script>
+    <script src="recap-studio.js?v=102"></script>
     <script src="history.js?v=12"></script>
     <script src="episode-maker.js?v=12"></script>
     <script src="storage.js?v=1"></script>

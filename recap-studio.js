@@ -765,7 +765,7 @@
   // ---- phone notification (notification bar) when a step finishes. The page must still be open (it may be in the background). ----
   const STEP_NAMES = { 2: 'Transcription', 3: 'Translation', 4: 'Voice Over', 5: 'Render' };
   async function notifyStep(n) {
-    if (!STEP_NAMES[n] || !('Notification' in window) || Notification.permission !== 'granted') return;
+    if (!STEP_NAMES[n] || safeLsGet('rs_noti_step') === '0' || !('Notification' in window) || Notification.permission !== 'granted') return; // rs_noti_step: the switch in the menu
     const title = '✓ Step ' + n + ' ပြီး', opt = { body: STEP_NAMES[n] + ' ပြီးပါပြီ' + (ST.file ? '\n' + ST.file.name : ''), /* short title: phones cut a long one */ tag: 'recap-step-' + n, renotify: true, vibrate: [200, 100, 200] };
     try {
       const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
