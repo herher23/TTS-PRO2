@@ -452,51 +452,38 @@
   // the page as "playing media" and is much less likely to freeze it when you switch apps. ----
   const BG_RUN = ['#rsTr', '#rsTrRetry', '#rsTrResume', '#rsTl', '#rsTlRetry', '#rsRoleAi', '#rsCastAi', '#rsVo', '#rsVoRetry', '#rsRender', '#rsFast'];
   let bgAudio = null, bgJobs = 0, bgStopT = 0;
-  function bgWav() { // 10 s of a very quiet 40 Hz tone (8 kHz, 16-bit mono)
-    const rate = 8000, n = rate * 10, v = new DataView(new ArrayBuffer(44 + n * 2)), str = (o, t) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  function bgWav() { // 4 s (under 5 s the browser shows no media player card) of a very quiet 40 Hz tone (8 kHz, 16-bit mono)
+    const rate = 8000, n = rate * 4, v = new DataView(new ArrayBuffer(44 + n * 2)), str = (o, t) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
     str(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); str(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
     v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, n * 2, true);
     for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.round(30 * Math.sin(2 * Math.PI * 40 * i / rate)), true);
     return URL.createObjectURL(new Blob([v], { type: 'audio/wav' }));
   }
-  // The phone's media card is made to show the SAME thing as the in-app progress card: step name, %, detail text and the bar.
-  // (The bar's scale is 100 "seconds" = 100 %.)
-  let bgSig = '', bgWatch = null;
-  function bgArt(pct, label) { // the card's picture: big percentage + bar
-    const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = 256;
-    const gr = g.createLinearGradient(0, 0, 256, 256); gr.addColorStop(0, '#2563eb'); gr.addColorStop(0.5, '#7c3aed'); gr.addColorStop(1, '#db2777'); g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
-    g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = 'bold 76px sans-serif'; g.fillText(pct == null ? '…' : pct + '%', 128, 142);
-    g.font = 'bold 30px sans-serif'; g.fillText((/Step \d/.exec(label) || ['AI Recap'])[0], 128, 58);
-    g.fillStyle = 'rgba(255,255,255,.3)'; g.fillRect(28, 184, 200, 18); g.fillStyle = '#fff'; g.fillRect(28, 184, 2 * (pct || 0), 18);
-    return c.toDataURL('image/png');
-  }
+  // Show the SAME thing as the in-app progress card (step name, %, detail) in one notification.
+  let bgWatch = null;
   function bgPaint() {
-    if (!bgAudio || !('mediaSession' in navigator) || !window.MediaMetadata) return;
-    const txt = id => ($(id) ? $(id).textContent : ''), label = txt('#rsPgL') || 'AI Recap · အလုပ်လုပ်နေသည်', num = txt('#rsPgN'), detail = txt('#rsPgD');
-    const m = /^(\d+)%$/.exec(num), pct = m ? Math.min(+m[1], 100) : null, sig = label + '|' + num + '|' + detail;
-    try {
-      if (sig !== bgSig) { bgSig = sig; navigator.mediaSession.metadata = new MediaMetadata({ title: label + (num ? ' · ' + num : ''), artist: detail, artwork: [{ src: bgArt(pct, label), sizes: '256x256', type: 'image/png' }] }); }
-      if (navigator.mediaSession.setPositionState) navigator.mediaSession.setPositionState({ duration: 100, position: pct || 0, playbackRate: 0.0001 }); // tiny rate: the bar moves only when the job does
-    } catch (e) { /* this phone does not support it: the job itself is not affected */ }
-    noteProgress(label, pct, detail);
+    const txt = id => ($(id) ? $(id).textContent : ''), num = txt('#rsPgN'), m = /^(\d+)%$/.exec(num), detail = txt('#rsPgD');
+    noteProgress(txt('#rsPgL') || 'AI Recap · အလုပ်လုပ်နေသည်', m ? Math.min(+m[1], 100) : null, detail === num ? '' : detail);
   }
-  // A second, ordinary notification with a text progress bar and Open / Stop buttons (a web page cannot draw a real bar there).
-  let noteSig = '', noteAt = 0, noteQ = Promise.resolve();
+  // A notification with a text progress bar and Open / Stop buttons (a web page cannot draw a real bar there).
+  let noteSig = '', noteAt = 0, noteT = 0, noteQ = Promise.resolve();
   const noteReg = async () => { const r = navigator.serviceWorker && await navigator.serviceWorker.getRegistration(); return r && r.active ? r : null; };
   function noteProgress(label, pct, detail) {
-    if (!bgJobs || !('Notification' in window) || Notification.permission !== 'granted') return;
-    const sig = label + '|' + pct, now = Date.now();
-    if (sig === noteSig || (now - noteAt < 1500 && pct !== 100 && noteSig.split('|')[0] === label)) return; // do not flood the phone
+    if (!bgJobs || safeLsGet('rs_noti_bar') === '0' || !('Notification' in window) || Notification.permission !== 'granted') return; // rs_noti_bar: the switch in the menu
+    const sig = label + '|' + pct + '|' + detail, now = Date.now();
+    clearTimeout(noteT);
+    if (sig === noteSig) return;
+    if (now - noteAt < 1000 && pct !== 100) { noteT = setTimeout(bgPaint, 1000 - (now - noteAt)); return; } // do not flood the phone, but always show the latest value
     noteSig = sig; noteAt = now;
     const on = Math.round((pct || 0) * 16 / 100), bar = pct == null ? 'လုပ်နေသည်…' : '█'.repeat(on) + '░'.repeat(16 - on) + '  ' + pct + '%';
     noteQ = noteQ.then(async () => {
       const r = await noteReg(); if (!r || !bgJobs) return;
-      await r.showNotification(label, { tag: 'recap-progress', body: bar + (detail ? '\n' + detail : ''), icon: 'icon-192.png', silent: true, renotify: false,
+      await r.showNotification(label, { tag: 'recap-progress', body: bar + (detail ? '\n' + detail : ''), silent: true, renotify: false,
         actions: [{ action: 'open', title: 'Open' }, { action: 'stop', title: 'ရပ်မယ်' }] });
     }).catch(() => {});
   }
   function noteClose() {
-    noteSig = '';
+    noteSig = ''; clearTimeout(noteT);
     noteQ = noteQ.then(async () => { const r = await noteReg(); if (r) (await r.getNotifications({ tag: 'recap-progress' })).forEach(n => n.close()); }).catch(() => {});
   }
   // "ရပ်မယ်" on the notification (sent here by sw.js): the same as pressing the app's own Stop buttons
@@ -508,16 +495,16 @@
   function bgStart() {
     bgJobs++; clearTimeout(bgStopT);
     try {
-      if (!bgAudio) { bgAudio = new Audio(bgWav()); bgAudio.loop = true; bgAudio.addEventListener('playing', bgPaint); }
-      if (!bgWatch && $('#rsPg')) { bgWatch = new MutationObserver(() => { if (bgAudio && !bgAudio.paused) bgPaint(); }); bgWatch.observe($('#rsPg'), { subtree: true, childList: true, characterData: true }); }
+      if (!bgAudio) { bgAudio = new Audio(bgWav()); bgAudio.loop = true; }
+      if (!bgWatch && $('#rsPg')) { bgWatch = new MutationObserver(() => { if (bgJobs) bgPaint(); }); bgWatch.observe($('#rsPg'), { subtree: true, childList: true, characterData: true }); }
       if (bgAudio.paused) { const p = bgAudio.play(); if (p) p.catch(() => {}); }
-      bgSig = ''; bgPaint();
+      noteSig = ''; bgPaint();
     } catch (e) { /* optional: the job itself is not affected */ }
   }
   function bgEnd() { // wait a little before stopping, so One Click's next step follows without a gap
     if (--bgJobs > 0) return;
     noteClose();
-    bgStopT = setTimeout(() => { if (bgAudio) bgAudio.pause(); if ('mediaSession' in navigator) navigator.mediaSession.metadata = null; }, 15000);
+    bgStopT = setTimeout(() => { if (bgAudio) bgAudio.pause(); }, 15000);
   }
   const run = (id, fn) => $(id).addEventListener('click', async e => {
     const b = e.currentTarget, use = pgUse, tn = TM_RUN[id]; b.disabled = true; pgBusy++; if (tn) tmStart(tn); const bg = BG_RUN.includes(id); if (bg) bgStart();
@@ -779,7 +766,7 @@
   const STEP_NAMES = { 2: 'Transcription', 3: 'Translation', 4: 'Voice Over', 5: 'Render' };
   async function notifyStep(n) {
     if (!STEP_NAMES[n] || !('Notification' in window) || Notification.permission !== 'granted') return;
-    const title = '✓ Step ' + n + ' · ' + STEP_NAMES[n] + ' ပြီးပါပြီ', opt = { body: ST.file ? ST.file.name : 'AI Recap', icon: 'icon-192.png', tag: 'recap-step-' + n, renotify: true, vibrate: [200, 100, 200] };
+    const title = '✓ Step ' + n + ' ပြီး', opt = { body: STEP_NAMES[n] + ' ပြီးပါပြီ' + (ST.file ? '\n' + ST.file.name : ''), /* short title: phones cut a long one */ tag: 'recap-step-' + n, renotify: true, vibrate: [200, 100, 200] };
     try {
       const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
       if (reg && reg.active) await reg.showNotification(title, opt); else new Notification(title, opt);
