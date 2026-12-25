@@ -3289,7 +3289,7 @@
     if (!coverOnScreen()) drawSubGuides();
     const d = edDur() || pv.duration || 1; if (!seeking) $('#rsSeek').value = Math.round(t / d * 1000); $('#rsT').textContent = fmtT(t) + ' / ' + fmtT(d);
   }
-  const ploop = () => { if (!pv.paused && !gapFix(pv)) pv.pause(); drawPrev(); praf = pv.paused ? 0 : requestAnimationFrame(ploop); };
+  const ploop = () => { if (!pv.paused && !gapFix(pv)) pv.pause(); if (!X.playing) drawPrev(); praf = pv.paused ? 0 : requestAnimationFrame(ploop); };
   const ico = n => { $('#rsPP').innerHTML = '<i class="fa-solid fa-' + n + '"></i>'; };
   pv.addEventListener('loadeddata', () => { pv.currentTime = e2s(Math.min(1, (edDur() || pv.duration || 1) / 10)); });
   pv.addEventListener('seeked', () => { seeking = false; drawPrev(); });
@@ -3996,8 +3996,10 @@
     const redo = i => { ST.cues.sort((p, q) => p.a - q.a); draw(); select(i, false); seekPrev(X.t); dirty(); };
 
     // ---- scrolling = scrubbing ----
+    // only a real touch / wheel on the timeline pauses playback (a late scroll event on a slow phone must not)
+    ['touchstart', 'mousedown', 'wheel'].forEach(n => tl.addEventListener(n, () => { if (X.playing) { stop(); ign = 0; } }, { passive: true }));
     tl.addEventListener('scroll', () => {
-      if (performance.now() < ign || X.drag) return; const t = clamp(tl.scrollLeft / X.zoom, 0, total()); if (X.playing) stop();
+      if (X.playing || performance.now() < ign || X.drag) return; const t = clamp(tl.scrollLeft / X.zoom, 0, total()); // while playing, the timeline scrolls itself
       X.t = t; xTime(); const i = cueAt(t); if (i >= 0 && i !== X.sel) select(i, false); seekPrev(t);
     });
     C.addEventListener('click', e => { const n = e.target.closest('.x-cue'); if (n) select(+n.dataset.i, true); });
