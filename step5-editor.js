@@ -28,9 +28,35 @@
   });
   const clamp100 = n => Math.min(100, Math.max(0, n));
   const info = () => ['ratio', 'size', 'quality'].map(t => s.querySelector('.rs-panel[data-t="' + t + '"] .on')?.textContent.trim()).filter(Boolean).join(' · ');
+  // Size and Quality live inside the Export sheet: small ON/OFF buttons that press the app's own (hidden) tiles
+  const opts = [['size', 'Size'], ['quality', 'Quality']].map(([t, title]) => {
+    const head = document.createElement('h6'), row = document.createElement('div'); head.textContent = title; row.className = 'ed5-opts';
+    sheet.querySelector('small').before(head, row);
+    const list = [...(s.querySelector('.rs-panel[data-t="' + t + '"] h4')?.nextElementSibling?.children || [])].map(tile => {
+      const b = document.createElement('button'); b.type = 'button'; b.append(tile.textContent.trim().split(' ')[0], document.createElement('i')); row.append(b);
+      b.onclick = () => { tile.click(); paintOpts(); };
+      return [b, tile];
+    });
+    const tab = s.querySelector('.rs-ibar [data-t="' + t + '"]'); if (tab && list.length) tab.style.display = 'none'; // gone from the bottom row
+    return list;
+  });
+  // custom video bitrate: a small box that fills in the app's own field
+  const rateBox = document.createElement('input'), rate = document.getElementById('rsQualCustom');
+  rateBox.type = 'number'; rateBox.min = 0.3; rateBox.max = 30; rateBox.step = 0.1; rateBox.inputMode = 'decimal'; rateBox.className = 'ed5-rate';
+  rateBox.placeholder = 'Bitrate Mbps (0.3 – 30) · အလွတ် = Balanced'; rateBox.setAttribute('aria-label', 'Video bitrate Mbps');
+  if (rate) {
+    sheet.querySelector('small').before(rateBox);
+    ['input', 'change'].forEach(n => rateBox.addEventListener(n, () => { rate.value = rateBox.value; rate.dispatchEvent(new Event(n, { bubbles: true })); setTimeout(paintOpts, 0); }));
+  }
+  function paintOpts() {
+    const custom = !!rate && !opts[1].some(([, tile]) => tile.classList.contains('on')); // a preset replaces the typed bitrate
+    if (rate && document.activeElement !== rateBox) rateBox.value = custom ? rate.value : '';
+    opts.flat().forEach(([b, tile]) => { const on = tile.classList.contains('on'); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); b.lastChild.textContent = on ? 'ON' : 'OFF'; });
+    sheet.querySelector('small').textContent = [info(), custom && rate.value && rate.value + ' Mbps'].filter(Boolean).join(' · ');
+  }
   exp.onclick = () => {
     pick(document.querySelector('input[name="nmMode"]:checked')?.value || 'start');
-    sheet.querySelector('small').textContent = info(); sheet.hidden = false;
+    paintOpts(); sheet.hidden = false;
   };
   // the app's own floating menu stays on top; choosing a page leaves the editor first
   document.addEventListener('click', e => {

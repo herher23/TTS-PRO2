@@ -151,3 +151,12 @@ html body .ed5-busy>button{width:auto;align-self:flex-start;margin-left:0}
 .ed5-stats span{display:block;margin-top:8px;font-size:12px;color:#8c8c92}
 html body .ed5-busy .ed5-vt{font-size:18px;color:#a8a8ae;margin-top:0;margin-bottom:16px;min-height:1.4em;font-variant-numeric:tabular-nums}
 html body.ed5-on #rsPg.ed5-other{display:none!important}
+
+.ed5-sheet h6{font-size:12px;color:#999;margin:8px 0 4px}
+.ed5-opts{display:flex;gap:6px}
+html body .ed5-sheet .ed5-opts button{flex:1;min-width:0;padding:6px 2px;border:1px solid #444;border-radius:6px;font-size:12px}
+.ed5-opts button i{display:block;font-style:normal;font-size:9px;color:#888}
+html body .ed5-sheet .ed5-opts button.on{border-color:#19c3cf;color:#19c3cf}
+.ed5-opts button.on i{color:#19c3cf}
+.ed5-sheet .ed5-opts+small{margin-top:10px}
+html body .ed5-sheet .ed5-rate{width:100%;margin-top:6px;padding:7px 10px;border:1px solid #444;border-radius:6px;background:#111;color:#fff;font-size:12px}
