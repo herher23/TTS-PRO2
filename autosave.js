@@ -6,7 +6,7 @@
   'use strict';
   const DB_NAME = 'neoyangon_autosave_v1', STORE = 'kv', HIST_DB = 'neoyangon_history_v1';
   const VIEWS = ['ttsView', 'translatorView', 'transcribeView', 'recapView', 'episodeView'];
-  const SKIP_ID = /key|token|secret|passw|seek|progress/i;        // API keys, passwords, playback positions
+  const SKIP_ID = /key|token|secret|passw|seek|progress|^rs(Qual|Boost|Fps)Custom$/i;        // API keys, passwords, playback positions
   const SKIP_BOX = '#edBox, #keyModal, #histModal';                // the Step 1 clip editor keeps its own state in the project
   const SEL = VIEWS.map(v => '#' + v + ' input, #' + v + ' textarea, #' + v + ' select').join(',');
   const SAVE_MS = 4000, WATCH_MS = 15000, MAX_TEXT = 3000000;
@@ -67,7 +67,8 @@
     try {
       scan().forEach(({ kk, el }) => { if (applied.has(kk) || touched.has(el) || !(kk in st.fields)) return; applied.add(kk); try { setVal(el, st.fields[kk]); n++; } catch (e) { /* one bad control must not stop the rest */ } });
       Object.keys(st.tiles || {}).forEach(k => {
-        const key = 'tile|' + k; if (applied.has(key)) return;
+        const key = 'tile|' + k; if (applied.has(key) || ['quality', 'fastBoost', 'fastFps', 'fastSr'].includes(k)) return;
+        try { if (k in JSON.parse(localStorage.getItem('neoyangon_recap_tiles') || '{}')) return; } catch (e) { /* use the snapshot */ } // the app's own, newer copy wins
         const box = document.querySelector('#recapView .rs-tiles[data-k="' + k + '"]'); if (!box || touched.has(box)) return;
         const t = [...box.querySelectorAll('.rs-tile')].find(x => x.dataset.v === st.tiles[k]); applied.add(key);
         if (t && !t.classList.contains('on')) { t.click(); n++; }
