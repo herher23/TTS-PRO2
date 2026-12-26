@@ -447,7 +447,7 @@
   function spdPaint() {
     const card = el.querySelector('.rs-step[data-s="5"]'); if (!card) return;
     const pill = card.querySelector('.rs-tp'); let tag = pill.querySelector('.rs-spd');
-    if (!tag) { tag = document.createElement('b'); tag.className = 'rs-spd'; tag.title = 'Render speed'; pill.prepend(tag); }
+    if (!tag) { tag = document.createElement('b'); tag.className = 'rs-spd'; tag.title = 'Render speed'; pill.insertBefore(tag, pill.querySelector('i')); }
     let x = null;
     if (TM.t0[5]) { // rendering now
       const label = $('#rsPgL') ? $('#rsPgL').textContent : '', text = $('#rsPgD') ? $('#rsPgD').textContent : '';
@@ -832,20 +832,20 @@
     if (!box) {
       box = document.createElement('div');
       box.className = 'rs-ctl';
-      box.innerHTML = '<button type="button" class="rs-cstop">■ Stop</button><button type="button" class="rs-cpause">❚❚ Pause</button>';
+      box.innerHTML = '<button type="button" class="rs-cpause" aria-label="Pause">❚❚</button><button type="button" class="rs-cstop" aria-label="Stop" title="Stop">■</button>';
       box.addEventListener('click', e => e.stopPropagation()); // a tap here must not open the step page
       box.addEventListener('keydown', e => e.stopPropagation());
       box.querySelector('.rs-cstop').addEventListener('click', () => $('#rsStopR').click());
       box.querySelector('.rs-cpause').addEventListener('click', () => { $('#rsFastResume').click(); stPaint(); });
-      card.appendChild(box);
+      card.querySelector('.rs-tp').prepend(box); // small buttons inside the clock pill, in front of the speed
     }
     box.hidden = !run;
     if (!run) return;
     const real = $('#rsFastResume'), pause = box.querySelector('.rs-cpause');
-    const label = !real.hidden && /Resume/.test(real.textContent) ? '▶ Resume' : '❚❚ Pause';
+    const held = !real.hidden && /Resume/.test(real.textContent), label = held ? '▶' : '❚❚';
     box.querySelector('.rs-cstop').disabled = $('#rsStopR').disabled;
     pause.disabled = real.hidden;
-    if (pause.textContent !== label) pause.textContent = label;
+    if (pause.textContent !== label) { pause.textContent = label; pause.title = held ? 'Resume' : 'Pause'; pause.setAttribute('aria-label', pause.title); }
   }
 
   // ---- phone notification (notification bar) when a step finishes. The page must still be open (it may be in the background). ----
