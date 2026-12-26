@@ -773,7 +773,9 @@
     if (!pg) return;
     const live = !pg.hidden && !['busy', 'full', 'err'].some(c => pg.classList.contains(c));
     const width = live ? $('#rsBar').style.width : '';
-    const detail = pg.hidden ? '' : ($('#rsPgD').textContent || $('#rsPgL').textContent);
+    const stale = pg.hidden || pg.classList.contains('full') || pg.classList.contains('err');
+    const extra = $('#rsPgD').textContent;
+    const detail = stale ? '' : [$('#rsPgL').textContent.replace(/^Step \d+ · /, ''), /^\d+%$/.test(extra) ? '' : extra].filter(Boolean).join(' · ');
     let prevDone = true;
     $$('.rs-step').forEach((d, i) => {
       const n = i + 1, run = !!RUNNING[n], ok = !!ST.done[n] && !run, lock = !ok && !run && !prevDone;
@@ -781,7 +783,7 @@
       d.classList.toggle('run', run);
       d.classList.toggle('lock', lock);
       d.classList.toggle('prevok', n > 1 && prevDone);
-      d.querySelector('.rs-badge').textContent = ok ? 'Completed' : run ? 'In Progress' : lock ? 'Locked' : 'Pending';
+      d.querySelector('.rs-badge').textContent = ok ? 'Completed' : run ? '' : lock ? 'Locked' : 'Pending';
       d.querySelector('.rs-ck').innerHTML = ok ? '<i class="fa-solid fa-check"></i>' : lock ? '<i class="fa-solid fa-lock"></i>' : String(n);
       const sp = d.querySelector('.rs-sp');
       sp.hidden = !run;
@@ -808,8 +810,10 @@
       box.id = 'rsPgSt';
       box.innerHTML = '<div class="rs-stages"><span>Extract</span><span>Plan</span><span>Transcribe</span><span>Merge</span></div><small></small><button type="button">Cancel</button>';
       box.querySelector('button').addEventListener('click', e => { e.stopPropagation(); $('#rsTrStop').click(); });
-      pg.appendChild(box);
+      box.addEventListener('keydown', e => e.stopPropagation()); // Enter on Cancel must not open the step page
     }
+    const home = $('#rsList').hidden ? pg : $('.rs-step[data-s="2"]');
+    if (box.parentNode !== home) home.appendChild(box);
     box.hidden = !RUNNING[2];
     if (box.hidden) return;
     const label = $('#rsPgL').textContent, detail = $('#rsPgD').textContent;
@@ -839,7 +843,7 @@
   function go(n) {
     if (SUBS() && n === 4) n = 5; // Subtitles mode has no Voice Over step
     pgTidy(); $('#rsList').hidden = true; $('#rsPage').hidden = false; $('#rsPT').textContent = `Step ${n} · ${STEPS[n - 1]}`;
-    $$('#rsPage section').forEach(s => { s.hidden = +s.dataset.p !== n; }); syncAll(); if (n === 1) edShow(); else edV.pause(); if (n === 3 && !$('#rsTlManual').hidden) refreshParts(); if (n === 3) { try { refreshRoleParts(); } catch (e) { /* role card not ready yet */ } try { refreshCastParts(); } catch (e) { /* cast card not ready yet */ } } if (n === 5) { subsSync(); subsPanel(); drawPrev(); } xPage(n);
+    $$('#rsPage section').forEach(s => { s.hidden = +s.dataset.p !== n; }); syncAll(); if (n === 1) edShow(); else edV.pause(); if (n === 3 && !$('#rsTlManual').hidden) refreshParts(); if (n === 3) { try { refreshRoleParts(); } catch (e) { /* role card not ready yet */ } try { refreshCastParts(); } catch (e) { /* cast card not ready yet */ } } if (n === 5) { subsSync(); subsPanel(); drawPrev(); } xPage(n); stPaint();
   }
   $$('.rs-step').forEach(d => click(d, () => go(+d.dataset.s)));
   // keep the step cards in step with the progress card (watch only its own parts, not the detail box we add)
