@@ -441,10 +441,26 @@
       if (card) { card.hidden = ms == null; card.classList.toggle('live', cur != null); card.querySelector('em').textContent = ms != null ? fmtD(ms) : ''; }
     });
     const sm = el.querySelector('.rs-step[data-s="5"] small'); if (sm) sm.textContent = tmTotal(); // total time, written under the Render title
+    spdPaint();
   };
+  // Render speed tag on top of the Render card: video length / render time (×2.0 = a 10 minute video takes 5 minutes)
+  function spdPaint() {
+    const card = el.querySelector('.rs-step[data-s="5"]'); if (!card) return;
+    let tag = card.querySelector('.rs-spd');
+    if (!tag) { tag = document.createElement('span'); tag.className = 'rs-spd'; card.appendChild(tag); }
+    let x = null;
+    if (TM.t0[5]) { // rendering now
+      const label = $('#rsPgL') ? $('#rsPgL').textContent : '', text = $('#rsPgD') ? $('#rsPgD').textContent : '';
+      const fast = text.match(/×(\d+(?:\.\d+)?)/), at = label === 'Step 5 · Render' && text.match(/^(\d+):(\d{2}) \//), sec = (Date.now() - TM.t0[5]) / 1000;
+      if (fast) TM.live = +fast[1]; else if (at && sec >= 2) TM.live = (+at[1] * 60 + +at[2]) / sec;
+      x = TM.live;
+    } else if (TM.v.rn) x = TM.v.rx || (ST.dur ? ST.dur / (TM.v.rn / 1000) : null); // finished
+    tag.hidden = !x;
+    if (x) tag.textContent = '⚡ Speed ×' + x.toFixed(1);
+  }
   const RUNNING = {}; // step number -> jobs running for that step
   const tmTick = () => { tmPaint(); stPaint(); if (!Object.keys(TM.t0).length) { clearInterval(TM.iv); TM.iv = 0; } };
-  const tmStart = n => { TM.t0[n] = Date.now(); if (!TM.iv) TM.iv = setInterval(tmTick, 1000); tmPaint(); };
+  const tmStart = n => { TM.t0[n] = Date.now(); if (n === 5) { TM.live = null; delete TM.v.rx; } if (!TM.iv) TM.iv = setInterval(tmTick, 1000); tmPaint(); };
   const tmDone = n => { if (!TM.t0[n]) return; TM.v[TM_KEY[n]] = Date.now() - TM.t0[n]; delete TM.t0[n]; tmPaint(); };
   const tmAbort = n => { if (TM.t0[n]) { delete TM.t0[n]; tmPaint(); } };
   const tmReset = () => { TM.v = {}; TM.t0 = {}; tmPaint(); };
@@ -777,8 +793,7 @@
     const front = $('#rsInV');
     // the cards are not on screen (a step page): leave them alone so rendering gets the whole phone
     if (!onList) { front.pause(); return; }
-    front.hidden = !(ST.file && ST.url && ST.w);
-    if (!front.hidden && front.dataset.src !== ST.url) { front.dataset.src = ST.url; front.preload = 'metadata'; front.src = ST.url + '#t=0.1'; }
+    front.hidden = true; // the front page video preview is turned off (nothing is loaded into it)
     const live = !pg.hidden && !['busy', 'full', 'err'].some(c => pg.classList.contains(c));
     const width = live ? $('#rsBar').style.width : '';
     const stale = pg.hidden || pg.classList.contains('full') || pg.classList.contains('err');
@@ -4366,7 +4381,7 @@
     dlBtn(lk, 'ဗီဒီယို ဒေါင်းလုဒ် (.' + ext + ')', () => vblob, (SUBS() ? 'subtitled.' : 'recap.') + ext);
     if (!noV) dlBtn(lk, 'SRT ဒေါင်းလုဒ်', () => new Blob([rebuildSrt(ST.subs, { preserveIndex: true })], { type: 'text/plain;charset=utf-8' }), 'translated.srt');
     if (ST.cues.length) dlBtn(lk, 'SRT (ဗီဒီယိုအချိန်) ဒေါင်းလုဒ်', () => new Blob([x_toSrt(ST.cues)], { type: 'text/plain;charset=utf-8' }), 'subtitles-video-time.srt');
-    mark(5); autoSaveEdit('Output video ကို History ထဲ auto သိမ်းနေသည်'); prog('Step 5 · Render ✓', 1, (vblob.size / 1048576).toFixed(1) + ' MB'); log('✓ Render ပြီး');
+    if (TM.t0[5]) TM.v.rx = total / Math.max((Date.now() - TM.t0[5]) / 1000, 0.1); mark(5); autoSaveEdit('Output video ကို History ထဲ auto သိမ်းနေသည်'); prog('Step 5 · Render ✓', 1, (vblob.size / 1048576).toFixed(1) + ' MB'); log('✓ Render ပြီး');
   });
 
   // ---- Fast render (beta): WebCodecs (VideoEncoder + AudioEncoder) + mp4-muxer. NOT real-time: frames are encoded as soon as they are painted. ----
@@ -5143,7 +5158,7 @@
       if (!noV) dlBtn(lk, 'SRT ဒေါင်းလုဒ်', () => new Blob([rebuildSrt(ST.subs, { preserveIndex: true })], { type: 'text/plain;charset=utf-8' }), 'translated.srt');
       if (ST.cues.length) dlBtn(lk, 'SRT (ဗီဒီယိုအချိန်) ဒေါင်းလုဒ်', () => new Blob([x_toSrt(ST.cues)], { type: 'text/plain;charset=utf-8' }), 'subtitles-video-time.srt');
       const secs = (performance.now() - t00) / 1000;
-      mark(5); autoSaveEdit('Output video ကို History ထဲ auto သိမ်းနေသည်'); prog('Step 5 · ' + NM + ' ✓', 1, (vblob.size / 1048576).toFixed(1) + ' MB · ' + fmtT(secs) + ' ကြာ'); log('✓ ' + NM + ' ပြီး — ' + fmtT(outSec) + ' video ကို ' + fmtT(secs) + ' နဲ့ ထုတ်ပြီး');
+      TM.v.rx = outSec / Math.max(secs, 0.1); mark(5); autoSaveEdit('Output video ကို History ထဲ auto သိမ်းနေသည်'); prog('Step 5 · ' + NM + ' ✓', 1, (vblob.size / 1048576).toFixed(1) + ' MB · ' + fmtT(secs) + ' ကြာ'); log('✓ ' + NM + ' ပြီး — ' + fmtT(outSec) + ' video ကို ' + fmtT(secs) + ' နဲ့ ထုတ်ပြီး');
       log('ℹ ' + NM + ' အချိန်ခွဲခြမ်း (frame ' + fi + ' ခု · စုစုပေါင်း ' + secs.toFixed(1) + 's): decode စောင့် ' + (PERF.dec / 1000).toFixed(1) + 's · copy ' + (PERF.copy / 1000).toFixed(1) + 's · paint ' + (PERF.paint / 1000).toFixed(1) + 's · encoder ထဲထည့် ' + (PERF.push / 1000).toFixed(1) + 's · encoder စောင့် ' + (PERF.enc / 1000).toFixed(1) + 's (ကျန်တာ = အသံ ရောတာ / ဖိုင်ပေါင်းတာ)');
     } finally {
       fin = true; if (TR) { try { TR.close(); } catch (e) { /* closed */ } TR = null; FASTCTL.tr = null; }
