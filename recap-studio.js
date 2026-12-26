@@ -771,6 +771,10 @@
   function stPaint() {
     const pg = $('#rsPg');
     if (!pg) return;
+    const onList = !$('#rsList').hidden;
+    pg.classList.toggle('in-card', onList && Object.values(RUNNING).some(count => count > 0));
+    // the cards are not on screen (a step page or the render screen): leave them alone so rendering gets the whole phone
+    if (!onList) return;
     const live = !pg.hidden && !['busy', 'full', 'err'].some(c => pg.classList.contains(c));
     const width = live ? $('#rsBar').style.width : '';
     const stale = pg.hidden || pg.classList.contains('full') || pg.classList.contains('err');
@@ -800,30 +804,8 @@
       }
       if (!(SUBS() && n === 4)) prevDone = !!ST.done[n]; // Subtitles mode skips Step 4
     });
-    stDetail(pg);
   }
-  // Transcription detail inside the progress card: Extract → Plan → Transcribe → Merge, elapsed time, Cancel
-  function stDetail(pg) {
-    let box = $('#rsPgSt');
-    if (!box) {
-      box = document.createElement('div');
-      box.id = 'rsPgSt';
-      box.innerHTML = '<div class="rs-stages"><span>Extract</span><span>Plan</span><span>Transcribe</span><span>Merge</span></div><small></small><button type="button">Cancel</button>';
-      box.querySelector('button').addEventListener('click', e => { e.stopPropagation(); $('#rsTrStop').click(); });
-      box.addEventListener('keydown', e => e.stopPropagation()); // Enter on Cancel must not open the step page
-    }
-    const home = $('#rsList').hidden ? pg : $('.rs-step[data-s="2"]');
-    if (box.parentNode !== home) home.appendChild(box);
-    box.hidden = !RUNNING[2];
-    if (box.hidden) return;
-    const label = $('#rsPgL').textContent, detail = $('#rsPgD').textContent;
-    let at = 0;
-    if (label.includes('ပျောက်နေတဲ့')) at = 3;
-    else if (label.includes('စာထုတ်နေသည်') || label.includes('ဆက်လုပ်')) at = detail.includes('/') ? 2 : 1;
-    box.querySelectorAll('.rs-stages span').forEach((x, i) => { x.className = i === at ? 'on' : i < at ? 'done' : ''; });
-    box.querySelector('small').textContent = TM.t0[2] ? fmtD(Date.now() - TM.t0[2]) + ' elapsed' : '';
-    box.querySelector('button').hidden = $('#rsTrStop').disabled;
-  }
+
   // ---- phone notification (notification bar) when a step finishes. The page must still be open (it may be in the background). ----
   const STEP_NAMES = { 2: 'Transcription', 3: 'Translation', 4: 'Voice Over', 5: 'Render' };
   async function notifyStep(n) {
@@ -846,7 +828,7 @@
     $$('#rsPage section').forEach(s => { s.hidden = +s.dataset.p !== n; }); syncAll(); if (n === 1) edShow(); else edV.pause(); if (n === 3 && !$('#rsTlManual').hidden) refreshParts(); if (n === 3) { try { refreshRoleParts(); } catch (e) { /* role card not ready yet */ } try { refreshCastParts(); } catch (e) { /* cast card not ready yet */ } } if (n === 5) { subsSync(); subsPanel(); drawPrev(); } xPage(n); stPaint();
   }
   $$('.rs-step').forEach(d => click(d, () => go(+d.dataset.s)));
-  // keep the step cards in step with the progress card (watch only its own parts, not the detail box we add)
+  // keep the step cards in step with the progress card (watch its label, bar and state)
   const stWatch = new MutationObserver(() => stPaint());
   stWatch.observe($('#rsPg'), { attributes: true, attributeFilter: ['class', 'hidden'] });
   stWatch.observe($('#rsBar'), { attributes: true, attributeFilter: ['style'] });
