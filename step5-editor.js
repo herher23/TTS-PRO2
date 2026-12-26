@@ -204,7 +204,7 @@
   // every settings panel opens from its top, not where the last one was scrolled to
   bar.addEventListener('click', () => requestAnimationFrame(() => { $('#rs5R').scrollTop = 0; }));
   // tapping a subtitle in the list brings its text box into view
-  $('#xList').addEventListener('click', () => requestAnimationFrame(() => $('#xSel').scrollIntoView({ block: 'nearest', behavior: 'smooth' })));
+  $('#xList').addEventListener('click', e => { if (e.target.closest('.x-li') && !$('#xList .x-ops')) requestAnimationFrame(() => $('#xSel').scrollIntoView({ block: 'nearest', behavior: 'smooth' })); });
   // the timeline has no width while a settings panel is open: redraw when it comes back
   if (window.ResizeObserver) new ResizeObserver(e => { if (e[0].contentRect.width) window.RS5?.redraw(); }).observe($('#xTl'));
   let file = null;
