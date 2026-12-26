@@ -3949,10 +3949,6 @@
 .x-wave{display:block;height:36px}.x-head{position:absolute;left:50%;top:0;bottom:0;width:2px;margin-left:-1px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.45);z-index:5;pointer-events:none}
 .x-tools{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.x-tools>div{display:flex;flex-direction:column;align-items:center;gap:3px;padding:9px 2px;border-radius:12px;background:var(--card);border:1px solid var(--line);font-size:11.5px;font-weight:600;color:var(--ink);cursor:pointer;text-align:center}.x-tools>div i{font-size:15px;color:var(--b1)}.x-tools>div.dg i{color:#e5322d}
 .x-list{max-height:34vh;overflow:auto;display:flex;flex-direction:column;gap:6px}.x-li{display:flex;gap:8px;padding:8px;border-radius:12px;background:var(--tint);border:1px solid var(--line);font-size:13px;color:var(--ink);cursor:pointer}.x-li.on{border-color:var(--b2);box-shadow:0 0 0 1px var(--b2)}.x-li b{flex:none;min-width:64px;color:var(--mute);font-size:11.5px}
-.x-ops{flex:none;display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:12px;background:var(--card);border:1px solid var(--b2)}
-.x-ops button{min-height:38px;padding:6px 4px;border-radius:10px;border:1px solid var(--line);background:var(--tint);color:var(--ink);font-size:12px;font-weight:700;cursor:pointer}.x-ops button:disabled{opacity:.4}
-.x-ops .x-om-row{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:var(--ink)}.x-om-row span{margin-right:auto}.x-ops .x-om-row button{min-width:84px}.x-ops .x-om-row button.on{background:var(--grad);color:#fff;border-color:transparent}
-.x-ops textarea{width:100%;font-size:15px;line-height:1.7}.x-ops [hidden]{display:none}.x-ops small{font-size:11px;color:var(--mute)}.x-ob{display:grid;grid-template-columns:1fr 1.3fr 1.5fr;gap:6px}.x-om{margin:0;font-size:12px;color:var(--ink)}.x-om:empty{display:none}
 #xRawD summary{cursor:pointer;font-weight:700;font-size:13px;color:var(--ink);padding:6px 0}#xRaw{font:12px/1.5 ui-monospace,monospace}`;
     document.head.appendChild(st);
     const wrap = document.createElement('div'); wrap.id = 'rs5R';
@@ -4016,7 +4012,7 @@
     const tl = $('#xTl'), C = $('#xC'), esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const total = () => { vplan(); const P = ST.plan[ST.plan.length - 1], Q = ST.cues[ST.cues.length - 1]; return Math.max(ST.mixed ? ST.mixed.duration : 0, Q ? Q.b : 0, P ? P.o + P.len : 0, 1); };
     const half = () => Math.max(40, Math.round(tl.clientWidth / 2));
-    const msg = t => { $('#xMsg').textContent = t || ''; opMsg.textContent = t || ''; };
+    const msg = t => { $('#xMsg').textContent = t || ''; };
     const dirty = () => { if (window.History2) History2.recapDirty(); };
     const push = () => { X.undo.push(JSON.stringify(ST.cues)); if (X.undo.length > 60) X.undo.shift(); };
     const cueAt = t => ST.cues.findIndex(c => t >= c.a && t < c.b);
@@ -4051,44 +4047,8 @@
       if (hs[0]) hs[0].style.left = (c.a * X.zoom - 11) + 'px'; if (hs[1]) hs[1].style.left = (c.b * X.zoom - 11) + 'px'; fields();
     }
     function fields() { const c = ST.cues[X.sel]; if (!c) return; if (document.activeElement !== $('#xA')) $('#xA').value = c.a.toFixed(2); if (document.activeElement !== $('#xB')) $('#xB').value = c.b.toFixed(2); }
-    // ---- tools under the selected line in the list: Split (Auto / Manual), Merge Upward, Merge Downward ----
-    const ops = document.createElement('div'); ops.className = 'x-ops';
-    ops.innerHTML = `<div class="x-om-row" role="group" aria-label="Split ပုံစံ"><span>Split ပုံစံ</span><button type="button" data-sm="auto">Auto</button><button type="button" data-sm="manual">Manual</button></div>
-      <textarea class="rs-in" rows="2" spellcheck="false" aria-label="ခွဲမယ့်နေရာ"></textarea><small>ခွဲချင်တဲ့နေရာကို တစ်ချက်ထိပြီး Split နှိပ်ပါ</small>
-      <div class="x-ob"><button type="button" data-op="split"><i class="fa-solid fa-scissors"></i> Split</button><button type="button" data-op="up"><i class="fa-solid fa-arrow-up"></i> Merge Upward</button><button type="button" data-op="down"><i class="fa-solid fa-arrow-down"></i> Merge Downward</button></div>
-      <p class="x-om" role="status"></p>`;
-    const opTxt = ops.querySelector('textarea'), opHint = ops.querySelector('small'), opMsg = ops.querySelector('.x-om');
-    const opBtn = k => ops.querySelector('[data-op="' + k + '"]');
-    let splitMode = safeLsGet('rs_split_mode') === 'manual' ? 'manual' : 'auto', opFor = null;
-    function paintMode() {
-      ops.querySelectorAll('[data-sm]').forEach(b => { const on = b.dataset.sm === splitMode; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
-      opTxt.hidden = opHint.hidden = splitMode !== 'manual';
-    }
-    paintMode();
-    function placeOps() {
-      const c = ST.cues[X.sel], row = $('#xList').querySelector('.x-li.on');
-      if (!c || !row || X.playing) { ops.remove(); return; }
-      if (row.nextSibling !== ops) row.after(ops);
-      if (opFor !== c) { opFor = c; opMsg.textContent = ''; }
-      opTxt.dataset.i = X.sel;
-      if (opTxt.value !== c.text) opTxt.value = c.text;
-      opBtn('up').disabled = X.sel <= 0; opBtn('down').disabled = X.sel >= ST.cues.length - 1;
-    }
-    // scroll so the tools are fully above the bottom icon bar and the round menu button
-    function reveal() {
-      if (!ops.isConnected) return;
-      const L = $('#xList'), row = L.querySelector('.x-li.on');
-      if (row) { const over = ops.getBoundingClientRect().bottom - L.getBoundingClientRect().bottom; if (over > 0) L.scrollTop += Math.min(over, row.getBoundingClientRect().top - L.getBoundingClientRect().top); }
-      let limit = window.innerHeight;
-      [sec.querySelector('.rs-ibar'), document.getElementById('appMenuFab')].forEach(n => { const r = n && n.getBoundingClientRect(); if (r && r.height && r.top > window.innerHeight / 2) limit = Math.min(limit, r.top); });
-      const over = ops.getBoundingClientRect().bottom + 8 - limit, box = $('#rs5E'); if (over <= 0) return;
-      const before = box.scrollTop; box.scrollTop += over; const left = over - (box.scrollTop - before); if (left > 0) window.scrollBy(0, left);
-    }
     function list() {
-      // the phone keyboard resizes the page: don't rebuild the list under the box being tapped
-      if (document.activeElement === opTxt && ops.isConnected && opTxt.dataset.i === String(X.sel)) return;
       $('#xList').innerHTML = ST.cues.length ? ST.cues.map((c, i) => `<div class="x-li${i === X.sel ? ' on' : ''}" data-i="${i}"><b>${f1(c.a)}</b><span>${esc(c.text)}</span></div>`).join('') : '';
-      placeOps();
     }
     function draw() {
       const T = total(), z = X.zoom, W = Math.ceil(T * z); C.style.width = W + 'px'; $('#xSpL').style.width = $('#xSpR').style.width = half() + 'px';
@@ -4099,8 +4059,8 @@
     }
     function select(i, jump) {
       X.sel = i; const c = ST.cues[i]; $('#xSel').hidden = !c;
-      C.querySelectorAll('.x-cue').forEach(n => n.classList.toggle('on', +n.dataset.i === i)); handles(); $('#xList').querySelectorAll('.x-li').forEach(n => n.classList.toggle('on', +n.dataset.i === i)); placeOps();
-      if (c) { if (document.activeElement !== $('#xTxt')) $('#xTxt').value = c.text; fields(); const L = $('#xList'), row = L.querySelector('.x-li.on'); if (row && !X.playing) { const a = L.getBoundingClientRect(), b = row.getBoundingClientRect(); const low = ops.isConnected ? ops.getBoundingClientRect().bottom : b.bottom; if (b.top < a.top) L.scrollTop -= a.top - b.top; else if (low > a.bottom) L.scrollTop += Math.min(low - a.bottom, b.top - a.top); } }
+      C.querySelectorAll('.x-cue').forEach(n => n.classList.toggle('on', +n.dataset.i === i)); handles(); $('#xList').querySelectorAll('.x-li').forEach(n => n.classList.toggle('on', +n.dataset.i === i));
+      if (c) { if (document.activeElement !== $('#xTxt')) $('#xTxt').value = c.text; fields(); const L = $('#xList'), row = L.querySelector('.x-li.on'); if (row && !X.playing) { const a = L.getBoundingClientRect(), b = row.getBoundingClientRect(); if (b.top < a.top) L.scrollTop -= a.top - b.top; else if (b.bottom > a.bottom) L.scrollTop += b.bottom - a.bottom; } }
       if (c && jump) { X.t = c.a + 0.01; scrollTo(X.t); xTime(); seekPrev(X.t); }
     }
     const redo = i => { ST.cues.sort((p, q) => p.a - q.a); draw(); select(i, false); seekPrev(X.t); dirty(); };
@@ -4115,7 +4075,7 @@
     C.addEventListener('click', e => { const n = e.target.closest('.x-cue'); if (n) select(+n.dataset.i, true); });
     $('#xList').addEventListener('click', e => {
       const n = e.target.closest('.x-li'); if (!n) return; if (X.playing) stop(); select(+n.dataset.i, true);
-      requestAnimationFrame(() => { if (ops.isConnected) return reveal(); const r = $('#xSel').getBoundingClientRect(); if (r.top < dock.getBoundingClientRect().bottom || r.bottom > window.innerHeight - 100) underDock($('#xSel')); });
+      requestAnimationFrame(() => { const r = $('#xSel').getBoundingClientRect(); if (r.top < dock.getBoundingClientRect().bottom || r.bottom > window.innerHeight - 100) underDock($('#xSel')); });
     });
 
     // ---- drag the two handles of the selected subtitle ----
@@ -4138,46 +4098,6 @@
       if (X.t - c.a < 0.2 || c.b - X.t < 0.2) return msg('⚠ အစ/အဆုံးနဲ့ နီးလွန်းလို့ မခွဲနိုင်ပါ');
       push(); const [s1, s2] = splitText(c.text, (X.t - c.a) / (c.b - c.a)), t = X.t; ST.cues.splice(i, 1, { a: c.a, b: t, text: s1 }, { a: t, b: c.b, text: s2 }); redo(i + 1); msg(s2 ? '✓ Split လုပ်ပြီး' : '✓ Split လုပ်ပြီး — ဒုတိယအပိုင်းကို စာရိုက်ထည့်ပါ');
     });
-    // a place where text may be cut: never inside a Burmese syllable (or an emoji)
-    const cutOk = (s, k) => !(s[k - 1] === '\u1039' || /[\uD800-\uDBFF]/.test(s[k - 1]) || /^[\u102B-\u103E\u1056-\u1059]/.test(s.slice(k)) || /^[\u1000-\u1021]\u1037?[\u103A\u1039]/.test(s.slice(k)));
-    const snap = (s, k) => { for (let d = 0; d < s.length; d++) for (const j of [k - d, k + d]) if (j > 0 && j < s.length && cutOk(s, j)) return j; return 0; };
-    // Auto: punctuation or space nearest the middle, otherwise the syllable edge nearest the middle
-    const autoCut = s => {
-      const mid = s.length / 2, near = re => [...s.matchAll(re)].map(m => m.index + m[0].length).filter(k => k > s.length * 0.25 && k < s.length * 0.75).sort((p, q) => Math.abs(p - mid) - Math.abs(q - mid))[0];
-      return near(/[။၊,.!?…，。！？]+\s*/g) || near(/\s+/g) || snap(s, Math.round(mid));
-    };
-    function splitRow() {
-      const i = X.sel, c = ST.cues[i]; if (!c) return;
-      const manual = splitMode === 'manual', s = c.text;
-      if (c.b - c.a < 0.4) return msg('⚠ စာတန်းအချိန် တိုလွန်းလို့ မခွဲနိုင်ပါ');
-      let k;
-      if (manual) {
-        const at = opTxt.selectionStart;
-        if (at <= 0 || at >= s.length) return msg('⚠ အပေါ်ကွက်ထဲမှာ ခွဲချင်တဲ့နေရာကို အရင်ထိပါ');
-        k = snap(s, at);
-      } else k = autoCut(s);
-      const s1 = s.slice(0, k).trim(), s2 = s.slice(k).trim();
-      if (!k || !s1 || !s2) return msg('⚠ ခွဲလို့ရတဲ့ နေရာ မရှိပါ');
-      // Manual: the playhead time when it is inside this line; otherwise (and in Auto) by text length
-      const t = manual && X.t - c.a >= 0.2 && c.b - X.t >= 0.2 ? X.t : clamp(c.a + (c.b - c.a) * s1.length / (s1.length + s2.length), c.a + 0.2, c.b - 0.2);
-      opTxt.blur(); push(); ST.cues.splice(i, 1, { ...c, b: t, text: s1 }, { ...c, a: t, text: s2 }); redo(i); msg('✓ Split လုပ်ပြီး');
-    }
-    function mergeRows(i) { // line i and line i + 1 become one
-      const c = ST.cues[i], n = ST.cues[i + 1]; if (!c || !n) return msg('⚠ ပေါင်းဖို့ စာတန်း မရှိပါ');
-      opTxt.blur(); push(); c.b = n.b; c.text = (c.text + ' ' + n.text).trim(); ST.cues.splice(i + 1, 1); redo(i); select(i, true);
-    }
-    ops.addEventListener('click', e => {
-      const b = e.target.closest('button'); if (!b) return;
-      if (X.playing) stop();
-      if (b.dataset.sm) { splitMode = b.dataset.sm; try { localStorage.setItem('rs_split_mode', splitMode); } catch (err) { /* storage blocked */ } paintMode(); msg(''); reveal(); return; }
-      if (b.dataset.op === 'split') return splitRow();
-      const up = b.dataset.op === 'up'; mergeRows(up ? X.sel - 1 : X.sel); msg(up ? '✓ အပေါ်စာတန်းနဲ့ ပေါင်းပြီး' : '✓ အောက်စာတန်းနဲ့ ပေါင်းပြီး');
-    });
-    opTxt.addEventListener('focus', () => { X.tp = false; });
-    opTxt.addEventListener('input', () => {
-      const c = ST.cues[X.sel]; if (!c) return; if (!X.tp) { push(); X.tp = true; } c.text = opTxt.value; $('#xTxt').value = c.text;
-      const n = C.querySelector('.x-cue.on'); if (n) n.textContent = c.text; const r = $('#xList').querySelector('.x-li.on span'); if (r) r.textContent = c.text; drawPrev(); dirty();
-    });
     click($('#xMerge'), () => {
       const i = X.sel >= 0 ? X.sel : cueAt(X.t), c = ST.cues[i], n = ST.cues[i + 1]; if (!c || !n) return msg('⚠ ပေါင်းဖို့ နောက်စာတန်း မရှိပါ');
       push(); c.b = n.b; c.text = (c.text + ' ' + n.text).trim(); ST.cues.splice(i + 1, 1); redo(i); msg('✓ နောက်စာတန်းနဲ့ ပေါင်းပြီး');
@@ -4192,7 +4112,7 @@
     click($('#xUndo'), () => { const p = X.undo.pop(); if (!p) return msg('Undo လုပ်စရာ မရှိပါ'); ST.cues.length = 0; ST.cues.push(...JSON.parse(p)); X.sel = Math.min(X.sel, ST.cues.length - 1); redo(X.sel); msg('✓ Undo'); });
     $('#xTxt').addEventListener('focus', () => { X.tp = false; });
     $('#xTxt').addEventListener('input', e => {
-      const c = ST.cues[X.sel]; if (!c) return; if (!X.tp) { push(); X.tp = true; } c.text = e.target.value; opTxt.value = c.text;
+      const c = ST.cues[X.sel]; if (!c) return; if (!X.tp) { push(); X.tp = true; } c.text = e.target.value;
       const n = C.querySelector('.x-cue.on'); if (n) n.textContent = c.text; const r = $('#xList').querySelector('.x-li.on span'); if (r) r.textContent = c.text; drawPrev(); dirty();
     });
     const setAB = (k, v) => {
@@ -4226,7 +4146,7 @@
 
     // ---- play: the voice-over drives the clock, the video follows the plan (like the final render) ----
     function stop() {
-      X.playing = false; cancelAnimationFrame(X.raf); if (X.A) X.A.pause(); if (!pv.paused) pv.pause(); pv.muted = true; setIc('play'); placeOps(); }
+      X.playing = false; cancelAnimationFrame(X.raf); if (X.A) X.A.pause(); if (!pv.paused) pv.pause(); pv.muted = true; setIc('play'); }
     function loopV() {
       if (!X.playing) return; if (!gapFix(pv)) return stop();
       const t = clamp(s2e(pv.currentTime), 0, total()); X.t = t; scrollTo(t); xTime(); const c = cueAt(t); if (c >= 0 && c !== X.sel) select(c, false);
@@ -4234,7 +4154,7 @@
     }
     function playVideo() {
       vplan(); const t = X.t >= total() - 0.05 ? 0 : X.t; pv.muted = false; pv.playbackRate = 1; pv.currentTime = e2s(t);
-      pv.play().then(() => { X.playing = true; setIc('pause'); placeOps(); loopV(); }).catch(err => { pv.muted = true; msg('⚠ Play မရပါ: ' + err.message); });
+      pv.play().then(() => { X.playing = true; setIc('pause'); loopV(); }).catch(err => { pv.muted = true; msg('⚠ Play မရပါ: ' + err.message); });
     }
     function loop() {
       if (!X.playing) return; const t = X.A.currentTime; X.t = t; scrollTo(t); xTime(); const i = planIdx(t), c = cueAt(t); if (c >= 0 && c !== X.sel) select(c, false);
@@ -4244,7 +4164,7 @@
     click($('#xPlay'), () => {
       if (X.playing) return stop(); if (!ST.file) return msg('⚠ ဗီဒီယို အရင်ရွေးပါ — Video import ကို နှိပ်ပါ'); if (noVo()) return playVideo(); if (!ST.voUrl) return msg('⚠ Voice Over (Step 4) အရင်လုပ်ပါ');
       if (!X.A) { X.A = new Audio(); X.A.preload = 'auto'; } if (X.A._u !== ST.voUrl) { X.A.src = ST.voUrl; X.A._u = ST.voUrl; }
-      X.A.currentTime = X.t >= total() - 0.05 ? 0 : X.t; X.A.play().then(() => { X.playing = true; setIc('pause'); placeOps(); loop(); }).catch(err => msg('⚠ Play မရပါ: ' + err.message));
+      X.A.currentTime = X.t >= total() - 0.05 ? 0 : X.t; X.A.play().then(() => { X.playing = true; setIc('pause'); loop(); }).catch(err => msg('⚠ Play မရပါ: ' + err.message));
     });
     const zoom = f => { X.zoom = clamp(X.zoom * f, 12, 400); draw(); scrollTo(X.t); };
     click($('#xZi'), () => zoom(1.5)); click($('#xZo'), () => zoom(1 / 1.5));

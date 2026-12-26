@@ -43,9 +43,6 @@ html body #rsPage section.ed5 :is(.rs-ibar i,.rs-pc button,.ed5-top button){back
 html body #rsPage section.ed5 .ed5-top .ed5-x{background:#19c3cf!important;color:#061a1c!important}
 html body #rsPage section.ed5 :is(.x-seg>.on,.rs-panel button.on){background:#3a3a3a!important;color:#19c3cf!important}
 
-html body #rsPage section.ed5 .x-ops button.on{background:#19c3cf!important;color:#061a1c!important}
-.rs section.ed5 #rs5E .x-ops button i{margin-right:2px}
-
 /* larger preview */
 html body #rsPage section.ed5.ed5{border-radius:0!important;margin:0 auto!important;width:100%}
 html body #rsPage section.ed5 .rs-dock.rs-dock{margin:0!important;padding:0!important;border-radius:0!important}
