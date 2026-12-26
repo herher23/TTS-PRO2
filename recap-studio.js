@@ -90,7 +90,7 @@
     <video id="rsInV" controls playsinline hidden></video>
     <div class="rs-mt rs-modebar" id="rsModeBar"><span role="button" tabindex="0" data-md="recap">AI Recap</span><span role="button" tabindex="0" data-md="subs">Subtitles</span></div>
     <p class="rs-note" id="rsModeNote" style="display:none"></p>
-    <div class="rs-steps2">${STEPS.map((n, i) => `<div class="rs-step" data-s="${i + 1}" tabindex="0"><span class="rs-ck">${i + 1}</span><div class="rs-st"><b>${n}</b><small></small></div><span class="rs-tp" hidden><i class="fa-solid fa-clock"></i><em></em></span><span class="rs-badge">Pending</span></div>`).join('')}</div>
+    <div class="rs-steps2">${STEPS.map((n, i) => `<div class="rs-step" data-s="${i + 1}" tabindex="0"><span class="rs-ck">${i + 1}</span><div class="rs-st"><b>${n}</b><small></small></div><span class="rs-tp" hidden><i class="fa-solid fa-clock"></i><em></em></span><span class="rs-badge">Pending</span><div class="rs-chiprow" hidden></div><div class="rs-sp" hidden><span class="rs-spbar"><i></i></span><em></em></div></div>`).join('')}</div>
   </div>
   <div id="rsPage" hidden>
     <div class="rs-ph"><div id="rsBack" class="rs-back" tabindex="0"><i class="fa-solid fa-arrow-left"></i></div><b id="rsPT"></b></div>
@@ -442,7 +442,8 @@
     });
     const sm = el.querySelector('.rs-step[data-s="5"] small'); if (sm) sm.textContent = tmTotal(); // total time, written under the Render title
   };
-  const tmTick = () => { tmPaint(); if (!Object.keys(TM.t0).length) { clearInterval(TM.iv); TM.iv = 0; } };
+  const RUNNING = {}; // step number -> jobs running for that step
+  const tmTick = () => { tmPaint(); stPaint(); if (!Object.keys(TM.t0).length) { clearInterval(TM.iv); TM.iv = 0; } };
   const tmStart = n => { TM.t0[n] = Date.now(); if (!TM.iv) TM.iv = setInterval(tmTick, 1000); tmPaint(); };
   const tmDone = n => { if (!TM.t0[n]) return; TM.v[TM_KEY[n]] = Date.now() - TM.t0[n]; delete TM.t0[n]; tmPaint(); };
   const tmAbort = n => { if (TM.t0[n]) { delete TM.t0[n]; tmPaint(); } };
@@ -507,13 +508,16 @@
     bgStopT = setTimeout(() => { if (bgAudio) bgAudio.pause(); }, 15000);
   }
   const run = (id, fn) => $(id).addEventListener('click', async e => {
-    const b = e.currentTarget, use = pgUse, tn = TM_RUN[id]; b.disabled = true; pgBusy++; if (tn) tmStart(tn); const bg = BG_RUN.includes(id); if (bg) bgStart();
+    const b = e.currentTarget, use = pgUse, tn = TM_RUN[id]; b.disabled = true; pgBusy++; if (tn) tmStart(tn);
+    const sn = tn || { '#rsTrResume': 2, '#rsTrRetry': 2, '#rsTlRetry': 3 }[id];
+    if (sn) { RUNNING[sn] = (RUNNING[sn] || 0) + 1; stPaint(); } const bg = BG_RUN.includes(id); if (bg) bgStart();
     try { await fn(); } catch (err) {
       log('✗ ' + ((err && err.message) || err));
       if (pgUse === use) { setTxt('#rsPgL', 'အလုပ် မပြီးပါ'); setTxt('#rsPgN', ''); $('#rsBar').style.width = '0%'; } // don't show the error under an older job's name
       failBar();
     } finally {
-      b.disabled = false; pgBusy--; if (tn) tmAbort(tn); if (bg) bgEnd();
+      b.disabled = false; pgBusy--; if (tn) tmAbort(tn);
+      if (sn) { RUNNING[sn]--; refreshList(); } if (bg) bgEnd();
       const c = $('#rsPg').classList;
       // finished, stopped or ended early: hide soon. A job that never touched the card leaves a still-moving bar alone.
       if (!pgBusy && !$('#rsPg').hidden && !c.contains('err') && (pgUse !== use || !c.contains('busy'))) pgLater(c.contains('full') ? 2500 : 3500);
@@ -761,6 +765,60 @@
     showQEst(); keepUI();
     const info = Object.assign({ 1: ST.file ? `${fmtT(ST.dur)} · ${ST.w}×${ST.h}` : 'ဗီဒီယို မရွေးရသေးပါ', 2: ST.subs.length ? ST.subs.length + ' segments' : '', 3: ST.subs.some(s => s.translatedText) ? targetLangSelect.value : '', 4: ST.mixed ? fmtT(ST.mixed.duration) : '', 5: tmTotal() }, extra);
     $$('.rs-step').forEach((d, i) => { const n = i + 1, ok = ST.done[n]; d.classList.toggle('ok', !!ok); d.querySelector('small').textContent = info[n] || ''; d.querySelector('.rs-badge').textContent = ok ? 'Completed' : 'Pending'; d.querySelector('.rs-ck').innerHTML = ok ? '<i class="fa-solid fa-check"></i>' : n; });
+    stPaint();
+  }
+  // ---- step cards: Completed / In Progress / Locked, progress bar inside the running card ----
+  function stPaint() {
+    const pg = $('#rsPg');
+    if (!pg) return;
+    const live = !pg.hidden && !['busy', 'full', 'err'].some(c => pg.classList.contains(c));
+    const width = live ? $('#rsBar').style.width : '';
+    const detail = pg.hidden ? '' : ($('#rsPgD').textContent || $('#rsPgL').textContent);
+    let prevDone = true;
+    $$('.rs-step').forEach((d, i) => {
+      const n = i + 1, run = !!RUNNING[n], ok = !!ST.done[n] && !run, lock = !ok && !run && !prevDone;
+      d.classList.toggle('ok', ok);
+      d.classList.toggle('run', run);
+      d.classList.toggle('lock', lock);
+      d.classList.toggle('prevok', n > 1 && prevDone);
+      d.querySelector('.rs-badge').textContent = ok ? 'Completed' : run ? 'In Progress' : lock ? 'Locked' : 'Pending';
+      d.querySelector('.rs-ck').innerHTML = ok ? '<i class="fa-solid fa-check"></i>' : lock ? '<i class="fa-solid fa-lock"></i>' : String(n);
+      const sp = d.querySelector('.rs-sp');
+      sp.hidden = !run;
+      if (run) {
+        sp.classList.toggle('busy', !width);
+        sp.querySelector('i').style.width = width;
+        sp.querySelector('em').textContent = (detail || 'လုပ်နေသည်') + (width ? ' · ' + width : '');
+      }
+      if (n === 1) {
+        const chips = d.querySelector('.rs-chiprow');
+        chips.hidden = !ST.file;
+        chips.innerHTML = ST.file ? `<span>${fmtT(ST.dur)}</span><span>${ST.w} × ${ST.h}</span>` : '';
+        d.querySelector('.rs-st small').hidden = !!ST.file;
+      }
+      if (!(SUBS() && n === 4)) prevDone = !!ST.done[n]; // Subtitles mode skips Step 4
+    });
+    stDetail(pg);
+  }
+  // Transcription detail inside the progress card: Extract → Plan → Transcribe → Merge, elapsed time, Cancel
+  function stDetail(pg) {
+    let box = $('#rsPgSt');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'rsPgSt';
+      box.innerHTML = '<div class="rs-stages"><span>Extract</span><span>Plan</span><span>Transcribe</span><span>Merge</span></div><small></small><button type="button">Cancel</button>';
+      box.querySelector('button').addEventListener('click', e => { e.stopPropagation(); $('#rsTrStop').click(); });
+      pg.appendChild(box);
+    }
+    box.hidden = !RUNNING[2];
+    if (box.hidden) return;
+    const label = $('#rsPgL').textContent, detail = $('#rsPgD').textContent;
+    let at = 0;
+    if (label.includes('ပျောက်နေတဲ့')) at = 3;
+    else if (label.includes('စာထုတ်နေသည်') || label.includes('ဆက်လုပ်')) at = detail.includes('/') ? 2 : 1;
+    box.querySelectorAll('.rs-stages span').forEach((x, i) => { x.className = i === at ? 'on' : i < at ? 'done' : ''; });
+    box.querySelector('small').textContent = TM.t0[2] ? fmtD(Date.now() - TM.t0[2]) + ' elapsed' : '';
+    box.querySelector('button').hidden = $('#rsTrStop').disabled;
   }
   // ---- phone notification (notification bar) when a step finishes. The page must still be open (it may be in the background). ----
   const STEP_NAMES = { 2: 'Transcription', 3: 'Translation', 4: 'Voice Over', 5: 'Render' };
@@ -784,6 +842,11 @@
     $$('#rsPage section').forEach(s => { s.hidden = +s.dataset.p !== n; }); syncAll(); if (n === 1) edShow(); else edV.pause(); if (n === 3 && !$('#rsTlManual').hidden) refreshParts(); if (n === 3) { try { refreshRoleParts(); } catch (e) { /* role card not ready yet */ } try { refreshCastParts(); } catch (e) { /* cast card not ready yet */ } } if (n === 5) { subsSync(); subsPanel(); drawPrev(); } xPage(n);
   }
   $$('.rs-step').forEach(d => click(d, () => go(+d.dataset.s)));
+  // keep the step cards in step with the progress card (watch only its own parts, not the detail box we add)
+  const stWatch = new MutationObserver(() => stPaint());
+  stWatch.observe($('#rsPg'), { attributes: true, attributeFilter: ['class', 'hidden'] });
+  stWatch.observe($('#rsBar'), { attributes: true, attributeFilter: ['style'] });
+  ['#rsPgL', '#rsPgD'].forEach(id => stWatch.observe($(id), { childList: true, characterData: true, subtree: true }));
   // "Next" button at the bottom of every step page: 1→2, 2→3, 3→4, 4→5; the last page goes back to the step list
   $$('#rsPage section[data-p]').forEach(sec => {
     const n = +sec.dataset.p, b = document.createElement('button'); b.type = 'button'; b.className = 'rs-btn rs-next';

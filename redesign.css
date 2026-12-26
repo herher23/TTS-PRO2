@@ -788,3 +788,36 @@ html[data-theme] #appMenu .nm-combine .nm-cb-new{position:absolute;top:-9px;righ
   html body section[data-p="5"] .rs-panels .lk-row:has(input[type=range]){min-height:44px;margin-top:2px;margin-bottom:2px;padding:4px 10px}
   html body section[data-p="5"] .rs-panels input[type=range][type=range]{height:34px!important}
 }
+
+/* ===== Step cards like the reference recording: dark card, connector line, ring + progress bar ===== */
+html[data-theme] body .rs .rs-steps2 .rs-step.rs-step { position: relative; border: 1px solid #29292f; border-radius: 18px; padding: 14px; background: #17171b; box-shadow: none; color: #fff; }
+html[data-theme] body .rs .rs-steps2 .rs-step + .rs-step::before { content: ""; position: absolute; left: 36px; bottom: 100%; width: 2px; height: 15px; background: #34343a; }
+html[data-theme] body .rs .rs-steps2 .rs-step + .rs-step.prevok::before { background: #e8232f; }
+html[data-theme] body .rs .rs-steps2 .rs-step.run { border-color: #5a2a22; box-shadow: 0 6px 24px rgba(255, 110, 30, .18); }
+html[data-theme] body .rs .rs-steps2 .rs-step .rs-ck { position: relative; width: 46px; height: 46px; font-size: 17px; border: 0; background: #222228; color: #8a8a92; box-shadow: none; }
+html[data-theme] body .rs .rs-steps2 .rs-step.ok .rs-ck { background: linear-gradient(135deg, #e8102e, #ff7a29); color: #fff; box-shadow: none; }
+html[data-theme] body .rs .rs-steps2 .rs-step.run .rs-ck { background: #24161a; color: #ff5a48; }
+html[data-theme] body .rs .rs-steps2 .rs-step.run .rs-ck::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 3px solid #4a1f22; border-top-color: #ff4a2a; border-right-color: #ff7a29; animation: rsSpin 1s linear infinite; }
+html[data-theme] body .rs .rs-steps2 .rs-step .rs-st { border-right: 0; }
+html[data-theme] body .rs .rs-steps2 .rs-step .rs-st b { font-size: 17px; color: #fff; }
+html[data-theme] body .rs .rs-steps2 .rs-step.lock .rs-st b { color: #a4a4ac; }
+html[data-theme] body .rs .rs-steps2 .rs-step .rs-badge { padding: 5px 12px; font-size: 12px; border: 1px solid transparent; background: #222228; color: #8a8a92; box-shadow: none; }
+html[data-theme] body .rs .rs-steps2 .rs-step.ok .rs-badge { background: rgba(34, 197, 94, .14); color: #4ade80; border-color: rgba(74, 222, 128, .35); box-shadow: none; }
+html[data-theme] body .rs .rs-steps2 .rs-step.run .rs-badge { background: rgba(70, 110, 255, .16); color: #8fa8ff; border-color: rgba(110, 140, 255, .4); }
+html[data-theme] body .rs .rs-steps2 .rs-step.run .rs-badge::before { content: "● "; }
+html[data-theme] body .rs .rs-steps2 .rs-step .rs-chiprow { grid-column: 1 / -1; grid-row: 3; display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+html[data-theme] body .rs .rs-steps2 .rs-step .rs-chiprow span { padding: 4px 10px; border-radius: 8px; background: #222228; font-size: 12px; color: #c4c4cc; }
+html[data-theme] body .rs .rs-steps2 .rs-step .rs-sp { grid-column: 1 / -1; grid-row: 4; margin-top: 12px; }
+html[data-theme] body .rs .rs-steps2 .rs-step .rs-spbar { display: block; position: relative; height: 5px; border-radius: 5px; overflow: hidden; background: #2a2a31; }
+html[data-theme] body .rs .rs-steps2 .rs-step .rs-spbar i { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 5px; background: linear-gradient(90deg, #e8172c, #ff7a29); transition: width .3s linear; }
+html[data-theme] body .rs .rs-steps2 .rs-step .rs-sp.busy .rs-spbar i { width: 35% !important; animation: rsSlide 1.4s ease-in-out infinite; }
+html[data-theme] body .rs .rs-steps2 .rs-step .rs-sp em { display: block; margin-top: 8px; font-size: 12.5px; font-style: normal; color: #a4a4ac; }
+@keyframes rsSpin { to { transform: rotate(360deg); } }
+@keyframes rsSlide { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
+#rsPgSt { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+#rsPgSt .rs-stages { display: flex; gap: 6px; flex-wrap: wrap; }
+#rsPgSt .rs-stages span { padding: 4px 10px; border-radius: 8px; background: #222228; color: #8a8a92; font-size: 12px; }
+#rsPgSt .rs-stages span.done { background: #16281d; color: #4ade80; }
+#rsPgSt .rs-stages span.on { background: linear-gradient(135deg, #e8102e, #ff7a29); color: #fff; }
+html[data-theme] body #rsPgSt button { padding: 10px; border: 0; border-radius: 12px; font-weight: 700; color: #fff; background: linear-gradient(90deg, #e8102e, #ff7a29); }
+@media (prefers-reduced-motion: reduce) { .rs-step .rs-ck::after, .rs-step .rs-spbar i { animation: none !important; } }
