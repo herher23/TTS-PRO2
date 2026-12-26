@@ -443,11 +443,11 @@
     const sm = el.querySelector('.rs-step[data-s="5"] small'); if (sm) sm.textContent = tmTotal(); // total time, written under the Render title
     spdPaint();
   };
-  // Render speed tag on top of the Render card: video length / render time (×2.0 = a 10 minute video takes 5 minutes)
+  // Small render speed chip in front of the clock on the Render card: video length / render time (×2.0 = a 10 minute video takes 5 minutes)
   function spdPaint() {
     const card = el.querySelector('.rs-step[data-s="5"]'); if (!card) return;
-    let tag = card.querySelector('.rs-spd');
-    if (!tag) { tag = document.createElement('span'); tag.className = 'rs-spd'; card.appendChild(tag); }
+    const pill = card.querySelector('.rs-tp'); let tag = pill.querySelector('.rs-spd');
+    if (!tag) { tag = document.createElement('b'); tag.className = 'rs-spd'; tag.title = 'Render speed'; pill.prepend(tag); }
     let x = null;
     if (TM.t0[5]) { // rendering now
       const label = $('#rsPgL') ? $('#rsPgL').textContent : '', text = $('#rsPgD') ? $('#rsPgD').textContent : '';
@@ -456,7 +456,7 @@
       x = TM.live;
     } else if (TM.v.rn) x = TM.v.rx || (ST.dur ? ST.dur / (TM.v.rn / 1000) : null); // finished
     tag.hidden = !x;
-    if (x) tag.textContent = '⚡ Speed ×' + x.toFixed(1);
+    if (x) tag.textContent = '⚡×' + x.toFixed(1);
   }
   const RUNNING = {}; // step number -> jobs running for that step
   const tmTick = () => { tmPaint(); stPaint(); if (!Object.keys(TM.t0).length) { clearInterval(TM.iv); TM.iv = 0; } };
