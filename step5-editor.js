@@ -113,7 +113,9 @@
     window.RS_OUT = null;
     render.click();
     if (!running()) return;
-    busy.hidden = false;
+    // go to the front page (video preview + step list): the Render card shows the progress, Stop and Pause
+    byId('rsBack').click();
+    window.scrollTo(0, 0);
     // the two buttons mirror the app's own Stop and Pause buttons
     const controls = () => {
       const p = byId('rsFastResume'), can = !p.hidden, held = can && /Resume/.test(p.textContent);

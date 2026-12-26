@@ -773,8 +773,12 @@
     if (!pg) return;
     const onList = !$('#rsList').hidden;
     pg.classList.toggle('in-card', onList && Object.values(RUNNING).some(count => count > 0));
-    // the cards are not on screen (a step page or the render screen): leave them alone so rendering gets the whole phone
-    if (!onList) return;
+    // the video preview on the front page
+    const front = $('#rsInV');
+    // the cards are not on screen (a step page): leave them alone so rendering gets the whole phone
+    if (!onList) { front.pause(); return; }
+    front.hidden = !(ST.file && ST.url && ST.w);
+    if (!front.hidden && front.dataset.src !== ST.url) { front.dataset.src = ST.url; front.preload = 'metadata'; front.src = ST.url + '#t=0.1'; }
     const live = !pg.hidden && !['busy', 'full', 'err'].some(c => pg.classList.contains(c));
     const width = live ? $('#rsBar').style.width : '';
     const stale = pg.hidden || pg.classList.contains('full') || pg.classList.contains('err');
@@ -794,8 +798,10 @@
       if (run) {
         sp.classList.toggle('busy', !width);
         sp.querySelector('i').style.width = width;
-        sp.querySelector('em').textContent = (detail || 'လုပ်နေသည်') + (width ? ' · ' + width : '');
+        const times = n === 5 && extra.match(/\d+(?::\d{2})+ \/ \d+(?::\d{2})+/); // Render: just "video time done / total"
+        sp.querySelector('em').textContent = ((times && times[0]) || detail || 'လုပ်နေသည်') + (width ? ' · ' + width : '');
       }
+      if (n === 5) stControls(d, run);
       if (n === 1) {
         const chips = d.querySelector('.rs-chiprow');
         chips.hidden = !ST.file;
@@ -804,6 +810,27 @@
       }
       if (!(SUBS() && n === 4)) prevDone = !!ST.done[n]; // Subtitles mode skips Step 4
     });
+  }
+  // Stop / Pause inside the Render card: they press the app's own buttons
+  function stControls(card, run) {
+    let box = card.querySelector('.rs-ctl');
+    if (!box) {
+      box = document.createElement('div');
+      box.className = 'rs-ctl';
+      box.innerHTML = '<button type="button" class="rs-cstop">■ Stop</button><button type="button" class="rs-cpause">❚❚ Pause</button>';
+      box.addEventListener('click', e => e.stopPropagation()); // a tap here must not open the step page
+      box.addEventListener('keydown', e => e.stopPropagation());
+      box.querySelector('.rs-cstop').addEventListener('click', () => $('#rsStopR').click());
+      box.querySelector('.rs-cpause').addEventListener('click', () => { $('#rsFastResume').click(); stPaint(); });
+      card.appendChild(box);
+    }
+    box.hidden = !run;
+    if (!run) return;
+    const real = $('#rsFastResume'), pause = box.querySelector('.rs-cpause');
+    const label = !real.hidden && /Resume/.test(real.textContent) ? '▶ Resume' : '❚❚ Pause';
+    box.querySelector('.rs-cstop').disabled = $('#rsStopR').disabled;
+    pause.disabled = real.hidden;
+    if (pause.textContent !== label) pause.textContent = label;
   }
 
   // ---- phone notification (notification bar) when a step finishes. The page must still be open (it may be in the background). ----
@@ -827,7 +854,8 @@
     pgTidy(); $('#rsList').hidden = true; $('#rsPage').hidden = false; $('#rsPT').textContent = `Step ${n} · ${STEPS[n - 1]}`;
     $$('#rsPage section').forEach(s => { s.hidden = +s.dataset.p !== n; }); syncAll(); if (n === 1) edShow(); else edV.pause(); if (n === 3 && !$('#rsTlManual').hidden) refreshParts(); if (n === 3) { try { refreshRoleParts(); } catch (e) { /* role card not ready yet */ } try { refreshCastParts(); } catch (e) { /* cast card not ready yet */ } } if (n === 5) { subsSync(); subsPanel(); drawPrev(); } xPage(n); stPaint();
   }
-  $$('.rs-step').forEach(d => click(d, () => go(+d.dataset.s)));
+  // while a video is rendering the step pages stay closed, so nothing can change the video being made
+  $$('.rs-step').forEach(d => click(d, () => { if (RUNNING[5]) return log('ℹ Render လုပ်နေပါသည် — ပြီးမှ ဝင်ပါ (ရပ်ချင်ရင် Stop)'); go(+d.dataset.s); }));
   // keep the step cards in step with the progress card (watch its label, bar and state)
   const stWatch = new MutationObserver(() => stPaint());
   stWatch.observe($('#rsPg'), { attributes: true, attributeFilter: ['class', 'hidden'] });
