@@ -838,3 +838,5 @@ html body .rs:has(.rs-step.run[data-s="5"]) #rsModeBar { pointer-events: none; o
 html body .rs .rs-steps2 .rs-step .rs-tp .rs-spd { margin-left: -8px; padding: 2px 7px; border-radius: 999px; background: rgba(0, 229, 168, .18); color: #7dffd9; font-size: 11.5px; font-weight: 800; line-height: 1.5; white-space: nowrap; }
 html body .rs .rs-steps2 .rs-step .rs-tp .rs-spd[hidden] { display: none; }
 html body .rs .rs-steps2 .rs-step .rs-tp .rs-ctl:not([hidden]) + .rs-spd { margin-left: 0; }
+/* SRT list: rows that are off screen are not drawn (hundreds of lines made it stutter) */
+html body .x-list .x-li { flex-shrink: 0; content-visibility: auto; contain-intrinsic-size: auto 40px; }

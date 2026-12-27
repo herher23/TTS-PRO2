@@ -2788,11 +2788,13 @@
   const subFont = fs => fontFor(S.subFont, fs);
   const itemFont = (it, fs) => fontFor(it.font || 'def', fs);
   function rrect(g, x, y, w, h, r) { r = Math.min(r, w / 2, h / 2); g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+  if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', () => { if (wrap.c) wrap.c.clear(); }); // a font that arrives later changes the widths
   function wrap(g, text, maxW) {
+    const cache = wrap.c || (wrap.c = new Map()), key = g.font + '|' + maxW + '|' + text, hit = cache.get(key); if (hit) return hit; // measured once per sentence, not on every picture
     const lines = []; let cur = ''; const mk = /[\u102B-\u103E]/;
     for (const ch of text) { const t = cur + ch;
       if (g.measureText(t).width > maxW && cur && !mk.test(ch)) { const sp = cur.lastIndexOf(' '); if (sp > 0) { lines.push(cur.slice(0, sp)); cur = cur.slice(sp + 1) + ch; } else { lines.push(cur); cur = ch; } } else cur = t; }
-    if (cur) lines.push(cur); return lines;
+    if (cur) lines.push(cur); if (cache.size > 2000) cache.clear(); cache.set(key, lines); return lines;
   }
   function bounds(it, W, H, g) {
     let w, h;
@@ -4147,11 +4149,11 @@
       const stp = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600].find(s => s * z >= 70) || 600; let h = ''; for (let t = 0; t <= T; t += stp) h += `<span style="left:${t * z}px">${fmtT(t)}</span>`; $('#xRul').innerHTML = h;
       $('#xSub').innerHTML = ST.cues.map((c, i) => `<div class="x-cue${i === X.sel ? ' on' : ''}" data-i="${i}" style="left:${c.a * z}px;width:${Math.max(2, (c.b - c.a) * z)}px">${esc(c.text)}</div>`).join('');
       $('#xVid').innerHTML = ST.plan.map((p, i) => { const im = window.RS5 && RS5.thumb ? RS5.thumb(srcAt(i, p.o + p.len / 2)) : ''; return `<div class="x-vid" style="left:${p.o * z}px;width:${Math.max(2, p.len * z)}px${im ? `;background-image:url(${im})` : ''}"></div>`; }).join('');
-      wave(W); handles(); list(); xTime();
+      wave(W); handles(); list(); xTime(); cull();
     }
     function select(i, jump) {
       X.sel = i; const c = ST.cues[i]; $('#xSel').hidden = !c;
-      C.querySelectorAll('.x-cue').forEach(n => n.classList.toggle('on', +n.dataset.i === i)); handles(); $('#xList').querySelectorAll('.x-li').forEach(n => n.classList.toggle('on', +n.dataset.i === i));
+      for (const [box, cls] of [[C, '.x-cue'], [$('#xList'), '.x-li']]) { box.querySelectorAll(cls + '.on').forEach(n => n.classList.remove('on')); const n = box.querySelector(cls + '[data-i="' + i + '"]'); if (n) n.classList.add('on'); } handles(); // only the old and the new line are touched
       if (c) { if (document.activeElement !== $('#xTxt')) $('#xTxt').value = c.text; fields(); const L = $('#xList'), row = L.querySelector('.x-li.on'); if (row && !X.playing) { const a = L.getBoundingClientRect(), b = row.getBoundingClientRect(); if (b.top < a.top) L.scrollTop -= a.top - b.top; else if (b.bottom > a.bottom) L.scrollTop += b.bottom - a.bottom; } }
       if (c && jump) { X.t = c.a + 0.01; scrollTo(X.t); xTime(); seekPrev(X.t); }
     }
@@ -4160,6 +4162,15 @@
     // ---- scrolling = scrubbing ----
     // only a real touch / wheel on the timeline pauses playback (a late scroll event on a slow phone must not)
     ['touchstart', 'mousedown', 'wheel'].forEach(n => tl.addEventListener(n, () => { if (X.playing) { stop(); ign = 0; } }, { passive: true }));
+    // Only the timeline pieces near the screen are painted (a 30 minute video has hundreds of them, painting all made editing stutter)
+    function cull() {
+      const w = tl.clientWidth; if (!w) return; const from = tl.scrollLeft - w, to = tl.scrollLeft + w;
+      tl.querySelectorAll('.x-cue, .x-vid').forEach(n => {
+        const left = parseFloat(n.style.left) || 0, show = left <= to && left + (parseFloat(n.style.width) || 0) >= from, v = show ? '' : 'hidden';
+        if (n.style.visibility !== v) n.style.visibility = v;
+      });
+    }
+    tl.addEventListener('scroll', () => { if (!X.cr) X.cr = requestAnimationFrame(() => { X.cr = 0; cull(); }); }, { passive: true });
     tl.addEventListener('scroll', () => {
       if (X.playing || performance.now() < ign || X.drag) return; const t = clamp(tl.scrollLeft / X.zoom, 0, total()); // while playing, the timeline scrolls itself
       X.t = t; xTime(); const i = cueAt(t); if (i >= 0 && i !== X.sel) select(i, false); seekPrev(t);
@@ -4238,20 +4249,25 @@
 
     // ---- play: the voice-over drives the clock, the video follows the plan (like the final render) ----
     function stop() {
-      X.playing = false; cancelAnimationFrame(X.raf); if (X.A) X.A.pause(); if (!pv.paused) pv.pause(); pv.muted = true; setIc('play'); }
+      if (X.playing) { scrollTo(X.t); xTime(); } X.playing = false; cancelAnimationFrame(X.raf); if (X.A) X.A.pause(); if (!pv.paused) pv.pause(); pv.muted = true; setIc('play'); }
+    // While playing, the picture is drawn every frame, but the long timeline is only moved about 8 times a second (moving it every frame made the preview stutter)
+    function followPlay(t) {
+      const now = performance.now(); if (now - (X.ui || 0) < 125) return; X.ui = now;
+      scrollTo(t); xTime(); const c = cueAt(t); if (c >= 0 && c !== X.sel) select(c, false);
+    }
     function loopV() {
       if (!X.playing) return; if (!gapFix(pv)) return stop();
-      const t = clamp(s2e(pv.currentTime), 0, total()); X.t = t; scrollTo(t); xTime(); const c = cueAt(t); if (c >= 0 && c !== X.sel) select(c, false);
-      drawPrev(); if (pv.ended || t >= total() - 0.02) return stop(); X.raf = requestAnimationFrame(loopV);
+      const t = clamp(s2e(pv.currentTime), 0, total()); X.t = t;
+      drawPrev(); followPlay(t); if (pv.ended || t >= total() - 0.02) return stop(); X.raf = requestAnimationFrame(loopV);
     }
     function playVideo() {
       vplan(); const t = X.t >= total() - 0.05 ? 0 : X.t; pv.muted = false; pv.playbackRate = 1; pv.currentTime = e2s(t);
       pv.play().then(() => { X.playing = true; setIc('pause'); loopV(); }).catch(err => { pv.muted = true; msg('⚠ Play မရပါ: ' + err.message); });
     }
     function loop() {
-      if (!X.playing) return; const t = X.A.currentTime; X.t = t; scrollTo(t); xTime(); const i = planIdx(t), c = cueAt(t); if (c >= 0 && c !== X.sel) select(c, false);
+      if (!X.playing) return; const t = X.A.currentTime; X.t = t; const i = planIdx(t);
       if (i >= 0) { X.pi = i; const p = ST.plan[i], sv = srcAt(i, t), rate = clamp((p.vb - p.va) / Math.max(p.len, 1e-6), 0.5, 3); if (Math.abs(pv.currentTime - sv) > 0.4) pv.currentTime = sv; if (pv.playbackRate !== rate) pv.playbackRate = rate; if (pv.paused) pv.play().catch(() => {}); } else if (!pv.paused) pv.pause();
-      drawPrev(); if (X.A.ended || t >= total() - 0.02) return stop(); X.raf = requestAnimationFrame(loop);
+      drawPrev(); followPlay(t); if (X.A.ended || t >= total() - 0.02) return stop(); X.raf = requestAnimationFrame(loop);
     }
     click($('#xPlay'), () => {
       if (X.playing) return stop(); if (!ST.file) return msg('⚠ ဗီဒီယို အရင်ရွေးပါ — Video import ကို နှိပ်ပါ'); if (noVo()) return playVideo(); if (!ST.voUrl) return msg('⚠ Voice Over (Step 4) အရင်လုပ်ပါ');
