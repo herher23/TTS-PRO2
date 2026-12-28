@@ -564,6 +564,13 @@ function setupBackgroundCanvas() {
     let rafId = null;
 
     function drawBg() {
+        // Covered by the Step 5 editor, or a render is working: the picture is not needed, so rest and look again in a second
+        const stopR = document.getElementById('rsStopR');
+        if (document.body.classList.contains('ed5-on') || (stopR && stopR.disabled === false)) {
+            rafId = (reduceMotion || document.hidden) ? null : setTimeout(drawBg, 1000);
+            return;
+        }
+
         ctx.clearRect(0, 0, bgCanvas.width, bgCanvas.height);
 
         for (let i = 0; i < particles.length; i++) {

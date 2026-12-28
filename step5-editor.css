@@ -167,3 +167,6 @@ html body .ed5-sheet .ed5-advrow button{display:flex;width:100%;justify-content:
 html body .ed5-sheet .ed5-advrow button.on{border-color:#19c3cf}
 .ed5-advrow button.on i{color:#19c3cf}
 .ed5-advrow{margin-bottom:8px}
+
+/* the Export button reacts as soon as it is touched */
+html body .ed5-top .ed5-x:active{transform:scale(.93);opacity:.65}

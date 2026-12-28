@@ -84,9 +84,15 @@
     [...opts.flat(), ...audio].forEach(([b, tile]) => { const on = tile.classList.contains('on'); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); b.lastChild.textContent = on ? 'ON' : 'OFF'; });
     sheet.querySelector('small').textContent = [info(), custom && rate.value && rate.value + ' Mbps', ...nums.map(([, current], i) => i ? (current() || 'Auto') + ' fps' : '×' + current()), audio.find(([, t]) => t.classList.contains('on'))?.[1].textContent.trim()].filter(Boolean).join(' · ');
   }
-  exp.onclick = () => {
+  exp.onclick = e => {
+    const tapped = e && e.timeStamp ? e.timeStamp : performance.now();
     pick(document.querySelector('input[name="nmMode"]:checked')?.value || 'start');
     setAdv(false); paintOpts(); sheet.hidden = false;
+    // if the phone was slow to open this sheet, say how long it took (tap → on screen)
+    requestAnimationFrame(() => setTimeout(() => {
+      const ms = performance.now() - tapped;
+      if (ms > 700) sheet.querySelector('small').append(' · ⏱ ' + (ms / 1000).toFixed(1) + ' s ကြာ');
+    }, 0));
   };
   // the app's own floating menu stays on top; choosing a page leaves the editor first
   document.addEventListener('click', e => {
@@ -232,12 +238,11 @@
     if (shots !== list) list.forEach(x => URL.revokeObjectURL(x.src));
     URL.revokeObjectURL(url);
   }
-  (function tick() {
-    requestAnimationFrame(tick);
+  setInterval(function tick() {   // looking for a newly picked video twice a second is enough
     if (!s.classList.contains('ed5')) return;
     const f = document.getElementById('rsFile').files[0];
     if (f && f !== file) { file = f; thumbs(f); }
-  })();
+  }, 500);
 
   // output video + download buttons take the preview's place
   const dock = $('.rs-dock'), prev = $('.rs-prev'), outBox = $('#rsOut');
