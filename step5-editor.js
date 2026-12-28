@@ -208,8 +208,9 @@
   // tapping a subtitle in the list brings its text box into view
   $('#xList').addEventListener('click', () => requestAnimationFrame(() => $('#xSel').scrollIntoView({ block: 'nearest', behavior: 'smooth' })));
   // the timeline has no width while a settings panel is open: redraw when it comes back
-  if (window.ResizeObserver) new ResizeObserver(e => { if (e[0].contentRect.width) window.RS5?.redraw(); }).observe($('#xTl'));
-  let file = null;
+  let tlW = 0;
+  if (window.ResizeObserver) new ResizeObserver(e => { const w = Math.round(e[0].contentRect.width); if (w && w !== tlW) window.RS5?.redraw(); tlW = w; }).observe($('#xTl'));
+  let file = null, shots = [];
   async function thumbs(f) {
     const v = document.createElement('video'), url = URL.createObjectURL(f), list = [];
     const wait = n => new Promise((ok, no) => { v.addEventListener(n, ok, { once: true }); v.onerror = no; });
@@ -219,13 +220,16 @@
       for (let i = 0; i < 12 && f === file && isFinite(v.duration); i++) {
         const t = v.duration * (i + 0.5) / 12, p = wait('seeked'); v.currentTime = t; await p;
         const c = document.createElement('canvas'); c.width = 96; c.height = 72;
-        c.getContext('2d').drawImage(v, 0, 0, 96, 72); list.push({ t, src: c.toDataURL('image/jpeg', 0.6) });
+        c.getContext('2d').drawImage(v, 0, 0, 96, 72);
+        const pic = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.6)); if (pic) list.push({ t, src: URL.createObjectURL(pic) });
       }
       if (f === file && list.length && window.RS5) {
         window.RS5.thumb = t => list.reduce((a, b) => Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a).src;
         window.RS5.redraw();
+        shots.forEach(x => URL.revokeObjectURL(x.src)); shots = list;
       }
     } catch (e) { console.warn('thumbnail', e); }
+    if (shots !== list) list.forEach(x => URL.revokeObjectURL(x.src));
     URL.revokeObjectURL(url);
   }
   (function tick() {

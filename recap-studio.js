@@ -2788,13 +2788,11 @@
   const subFont = fs => fontFor(S.subFont, fs);
   const itemFont = (it, fs) => fontFor(it.font || 'def', fs);
   function rrect(g, x, y, w, h, r) { r = Math.min(r, w / 2, h / 2); g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
-  if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', () => { if (wrap.c) wrap.c.clear(); }); // a font that arrives later changes the widths
   function wrap(g, text, maxW) {
-    const cache = wrap.c || (wrap.c = new Map()), key = g.font + '|' + maxW + '|' + text, hit = cache.get(key); if (hit) return hit; // measured once per sentence, not on every picture
     const lines = []; let cur = ''; const mk = /[\u102B-\u103E]/;
     for (const ch of text) { const t = cur + ch;
       if (g.measureText(t).width > maxW && cur && !mk.test(ch)) { const sp = cur.lastIndexOf(' '); if (sp > 0) { lines.push(cur.slice(0, sp)); cur = cur.slice(sp + 1) + ch; } else { lines.push(cur); cur = ch; } } else cur = t; }
-    if (cur) lines.push(cur); if (cache.size > 2000) cache.clear(); cache.set(key, lines); return lines;
+    if (cur) lines.push(cur); return lines;
   }
   function bounds(it, W, H, g) {
     let w, h;
@@ -3463,6 +3461,7 @@
       if (S.la !== '1' && LA.prev && !LA.prev.paused) LA.prev.pause();
       if (S.fbV === 'none') { for (const k in fbvPrev) if (!fbvPrev[k].paused) fbvPrev[k].pause(); return; }
       if (!pv.paused || pv.seeking || document.hidden || $('#rsPage').hidden || !$('#rsStopR').disabled) return;
+      const ae = document.activeElement; if (ae && (ae.tagName === 'TEXTAREA' || (ae.tagName === 'INPUT' && ae.type === 'text'))) return;
       drawPrev();
     } catch (err) { /* next tick */ }
   }, 100);
@@ -4113,6 +4112,7 @@
     const f1 = t => fmtT(t) + '.' + Math.floor((t % 1) * 10);
     const setIc = n => { $('#xPlay').innerHTML = '<i class="fa-solid fa-' + n + '"></i>'; };
     const xTime = () => { $('#xTime').textContent = f1(X.t) + ' / ' + fmtT(total()); };
+    let drawnW = 0, txtRaf = 0;
     let ign = 0; const scrollTo = t => { ign = performance.now() + 150; tl.scrollLeft = t * X.zoom; };
 
     // output time -> which video piece is on screen (plan) -> source time of the video
@@ -4121,13 +4121,14 @@
     function seekPrev(t) {
       X.t = t; let i = planIdx(t);
       if (i < 0) for (let k = ST.plan.length - 1; k >= 0; k--) if (ST.plan[k].o <= t) { i = k; t = ST.plan[k].o + ST.plan[k].len - 0.001; break; }
-      if (i >= 0) { X.pi = i; const sv = srcAt(i, t); if (Math.abs(pv.currentTime - sv) > 0.02) { pv.currentTime = sv; return; } }
-      drawPrev();
+      if (i >= 0) { X.pi = i; const sv = srcAt(i, t); if (Math.abs(pv.currentTime - sv) > 0.02) { if (pv.seeking) { X.want = sv; return; } X.want = null; pv.currentTime = sv; return; } }
+      X.want = null; drawPrev();
     }
+    pv.addEventListener('seeked', () => { const v = X.want; X.want = null; if (v != null && X.on && !X.playing && Math.abs(pv.currentTime - v) > 0.02) pv.currentTime = v; });
 
     // ---- drawing the timeline ----
     function wave(W) {
-      const cv = $('#xWave'), g = cv.getContext('2d'), cw = Math.min(W, 6000), h = 36; cv.width = cw; cv.height = h; cv.style.width = W + 'px'; g.clearRect(0, 0, cw, h);
+      const cv = $('#xWave'), g = cv.getContext('2d'), cw = Math.min(W, 6000), h = 36; cv.style.width = W + 'px'; if (cv._audio === ST.mixed && cv._cw === cw) return; cv._audio = ST.mixed; cv._cw = cw; cv.width = cw; cv.height = h; g.clearRect(0, 0, cw, h);
       if (!ST.mixed) return; const d = ST.mixed.getChannelData(0), per = d.length / cw; g.fillStyle = '#ff7a2f';
       for (let x = 0; x < cw; x++) { const a = Math.floor(x * per), b = Math.min(d.length, Math.floor((x + 1) * per)), step = Math.max(1, Math.floor((b - a) / 40)); let m = 0; for (let i = a; i < b; i += step) { const v = Math.abs(d[i]); if (v > m) m = v; } const hh = Math.max(1, m * h * 0.9); g.fillRect(x, (h - hh) / 2, 1, hh); }
     }
@@ -4145,15 +4146,15 @@
       $('#xList').innerHTML = ST.cues.length ? ST.cues.map((c, i) => `<div class="x-li${i === X.sel ? ' on' : ''}" data-i="${i}"><b>${f1(c.a)}</b><span>${esc(c.text)}</span></div>`).join('') : '';
     }
     function draw() {
-      const T = total(), z = X.zoom, W = Math.ceil(T * z); C.style.width = W + 'px'; $('#xSpL').style.width = $('#xSpR').style.width = half() + 'px';
+      drawnW = tl.clientWidth; const T = total(), z = X.zoom, W = Math.ceil(T * z); C.style.width = W + 'px'; $('#xSpL').style.width = $('#xSpR').style.width = half() + 'px';
       const stp = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600].find(s => s * z >= 70) || 600; let h = ''; for (let t = 0; t <= T; t += stp) h += `<span style="left:${t * z}px">${fmtT(t)}</span>`; $('#xRul').innerHTML = h;
       $('#xSub').innerHTML = ST.cues.map((c, i) => `<div class="x-cue${i === X.sel ? ' on' : ''}" data-i="${i}" style="left:${c.a * z}px;width:${Math.max(2, (c.b - c.a) * z)}px">${esc(c.text)}</div>`).join('');
       $('#xVid').innerHTML = ST.plan.map((p, i) => { const im = window.RS5 && RS5.thumb ? RS5.thumb(srcAt(i, p.o + p.len / 2)) : ''; return `<div class="x-vid" style="left:${p.o * z}px;width:${Math.max(2, p.len * z)}px${im ? `;background-image:url(${im})` : ''}"></div>`; }).join('');
-      wave(W); handles(); list(); xTime(); cull();
+      wave(W); handles(); list(); xTime();
     }
     function select(i, jump) {
       X.sel = i; const c = ST.cues[i]; $('#xSel').hidden = !c;
-      for (const [box, cls] of [[C, '.x-cue'], [$('#xList'), '.x-li']]) { box.querySelectorAll(cls + '.on').forEach(n => n.classList.remove('on')); const n = box.querySelector(cls + '[data-i="' + i + '"]'); if (n) n.classList.add('on'); } handles(); // only the old and the new line are touched
+      C.querySelectorAll('.x-cue').forEach(n => n.classList.toggle('on', +n.dataset.i === i)); handles(); $('#xList').querySelectorAll('.x-li').forEach(n => n.classList.toggle('on', +n.dataset.i === i));
       if (c) { if (document.activeElement !== $('#xTxt')) $('#xTxt').value = c.text; fields(); const L = $('#xList'), row = L.querySelector('.x-li.on'); if (row && !X.playing) { const a = L.getBoundingClientRect(), b = row.getBoundingClientRect(); if (b.top < a.top) L.scrollTop -= a.top - b.top; else if (b.bottom > a.bottom) L.scrollTop += b.bottom - a.bottom; } }
       if (c && jump) { X.t = c.a + 0.01; scrollTo(X.t); xTime(); seekPrev(X.t); }
     }
@@ -4162,15 +4163,6 @@
     // ---- scrolling = scrubbing ----
     // only a real touch / wheel on the timeline pauses playback (a late scroll event on a slow phone must not)
     ['touchstart', 'mousedown', 'wheel'].forEach(n => tl.addEventListener(n, () => { if (X.playing) { stop(); ign = 0; } }, { passive: true }));
-    // Only the timeline pieces near the screen are painted (a 30 minute video has hundreds of them, painting all made editing stutter)
-    function cull() {
-      const w = tl.clientWidth; if (!w) return; const from = tl.scrollLeft - w, to = tl.scrollLeft + w;
-      tl.querySelectorAll('.x-cue, .x-vid').forEach(n => {
-        const left = parseFloat(n.style.left) || 0, show = left <= to && left + (parseFloat(n.style.width) || 0) >= from, v = show ? '' : 'hidden';
-        if (n.style.visibility !== v) n.style.visibility = v;
-      });
-    }
-    tl.addEventListener('scroll', () => { if (!X.cr) X.cr = requestAnimationFrame(() => { X.cr = 0; cull(); }); }, { passive: true });
     tl.addEventListener('scroll', () => {
       if (X.playing || performance.now() < ign || X.drag) return; const t = clamp(tl.scrollLeft / X.zoom, 0, total()); // while playing, the timeline scrolls itself
       X.t = t; xTime(); const i = cueAt(t); if (i >= 0 && i !== X.sel) select(i, false); seekPrev(t);
@@ -4216,7 +4208,7 @@
     $('#xTxt').addEventListener('focus', () => { X.tp = false; });
     $('#xTxt').addEventListener('input', e => {
       const c = ST.cues[X.sel]; if (!c) return; if (!X.tp) { push(); X.tp = true; } c.text = e.target.value;
-      const n = C.querySelector('.x-cue.on'); if (n) n.textContent = c.text; const r = $('#xList').querySelector('.x-li.on span'); if (r) r.textContent = c.text; drawPrev(); dirty();
+      const n = C.querySelector('.x-cue.on'); if (n) n.textContent = c.text; const r = $('#xList').querySelector('.x-li.on span'); if (r) r.textContent = c.text; if (!txtRaf) txtRaf = requestAnimationFrame(() => { txtRaf = 0; drawPrev(); }); dirty();
     });
     const setAB = (k, v) => {
       const c = ST.cues[X.sel]; if (!c || !Number.isFinite(v)) return; const pb = X.sel > 0 ? ST.cues[X.sel - 1].b : 0, na = X.sel < ST.cues.length - 1 ? ST.cues[X.sel + 1].a : total();
@@ -4249,28 +4241,23 @@
 
     // ---- play: the voice-over drives the clock, the video follows the plan (like the final render) ----
     function stop() {
-      if (X.playing) { scrollTo(X.t); xTime(); } X.playing = false; cancelAnimationFrame(X.raf); if (X.A) X.A.pause(); if (!pv.paused) pv.pause(); pv.muted = true; setIc('play'); }
-    // While playing, the picture is drawn every frame, but the long timeline is only moved about 8 times a second (moving it every frame made the preview stutter)
-    function followPlay(t) {
-      const now = performance.now(); if (now - (X.ui || 0) < 125) return; X.ui = now;
-      scrollTo(t); xTime(); const c = cueAt(t); if (c >= 0 && c !== X.sel) select(c, false);
-    }
+      X.playing = false; cancelAnimationFrame(X.raf); if (X.A) X.A.pause(); if (!pv.paused) pv.pause(); pv.muted = true; setIc('play'); }
     function loopV() {
       if (!X.playing) return; if (!gapFix(pv)) return stop();
-      const t = clamp(s2e(pv.currentTime), 0, total()); X.t = t;
-      drawPrev(); followPlay(t); if (pv.ended || t >= total() - 0.02) return stop(); X.raf = requestAnimationFrame(loopV);
+      const t = clamp(s2e(pv.currentTime), 0, total()); X.t = t; scrollTo(t); xTime(); const c = cueAt(t); if (c >= 0 && c !== X.sel) select(c, false);
+      drawPrev(); if (pv.ended || t >= total() - 0.02) return stop(); X.raf = requestAnimationFrame(loopV);
     }
     function playVideo() {
       vplan(); const t = X.t >= total() - 0.05 ? 0 : X.t; pv.muted = false; pv.playbackRate = 1; pv.currentTime = e2s(t);
       pv.play().then(() => { X.playing = true; setIc('pause'); loopV(); }).catch(err => { pv.muted = true; msg('⚠ Play မရပါ: ' + err.message); });
     }
     function loop() {
-      if (!X.playing) return; const t = X.A.currentTime; X.t = t; const i = planIdx(t);
+      if (!X.playing) return; const t = X.A.currentTime; X.t = t; scrollTo(t); xTime(); const i = planIdx(t), c = cueAt(t); if (c >= 0 && c !== X.sel) select(c, false);
       if (i >= 0) { X.pi = i; const p = ST.plan[i], sv = srcAt(i, t), rate = clamp((p.vb - p.va) / Math.max(p.len, 1e-6), 0.5, 3); if (Math.abs(pv.currentTime - sv) > 0.4) pv.currentTime = sv; if (pv.playbackRate !== rate) pv.playbackRate = rate; if (pv.paused) pv.play().catch(() => {}); } else if (!pv.paused) pv.pause();
-      drawPrev(); followPlay(t); if (X.A.ended || t >= total() - 0.02) return stop(); X.raf = requestAnimationFrame(loop);
+      drawPrev(); if (X.A.ended || t >= total() - 0.02) return stop(); X.raf = requestAnimationFrame(loop);
     }
     click($('#xPlay'), () => {
-      if (X.playing) return stop(); if (!ST.file) return msg('⚠ ဗီဒီယို အရင်ရွေးပါ — Video import ကို နှိပ်ပါ'); if (noVo()) return playVideo(); if (!ST.voUrl) return msg('⚠ Voice Over (Step 4) အရင်လုပ်ပါ');
+      if (X.playing) return stop(); X.want = null; if (!ST.file) return msg('⚠ ဗီဒီယို အရင်ရွေးပါ — Video import ကို နှိပ်ပါ'); if (noVo()) return playVideo(); if (!ST.voUrl) return msg('⚠ Voice Over (Step 4) အရင်လုပ်ပါ');
       if (!X.A) { X.A = new Audio(); X.A.preload = 'auto'; } if (X.A._u !== ST.voUrl) { X.A.src = ST.voUrl; X.A._u = ST.voUrl; }
       X.A.currentTime = X.t >= total() - 0.05 ? 0 : X.t; X.A.play().then(() => { X.playing = true; setIc('pause'); loop(); }).catch(err => msg('⚠ Play မရပါ: ' + err.message));
     });
@@ -4288,7 +4275,7 @@
     const fromTop = () => requestAnimationFrame(() => { if (sec.getBoundingClientRect().top < 0) sec.scrollIntoView({ block: 'start' }); });
     seg.addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (b) { show(b.dataset.x === 'e'); fromTop(); } });
     seg.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { const b = e.target.closest('[data-x]'); if (b) { e.preventDefault(); show(b.dataset.x === 'e'); } } });
-    window.addEventListener('resize', () => { if (X.on && !ed.hidden) { draw(); scrollTo(X.t); } });
+    window.addEventListener('resize', () => { if (X.on && !ed.hidden && tl.clientWidth && tl.clientWidth !== drawnW) { draw(); scrollTo(X.t); } });
     pv.addEventListener('loadeddata', () => { if (X.on) setTimeout(() => { X.t = 0; X.sel = -1; show(true); }, 500); });
     xPage = n => { if (n !== 5) stop(); else show(true); };
     window.RS5 = { stop, thumb: null, redraw: () => { if (!X.on) return; draw(); select(X.sel, false); scrollTo(X.t); } };
@@ -5272,6 +5259,7 @@
   applyMode();
 
   // ---- History hooks: save / reopen a project (used by history.js) ----
+  const snapBlobs = {};
   window.RecapStudio = {
     // used by autosave.js: which step page is open, jump to a step, is a project loaded, and the overlay items (text / blur) that are not part of the History record
     page() { return $('#rsPage').hidden ? 0 : (parseInt((($('#rsPT').textContent || '').match(/\d+/) || [0])[0], 10) || 0); },
@@ -5286,16 +5274,17 @@
       for (const f of new Set(S.items.filter(x => x.type === 'text').map(x => x.font || 'def'))) await loadFont(f);
       drawPrev();
     },
+    busy() { return !pv.paused || !$('#rsStopR').disabled; },
     async snapshot() {
       if (!ST.file && !ST.subs.length) return null;
       if (!ST.hid) ST.hid = 'recap-' + Date.now();
       try { if (pv.videoWidth) { const c = document.createElement('canvas'); c.width = 320; c.height = Math.round(320 * pv.videoHeight / pv.videoWidth); c.getContext('2d').drawImage(pv, 0, 0, c.width, c.height); ST.thumb = c.toDataURL('image/jpeg', 0.7); } } catch (e) { /* no frame yet */ }
       if (S.cover) { const c = coverCanvas(320); ST.thumb = c.toDataURL('image/jpeg', 0.7); }
-      const blobOf = async u => { try { return u ? await (await fetch(u)).blob() : null; } catch (e) { return null; } };
+      const blobOf = async (k, u) => { try { if (!u) { delete snapBlobs[k]; return null; } if (!snapBlobs[k] || snapBlobs[k].u !== u) snapBlobs[k] = { u, b: await (await fetch(u)).blob() }; return snapBlobs[k].b; } catch (e) { return null; } };
       const n = Object.keys(ST.done).length;
       return { id: ST.hid, tool: 'recap', title: ST.file ? ST.file.name.replace(/\.[^.]+$/, '') : 'Untitled Project', meta: n + '/5 steps', mode: MODE, dur: ST.dur, w: ST.w, h: ST.h, done: { ...ST.done }, tm: { ...TM.v }, thumb: ST.thumb || '', srcDur: ST.srcDur, clips: JSON.parse(JSON.stringify(ST.clips)), subSig: ST.subSig, keep: ST.keep, keepInfo: ST.keepInfo,
         cover: ST.coverBlob || null, coverDur: S.coverDur, coverFit: S.coverFit, coverTexts: S.coverTexts.filter(t => t.text.trim()).map(t => ({ ...t })),
-        subs: JSON.parse(JSON.stringify(ST.subs)), plan: ST.plan, cues: ST.cues, vo: await blobOf(ST.voUrl), out: await (async () => { const b = await blobOf(ST.outUrl); return b && b.size <= 400 * 1048576 ? b : null; })(),
+        subs: JSON.parse(JSON.stringify(ST.subs)), plan: ST.plan, cues: ST.cues, mediaTag: { vo: ST.voUrl || '', out: ST.outUrl || '' }, vo: await blobOf('vo', ST.voUrl), out: await (async () => { const b = await blobOf('out', ST.outUrl); return b && b.size <= 400 * 1048576 ? b : null; })(),
         src: ST.file && ST.file.size <= 120 * 1048576 ? ST.file : null, srcName: ST.file ? ST.file.name : '' };
     },
     async restore(rec) {

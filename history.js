@@ -5,7 +5,41 @@
   const KEEP = { transcribe: 40, translate: 40, tts: 25, recap: 8 };
   const dbp = () => new Promise((ok, no) => { const r = indexedDB.open(DBN, 1); r.onupgradeneeded = () => r.result.createObjectStore(STORE, { keyPath: 'id' }); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
   async function tx(mode, fn) { const db = await dbp(); return new Promise((ok, no) => { const t = db.transaction(STORE, mode), rq = fn(t.objectStore(STORE)); t.oncomplete = () => { db.close(); ok(rq && rq.result); }; t.onerror = t.onabort = () => { db.close(); no(t.error); }; }); }
-  const put = r => tx('readwrite', s => s.put(r)), all = () => tx('readonly', s => s.getAll()), get = id => tx('readonly', s => s.get(id)), del = id => tx('readwrite', s => s.delete(id));
+  const put = r => tx('readwrite', s => s.put(r)), all = () => tx('readonly', s => s.getAll());
+
+  // ---------- heavy files (video / voice / output / cover) are kept apart, so an edit does not write them again ----------
+  const MDB = 'neoyangon_history_media_v1', MST = 'blobs', MEDIA = ['src', 'vo', 'out', 'cover'];
+  const mdbp = () => new Promise((ok, no) => { const r = indexedDB.open(MDB, 1); r.onupgradeneeded = () => r.result.createObjectStore(MST); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+  async function mtx(mode, fn) { const db = await mdbp(); return new Promise((ok, no) => { const t = db.transaction(MST, mode), rq = fn(t.objectStore(MST)); t.oncomplete = () => { db.close(); ok(rq && rq.result); }; t.onerror = t.onabort = () => { db.close(); no(t.error); }; }); }
+  const written = new Map(), blobIds = new WeakMap();   // what is already on disk (this visit)
+  let blobNo = 0;
+  const idOf = b => { if (!blobIds.has(b)) blobIds.set(b, 'b' + (++blobNo)); return blobIds.get(b); };
+  async function split(rec) {
+    const tags = rec.mediaTag || {}; delete rec.mediaTag;
+    if (rec.tool !== 'recap') return rec;
+    const row = Object.assign({}, rec, { split: true, mediaBytes: 0 }), changes = [];
+    for (const k of MEDIA) {
+      const b = rec[k] || null, key = rec.id + '|' + k, tag = b ? (tags[k] || idOf(b)) : '';
+      row[k] = null; if (b) row.mediaBytes += b.size;
+      if (written.get(key) === tag && (!b || await mtx('readonly', s => s.count(key)))) continue;
+      changes.push([key, b, tag]);
+    }
+    if (changes.length) {
+      await mtx('readwrite', s => { changes.forEach(([key, b]) => { if (b) s.put(b, key); else s.delete(key); }); });
+      changes.forEach(([key, , tag]) => written.set(key, tag));
+    }
+    return row;
+  }
+  async function get(id) {
+    const r = await tx('readonly', s => s.get(id));
+    if (r && r.split) for (const k of MEDIA) r[k] = (await mtx('readonly', s => s.get(id + '|' + k))) || null;
+    return r;
+  }
+  async function del(id) {
+    await tx('readwrite', s => s.delete(id));
+    MEDIA.forEach(k => written.delete(id + '|' + k));
+    await mtx('readwrite', s => { MEDIA.forEach(k => s.delete(id + '|' + k)); });
+  }
   const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const fmtD = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
   const cues = srt => (String(srt || '').match(/-->/g) || []).length;
@@ -13,21 +47,29 @@
 
   // ---------- saving ----------
   let asked = false, isOpen = false, tab = 'all', cur = null, urls = [], timer = 0;
-  async function add(rec) {
+  let queue = Promise.resolve();
+  const add = rec => (queue = queue.then(() => write(rec)));   // one save at a time
+  async function write(rec) {
     try {
       if (!asked && navigator.storage && navigator.storage.persist) { asked = true; navigator.storage.persist(); }
-      rec.id = rec.id || rec.tool + '-' + Date.now(); rec.ts = Date.now(); await put(rec);
+      rec.id = rec.id || rec.tool + '-' + Date.now(); rec.ts = Date.now(); await put(await split(rec));
       const mine = (await all()).filter(x => x.tool === rec.tool).sort((a, b) => b.ts - a.ts);
       for (const o of mine.slice(KEEP[rec.tool])) await del(o.id);
       if (isOpen && $('#histList') && !$('#histList').hidden) render();
     } catch (e) { console.warn('History save failed', e); }
+  }
+  // auto-save after an edit: wait until the hands stop, and never while the video is playing or rendering
+  async function saveRecap() {
+    const rs = window.RecapStudio; if (!rs) return;
+    if (rs.busy && rs.busy()) { timer = setTimeout(saveRecap, 4000); return; }
+    try { const r = await rs.snapshot(); if (r) await add(r); } catch (e) { console.warn(e); }
   }
   const H = window.History2 = {
     add,
     fromTranscribe(r) { if (r && r.srt) add({ tool: 'transcribe', title: r.sourceFileName || 'Media', text: r.srt, meta: `${cues(r.srt)} cues${r.provider ? ' · ' + r.provider : ''}` }); },
     fromTranslate() { const t = srtOutput.value; if (t) add({ tool: 'translate', title: srtOutputFilenameInput.value.trim() || 'translated', text: t, meta: `${targetLangSelect.value} · ${cues(t)} cues` }); },
     fromTts(blob, text, voice) { if (blob) add({ tool: 'tts', title: String(text).trim().slice(0, 40) || 'Speech', text: String(text), blob, meta: `${(voiceSelect.selectedOptions[0] || {}).text || voice} · ${(blob.size / 1048576).toFixed(1)} MB` }); },
-    recapDirty() { clearTimeout(timer); timer = setTimeout(async () => { try { const r = window.RecapStudio && await RecapStudio.snapshot(); if (r) add(r); } catch (e) { console.warn(e); } }, 2500); },
+    recapDirty() { clearTimeout(timer); timer = setTimeout(saveRecap, 5000); },
     open() { show(); }
   };
 

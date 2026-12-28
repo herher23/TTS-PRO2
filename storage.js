@@ -41,6 +41,19 @@
       };
     });
   }
+  function mediaDelete(ids) { // the video / voice / output files of those projects
+    return new Promise(ok => {
+      let r; try { r = indexedDB.open('neoyangon_history_media_v1'); } catch (e) { return ok(); }
+      r.onupgradeneeded = () => { try { r.transaction.abort(); } catch (e) { /* ignore */ } };
+      r.onerror = () => ok();
+      r.onsuccess = () => {
+        const db = r.result; if (!db.objectStoreNames.contains('blobs')) { db.close(); return ok(); }
+        const t = db.transaction('blobs', 'readwrite'), s = t.objectStore('blobs');
+        ids.forEach(id => ['src', 'vo', 'out', 'cover'].forEach(k => s.delete(id + '|' + k)));
+        t.oncomplete = t.onerror = t.onabort = () => { db.close(); ok(); };
+      };
+    });
+  }
   function histDelete(ids) {
     return new Promise((ok, no) => {
       let r; try { r = indexedDB.open(HIST_DB); } catch (e) { return no(e); }
@@ -81,7 +94,7 @@
     try {
       const rows = await histAll();
       rows.forEach(r => {
-        const it = { id: 'h:' + r.id, kind: 'hist', rid: r.id, label: r.title || 'Untitled Project', sub: (TOOL_NAME[r.tool] || r.tool || '') + (r.meta ? ' · ' + r.meta : ''), size: sizeOf(r), on: false };
+        const it = { id: 'h:' + r.id, kind: 'hist', rid: r.id, label: r.title || 'Untitled Project', sub: (TOOL_NAME[r.tool] || r.tool || '') + (r.meta ? ' · ' + r.meta : ''), size: sizeOf(r) + (r.mediaBytes || 0), on: false };
         (r.tool === 'recap' ? recap : other).push(it);
       });
     } catch (e) { S.msg = 'History ဖတ်မရပါ: ' + ((e && e.message) || e); }
@@ -112,7 +125,7 @@
     const risky = sel.filter(i => i.kind === 'hist').length;
     if (risky && !confirm('ရွေးထားတဲ့ History / project ' + risky + ' ခုကို ဖျက်မလား? ဖျက်ပြီးရင် ပြန်မရနိုင်ပါ။')) return;
     S.busy = true; S.msg = ''; render(); let freed = 0, fail = 0;
-    try { const ids = sel.filter(i => i.kind === 'hist').map(i => i.rid); if (ids.length) { await histDelete(ids); freed += sum(sel.filter(i => i.kind === 'hist')); } } catch (e) { fail++; S.msg = '✗ ' + ((e && e.message) || e); }
+    try { const ids = sel.filter(i => i.kind === 'hist').map(i => i.rid); if (ids.length) { await histDelete(ids); await mediaDelete(ids); freed += sum(sel.filter(i => i.kind === 'hist')); } } catch (e) { fail++; S.msg = '✗ ' + ((e && e.message) || e); }
     for (const it of sel.filter(i => i.kind === 'cache')) { try { if (await caches.delete(it.name)) freed += it.size; else fail++; } catch (e) { fail++; } }
     S.busy = false; await scan(); S.msg = (S.msg ? S.msg + ' · ' : '') + '✓ ' + fmt(freed) + ' ရှင်းပြီး' + (fail ? ' (' + fail + ' ခု မရပါ)' : ''); render();
   }
