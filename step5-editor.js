@@ -169,7 +169,7 @@
       clearInterval(timer); busy.hidden = true;
       s.classList.add('ed5-shut');
       const src = out();
-      if (src && src !== old) { showOutput(); byId('rsOut').querySelector('.rs-dl')?.click(); }
+      if (src && src !== old) showOutput();
       else showEditor();
     }, 300);
   };

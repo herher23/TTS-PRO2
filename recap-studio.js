@@ -700,6 +700,9 @@
     box.appendChild(b);
   };
 
+  // after a finished render: save the video by itself unless Menu > AUTO DOWNLOAD is OFF
+  const autoDl = (blob, name) => { const sw = document.getElementById('nmAutoDlOn'); if (sw && !sw.checked) return log('ℹ Auto download ပိတ်ထားသည် — ဒေါင်းလုဒ် ခလုတ်ကို နှိပ်ပြီး သိမ်းပါ'); saveBlob(blob, name); };
+
   // ---- settings LINKED to the other tabs (two-way) ----
   const mirrors = [];
   function mirror(id, label) {
@@ -4343,7 +4346,7 @@
     window.RS_OUT = { done: 0, total: (BR + AB) / 8 * total }; // export screen: size and speed
     let held = false; const pb = $('#rsFastResume');
     const finish = () => { if (ended) return; ended = true; if (pb) { pb.hidden = true; pb.onclick = null; } v.pause(); if (fv) fv.pause(); if (lav) lav.pause(); try { vs.stop(); ms && ms.stop(); } catch (e) { /* stopped */ } rec.stop(); };
-    btn.onclick = finish; v.onended = finish; const done = new Promise(ok => { rec.onstop = ok; });
+    let byUser = false; btn.onclick = () => { byUser = true; finish(); }; v.onended = finish; const done = new Promise(ok => { rec.onstop = ok; });
     function frame() {
       if (ended) return; if (held) return requestAnimationFrame(frame); const ot = ac.currentTime - t0;
       while (pi + 1 < plan.length && ot >= plan[pi + 1].o) { const p = plan[++pi]; v.playbackRate = clamp((p.vb - p.va) / p.len, 0.5, 3); const sv = e2s(p.va); if (Math.abs(v.currentTime - sv) > 0.6) v.currentTime = sv; }
@@ -4385,6 +4388,7 @@
     if (!noV) dlBtn(lk, 'SRT ဒေါင်းလုဒ်', () => new Blob([rebuildSrt(ST.subs, { preserveIndex: true })], { type: 'text/plain;charset=utf-8' }), 'translated.srt');
     if (ST.cues.length) dlBtn(lk, 'SRT (ဗီဒီယိုအချိန်) ဒေါင်းလုဒ်', () => new Blob([x_toSrt(ST.cues)], { type: 'text/plain;charset=utf-8' }), 'subtitles-video-time.srt');
     if (TM.t0[5]) TM.v.rx = total / Math.max((Date.now() - TM.t0[5]) / 1000, 0.1); mark(5); autoSaveEdit('Output video ကို History ထဲ auto သိမ်းနေသည်'); prog('Step 5 · Render ✓', 1, (vblob.size / 1048576).toFixed(1) + ' MB'); log('✓ Render ပြီး');
+    if (!byUser) autoDl(vblob, (SUBS() ? 'subtitled.' : 'recap.') + ext);
   });
 
   // ---- Fast render (beta): WebCodecs (VideoEncoder + AudioEncoder) + mp4-muxer. NOT real-time: frames are encoded as soon as they are painted. ----
@@ -5158,6 +5162,7 @@
       const out = $('#rsOut'); out.innerHTML = ''; const pvid = document.createElement('video'); pvid.controls = true; pvid.playsInline = true; if (intro) pvid.poster = coverCanvas(640).toDataURL('image/jpeg', 0.85); pvid.src = ST.outUrl; out.appendChild(pvid); bindOut(pvid); showOut(out);
       const lk = document.createElement('div'); lk.className = 'rs-links'; out.appendChild(lk);
       dlBtn(lk, 'ဗီဒီယို ဒေါင်းလုဒ် (.mp4)', () => vblob, SUBS() ? 'subtitled.mp4' : 'recap.mp4');
+      autoDl(vblob, SUBS() ? 'subtitled.mp4' : 'recap.mp4');
       if (!noV) dlBtn(lk, 'SRT ဒေါင်းလုဒ်', () => new Blob([rebuildSrt(ST.subs, { preserveIndex: true })], { type: 'text/plain;charset=utf-8' }), 'translated.srt');
       if (ST.cues.length) dlBtn(lk, 'SRT (ဗီဒီယိုအချိန်) ဒေါင်းလုဒ်', () => new Blob([x_toSrt(ST.cues)], { type: 'text/plain;charset=utf-8' }), 'subtitles-video-time.srt');
       const secs = (performance.now() - t00) / 1000;
