@@ -3470,7 +3470,7 @@
     const byTime = noVo() || ST.keep, cuV = S.sub === '1' && byTime ? ST.cues.find(q => to >= q.a && to < q.b) : null;
     // Karaoke: how far (0..1) the subtitle on screen has been spoken (editor playhead / output time / video clip position)
     const kc = X.on ? ST.cues.find(q => X.t >= q.a && X.t < q.b) : null, pl = ST.plan[k], kp = X.on ? (kc ? (X.t - kc.a) / Math.max(kc.b - kc.a, 1e-6) : 0.5) : byTime ? (cuV ? (to - cuV.a) / Math.max(cuV.b - cuV.a, 1e-6) : 0.5) : pl ? (t - pl.va) / Math.max(pl.vb - pl.va, 1e-6) : 0.5;
-    if (coverOnScreen()) drawCover(pg, W, H, true); else paint(pg, W, H, pv, { mirror: mirrorAt(Math.max(X.on ? X.pi : k, 0)), text: X.on ? xText() || ($('.rs-panel[data-t="sub"]').offsetParent ? smp : '') : byTime ? (cuV ? cuV.text : smp) : k >= 0 && ST.cues[k] ? ST.cues[k].text : smp, sel: !X.playing, t: to, p: kp });
+    if (coverOnScreen()) drawCover(pg, W, H, true); else paint(pg, W, H, pv, { mirror: mirrorAt(Math.max(X.on ? X.pi : k, 0)), text: X.on ? (S.sub === '1' ? xText() || ($('.rs-panel[data-t="sub"]').offsetParent ? smp : '') : '') : byTime ? (cuV ? cuV.text : smp) : k >= 0 && ST.cues[k] ? ST.cues[k].text : smp, sel: !X.playing, t: to, p: kp });
     if (!coverOnScreen()) drawSubGuides();
     const d = edDur() || pv.duration || 1; if (!seeking) $('#rsSeek').value = Math.round(t / d * 1000); $('#rsT').textContent = fmtT(t) + ' / ' + fmtT(d);
   }
