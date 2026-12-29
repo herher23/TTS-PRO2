@@ -1627,9 +1627,13 @@ async function proofreadTranslatedSubs(subs, targetLang, timeoutSec) {
     const custom = (isCustomPromptEnabled() ? getCustomPrompt() : '').trim();
     const contextMemory = (isContextMemoryEnabled() ? getContextMemory() : '').trim();
     const glossNames = getGlossary().filter(g => g.term).map(g => `${g.term} = ${g.replacement}`).join('; ');
-    const strongNatural = isMyanmar && isNaturalPolishEnabled();
-    const pronounRule = isMyanmar ? pronounRuleText() : '';
-    const fixRules = strongNatural
+    const skillsBlock = skillsPromptBlock(); // Skills File ON: proofread by the skill files only, without the app's own style rules
+    const strongNatural = !skillsBlock && isMyanmar && isNaturalPolishEnabled();
+    const pronounRule = (!skillsBlock && isMyanmar) ? pronounRuleText() : '';
+    const fixRules = skillsBlock
+        ? `Judge every translation ONLY by the rules in the SKILL FILES below. Fix what breaks those rules or changes the meaning of the source.
+If an item already follows them, return it EXACTLY unchanged. Keep any line break as is.`
+        : strongNatural
         ? `Your main job: make every line read like natural spoken Burmese from a drama / anime subtitle, while keeping the meaning EXACTLY the same as the source.
 REWRITE a line whenever it (1) is a word-for-word / literal translation, (2) stacks two intensifiers for one "very" (e.g. "တကယ့်ကို အလွန်အမင်း" — keep ONE: အတော်လေး / တော်တော် / အရမ်း), (3) ends with formal written forms (သည်၊ ၏) instead of spoken ones (တယ်၊ ပြီ၊ ပါပဲ), (4) contains words that are not in the source, (5) uses a word whose feeling does not fit the scene, or (6) is awkward or hard to read at a glance.
 Also fix wrong meaning, inconsistent character names / gender / pronouns and spelling mistakes.
@@ -1656,7 +1660,7 @@ If an item is already good, return it EXACTLY unchanged. Keep the same length st
 For each item, compare "translation" with "source" and return the corrected translation.
 ${fixRules}${pronounRule ? '\nPronouns: ' + pronounRule : ''}
 Return a JSON array of strings with exactly ${items.length} items in the same order. No notes.
-${skillsPromptBlock()}${glossNames ? `Glossary (keep these forms): ${glossNames}\n` : ''}${contextMemory ? `Global context from the user (story / tone / characters — keep the translation consistent with it):\n${contextMemory}\n` : ''}${custom ? `User instructions:\n${custom}\n` : ''}${neighbourBlock}
+${skillsBlock}${glossNames ? `Glossary (keep these forms): ${glossNames}\n` : ''}${contextMemory ? `Global context from the user (story / tone / characters — keep the translation consistent with it):\n${contextMemory}\n` : ''}${custom ? `User instructions:\n${custom}\n` : ''}${neighbourBlock}
 Items:
 ${JSON.stringify(items)}`;
         try {
@@ -1719,7 +1723,7 @@ function skillsPromptBlock(ownStyle) { // ownStyle: the button pressed already s
     if (!list.length) return '';
     const mode = (window.rsRetell || ownStyle) ? '' : getSkillMode(); // a Retell / Recap choice made on the button keeps priority
     const modeLine = mode ? `\nTRANSLATION MODE chosen by the user: ${mode}. Apply that mode's rules from the skill files to every line. Do not ask which mode to use.\n` : '';
-    return '\nSKILL FILES from the user — follow their translation rules, style, names and terminology (where they differ from the style rules above, the skill files win). Anything in them about tools, files or another output format does not apply here: the output stays exactly the JSON array described above.\n' +
+    return '\nSKILL FILES from the user — these are the ONLY translation and style rules for this task: follow their rules, style, names and terminology. Anything in them about tools or files does not apply here, and the output format is the one this request states.\n' +
         list.map(s => `--- ${s.name} ---\n${s.text}`).join('\n\n') + '\n--- end of skill files ---\n' + modeLine;
 }
 // .zip / .skill: take the .md and .txt files inside (SKILL.md first)
@@ -1855,6 +1859,24 @@ function buildTranslationPrompt(lines, targetLang, context) {
           (after.length ? `Next lines (just after the last line to translate):\n${fmtCtx(after, i => `[+${i + 1}]`)}\n` : '')
         : '';
 
+    // ---- Skills prompt: ONLY the skill files decide how to translate. None of the app's own style rules
+    // (translator role, Myanmar rules, pronoun rule, line length, reading-speed budget) are added to it.
+    const skillsBlock = skillsPromptBlock(context && context.ownStyle);
+    if (skillsBlock) {
+        const endNum = startNum + lines.length - 1;
+        const example = lines.length > 1 ? `{"id":${startNum},"text":"..."},{"id":${startNum + 1},"text":"..."}` : `{"id":${startNum},"text":"..."}`;
+        const format = (context && context.idOutput) // Manual mode: Import JSON matches each translation to its cue by number
+            ? `Return ONLY one JSON array with exactly ${lines.length} objects, one per numbered line, in order, like [${example}]. "id" is the number printed in front of the line (${startNum} to ${endNum}, never restart at 1) and "text" is the translation of that line only.`
+            : `Return ONLY one JSON array with exactly ${lines.length} strings, one translation per numbered line, in order, without the line numbers.`;
+        const extraRule = translateExtraRule ? `\n${translateExtraRule}\n` : ''; // set only by the RETRY button
+        return `Translate the numbered subtitle lines below into ${targetLang} by following the SKILL FILES.
+${skillsBlock}${contextBlock}${customBlock}${extraRule}${surroundingBlock}
+OUTPUT FORMAT: ${format} Never merge, split or skip lines, never include the context lines, and add no markdown or commentary.
+
+Subtitle lines to translate:
+${numbered}`;
+    }
+
     // Reading-speed budget: per-line maximum length (Burmese characters) derived from how long each cue stays on screen.
     const budgets = (isMyanmar && context && Array.isArray(context.budgets) && context.budgets.length === lines.length) ? context.budgets : null;
     const budgetBlock = budgets
@@ -1879,7 +1901,7 @@ Rules:
 - Do not add explanations, notes, or the original text — only the translation.
 - Line length: only break a translated line in two when it is genuinely too long to read comfortably at a glance (roughly beyond ~42 characters, adjusted naturally for the target script's visual width) — a short or already-readable line must stay on a single line, do not wrap it unnecessarily. When a break is needed, insert a single literal "\\n" at a natural phrase boundary inside that same JSON string — never more than 2 lines total, and never as a separate array item. This only reflows text within the cue's existing timestamp block; it must never change the timing or the cue number.
 - Output ONLY a JSON array of strings (one translated string per input line) — plain subtitle text with no numbering, no timestamps, and no markdown, ready to be dropped straight into a professional .srt file.${myanmarRules}
-${contextBlock}${skillsPromptBlock(context && context.ownStyle)}${customBlock}${surroundingBlock}${budgetBlock}
+${contextBlock}${customBlock}${surroundingBlock}${budgetBlock}
 Subtitle lines to translate:
 ${numbered}`;
 }
@@ -2776,6 +2798,10 @@ function buildTransManualPrompt(retell) {
     const cps = (lang === 'Myanmar (Burmese)') ? getReadingBudgetCps() : 0;
     if (cps) ctx.budgets = computeReadingBudgets(part, cps);
     ctx.ownStyle = !!retell;
+    if (!retell && transSkillsOn()) { // Skills prompt: nothing is added around it
+        ctx.idOutput = true;
+        return buildTranslationPrompt(lines, lang, ctx);
+    }
     let prompt = buildTranslationPrompt(lines, lang, ctx);
     if (retell) prompt = `MODE: RETELL — this is a movie-recap narration, not a literal subtitle translation. Retell each numbered line in ${lang} as an engaging third-person recap narrator would say it: say who does what, keep the story flowing naturally from one line to the next, and use storyteller wording instead of word-for-word subtitles. Keep exactly one output string per input line, in the same order and count (never merge, split or skip lines), keep each line about as long to speak as its source line so it fits the timing, and do not invent plot facts. Never lose the meaning of the source line. Write natural, smooth spoken ${lang} that is easy for a text-to-speech voice to read aloud (no brackets, symbols, emoji or hard-to-pronounce abbreviations). Everything else below (names, JSON-only output, formatting) still applies, and where it says "subtitle style" this retell style takes priority.\n\n` + prompt;
     // Manual mode only: ask for [{"id":N,"text":"..."}] so Import JSON can match every translation to its cue by number,
