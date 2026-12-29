@@ -1504,6 +1504,7 @@
   const skSet = v => { const c = document.getElementById('skillsEnabledChk'); if (c && c.checked !== v) { c.checked = v; c.dispatchEvent(new Event('change', { bubbles: true })); } };
   const skUpload = () => { // no skill file yet: open the menu at the upload box
     skSet(true);
+    if (window.openSkillsBox) window.openSkillsBox(); // unfold the upload box
     const menu = document.getElementById('appMenu'), box = document.getElementById('nmSkills');
     if (menu && !menu.classList.contains('nm-open')) document.getElementById('appMenuFab').click();
     if (box) setTimeout(() => box.scrollIntoView({ block: 'nearest' }), 300);

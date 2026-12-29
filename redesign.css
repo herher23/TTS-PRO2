@@ -904,3 +904,10 @@ html[data-theme] main #rsTlAuto button#rsTlSk[aria-pressed="true"]::after{conten
 #rsTlManual #rsCpSk::before{content:"\f15b"}#rsTlManual #rsCpSk::after{content:"Skills file တောင်းဆိုချက်"}
 #rsTlManual #rsCpSk[aria-pressed="true"]::after{content:"ON ✓ Skills file သုံးနေသည်"}
 html[data-theme] main.rs:not(.rs-subs) #rsTlManual .rs-links>button#rsCpSk.rs-btn{grid-column:1/-1;grid-template-columns:auto auto;justify-content:center;column-gap:16px}
+
+/* ===== Skills File box: folds to one header row ===== */
+html[data-theme] #appMenu #nmSkills button#nmSkillsHead{flex:1;display:flex;flex-direction:column;align-items:flex-start;gap:0;min-width:0;min-height:34px;padding:2px 0!important;border:0!important;background:transparent!important;text-align:left}
+html[data-theme] #appMenu #nmSkills .nm-skills-title::after{content:" ▾";color:var(--mute)}
+html[data-theme] #appMenu #nmSkills button#nmSkillsHead[aria-expanded="true"] .nm-skills-title::after{content:" ▴"}
+html[data-theme] #appMenu #nmSkills #skillsSummary{font-size:10px;font-weight:500;line-height:1.6;color:var(--mute)}
+html[data-theme] #appMenu #nmSkills label{flex:none}

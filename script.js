@@ -1749,10 +1749,35 @@ async function readSkillZip(file) {
     if (!input || !listEl) return;
     const save = list => { localStorage.setItem(LS_SKILLS, JSON.stringify(list)); };
     const modeBox = document.getElementById('skillsModeBox');
+    // the folded Skills File box: one line that says what is in use
+    function paintSummary(modes, chosen) {
+        const summary = document.getElementById('skillsSummary');
+        if (!summary) return;
+        const count = getSkills().length, mm = SKILL_MODE_MM[String(chosen).toUpperCase()];
+        if (!count) summary.textContent = 'ဖိုင် မတင်ရသေးပါ';
+        else if (!isSkillsEnabled()) summary.textContent = 'OFF';
+        else if (modes.length && chosen) summary.textContent = `✓ ${mm ? mm + ' (' + chosen + ')' : chosen}`;
+        else summary.textContent = `✓ ဖိုင် ${count} ခု သုံးနေသည်`;
+    }
+    // fold / unfold the box (it starts folded so it does not fill the menu)
+    const head = document.getElementById('nmSkillsHead'), body = document.getElementById('nmSkillsBody');
+    function setFold(open) {
+        if (!head || !body) return;
+        body.hidden = !open;
+        head.setAttribute('aria-expanded', String(open));
+    }
+    window.openSkillsBox = () => setFold(true); // One Click / Step 3 send the person here when there is no file yet
+    if (head) head.addEventListener('click', () => setFold(body.hidden));
+    if (modeBox) modeBox.addEventListener('click', e => { // a style was picked: fold the box again
+        if (!e.target.closest('button')) return;
+        setFold(false);
+        document.getElementById('nmSkills').scrollIntoView({ block: 'nearest' });
+    });
     function renderModes() {
         if (!modeBox) return;
         const modes = isSkillsEnabled() ? getSkillModes() : [], chosen = getSkillMode();
         modeBox.hidden = !modes.length;
+        paintSummary(modes, chosen);
         modeBox.textContent = '';
         if (!modes.length) return;
         const title = document.createElement('p'); title.textContent = 'ဘာသာပြန်ပုံစံ ရွေးပါ';

@@ -53,20 +53,23 @@
     const tlKey = () => $('.rs-subs') ? 'rs_tl_retell_subs' : 'rs_tl_retell'; // each mode remembers its own choice
     const retellOn = () => { try { return localStorage.getItem(tlKey()) === '1'; } catch (e) { return false; } };
     const setRetell = v => { try { localStorage.setItem(tlKey(), v ? '1' : '0'); } catch (e) { /* storage blocked */ } };
-    // Skills file on / off — the same switch as ENABLED in the SRT translator tab
+    // Skills file on / off — the same switch as ENABLED in the menu's Skills File box
     const hasSkills = () => typeof getSkills === 'function' && getSkills().length > 0;
     const skillsOn = () => hasSkills() && isSkillsEnabled();
     const setSkills = v => {
       if (v && !hasSkills()) { // nothing uploaded yet: take the person to the upload box
-        $('#tabTranslatorBtn').click(); flip('#skillsEnabledChk', true);
-        setTimeout(() => $('#skillsFileInput').scrollIntoView({ block: 'center' }), 300);
+        flip('#skillsEnabledChk', true);
+        if (window.openSkillsBox) window.openSkillsBox(); // unfold the upload box
+        if (!$('#appMenu').classList.contains('nm-open')) $('#appMenuFab').click(); // the upload box is in the menu
+        setTimeout(() => $('#nmSkills').scrollIntoView({ block: 'nearest' }), 300);
         return;
       }
       flip('#skillsEnabledChk', v);
     };
     const chips = [
-      ['Translate prompt', 'ပုံမှန် ဘာသာပြန်', () => !retellOn(), v => setRetell(!v)],
-      ['Retell prompt', 'Recap ပြောပြပုံစံနဲ့ ဘာသာပြန်', retellOn, v => setRetell(v)],
+      // Skills File ON: the skill files are the prompt, so Translate / Retell both show OFF. Tapping one of them turns Skills File off
+      ['Translate prompt', 'ပုံမှန် ဘာသာပြန်', () => !skillsOn() && !retellOn(), v => { if (skillsOn()) { flip('#skillsEnabledChk', false); setRetell(false); } else setRetell(!v); }],
+      ['Retell prompt', 'Recap ပြောပြပုံစံနဲ့ ဘာသာပြန်', () => !skillsOn() && retellOn(), v => { if (skillsOn()) { flip('#skillsEnabledChk', false); setRetell(true); } else setRetell(v); }],
       ['Skills File', 'Skills file သုံးပြီး ဘာသာပြန်မယ်', skillsOn, setSkills],
       ['AI ♂♀ ခွဲရန်', 'ယောက်ျား / မိန်းမ အသံ ခွဲရန်', () => on('#rsRoleOpen'), split('Role', 'Cast')],
       ['♂♀ အသံခွဲမယ်', 'ယောက်ျား / မိန်းမ အသံ ခွဲမယ်', () => on('#rsRolesOn'), speak('Role', 'Cast')],
