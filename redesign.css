@@ -838,3 +838,45 @@ html body .rs.hx-r5.hx-r5.hx-r5 #rsModeBar { pointer-events: none; opacity: .5; 
 html body .rs .rs-steps2 .rs-step .rs-tp .rs-spd { margin-left: -8px; padding: 2px 7px; border-radius: 999px; background: rgba(0, 229, 168, .18); color: #7dffd9; font-size: 11.5px; font-weight: 800; line-height: 1.5; white-space: nowrap; }
 html body .rs .rs-steps2 .rs-step .rs-tp .rs-spd[hidden] { display: none; }
 html body .rs .rs-steps2 .rs-step .rs-tp .rs-ctl:not([hidden]) + .rs-spd { margin-left: 0; }
+
+/* ===== compact menu box: smaller text and buttons, short buttons two to a row ===== */
+html[data-theme] #appMenu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:max-content;align-content:start;gap:3px;box-sizing:border-box;width:min(272px,calc(100vw - 24px));min-width:0;max-height:min(72vh,calc(100vh - 24px));padding:7px;border-radius:16px}
+html[data-theme] #appMenu>:not(button){grid-column:1/-1}
+html[data-theme] #appMenu>div:not(.nm-status):not(.nm-tabs):not(.ed5-menuset):not(.nm-sep){min-height:0;padding:2px 8px!important;font-size:11px;line-height:1.3}
+html[data-theme] #appMenu>div input[type=checkbox]{width:17px!important;height:17px!important}
+html[data-theme] #appMenu>div input[type=radio]{width:13px;height:13px;margin:0 3px 0 0}
+html[data-theme] #appMenu>div input:not([type=checkbox]):not([type=radio]){height:24px;min-height:0;padding:1px 6px;font-size:13px}
+html[data-theme] #appMenu #nmModes label{min-height:0;padding:3px 4px!important;font-size:11px}
+html[data-theme] #appMenu .nm-status>div{padding:2px 8px!important;font-size:10px}
+html[data-theme] #appMenu button{min-height:34px;gap:7px;padding:4px 8px!important;border-radius:10px!important;font-size:12px}
+html[data-theme] #appMenu button i{width:16px;font-size:13px}
+html[data-theme] #appMenu .nm-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px}
+html[data-theme] #appMenu button.nm-combine{min-width:0;min-height:36px;margin:0;gap:7px;padding:3px 6px!important;border-radius:10px!important}
+html[data-theme] #appMenu .nm-combine .nm-cb-ic{width:26px;height:26px;border-radius:8px}
+html[data-theme] #appMenu .nm-combine .nm-cb-ic svg{width:16px;height:16px}
+html[data-theme] #appMenu .nm-combine .nm-cb-t{font-size:11px}
+html[data-theme] #appMenu .nm-combine .nm-cb-s,html[data-theme] #appMenu .nm-combine .nm-cb-new{display:none}
+html[data-theme] #appMenu .ed5-menuset{padding:3px 5px;border-radius:10px}
+html[data-theme] #appMenu .ed5-menuset small{margin-top:3px;font-size:10px}
+html[data-theme] #appMenu .ed5-menuset h6{margin:4px 0 2px;font-size:11px}
+html[data-theme] #appMenu .ed5-menuset .ed5-opts{gap:3px}
+html[data-theme] #appMenu .ed5-menuset button{min-height:28px;padding:2px!important;font-size:11px}
+html[data-theme] #appMenu .ed5-menuset .ed5-advrow button{padding:3px 8px!important;font-size:12px}
+html[data-theme] #appMenu .ed5-menuset .ed5-rate{margin-top:3px;padding:3px 8px}
+html[data-theme] #appMenu{max-height:min(76vh,calc(100vh - 24px))}
+html[data-theme] #appMenu>#nmServersBtn,html[data-theme] #appMenu>#nmCombineBtn{grid-column:auto!important}
+html[data-theme] #appMenu>div input[type=checkbox]{width:15px!important;height:15px!important;vertical-align:middle}
+
+/* menu buttons in the same card style as Combine Clips: coloured icon tile + name */
+html[data-theme] #appMenu>button:not(.nm-combine),html[data-theme] #appMenu .nm-tabs>button{--g1:#6366f1;--g2:#a855f7;--cb:rgba(139,92,246,.45);display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:7px;min-height:36px;padding:4px 6px!important;border:1px solid var(--cb)!important;border-radius:10px!important;text-align:left;font-size:11px;line-height:1.25}
+html[data-theme] #appMenu>button:not(.nm-combine)>i,html[data-theme] #appMenu .nm-tabs>button>i{flex:none;display:grid;place-items:center;width:26px;height:26px;border-radius:8px;background:linear-gradient(135deg,var(--g1),var(--g2));color:#fff!important;font-size:12px}
+html[data-theme] #appMenu>#nmServersBtn{--g1:#0d9488;--g2:#2dd4bf;--cb:rgba(45,212,191,.45)}
+html[data-theme] #appMenu .nm-tabs>button[data-nm-tab="tabTranscribeBtn"]{--g1:#2563eb;--g2:#38bdf8;--cb:rgba(56,189,248,.45)}
+html[data-theme] #appMenu .nm-tabs>button[data-nm-tab="tabTranslatorBtn"]{--g1:#7c3aed;--g2:#c084fc;--cb:rgba(192,132,252,.45)}
+html[data-theme] #appMenu .nm-tabs>button[data-nm-tab="tabTtsBtn"]{--g1:#059669;--g2:#4ade80;--cb:rgba(74,222,128,.45)}
+html[data-theme] #appMenu .nm-tabs>button[data-nm-tab="tabRecapBtn"]{--g1:#db2777;--g2:#fb7185;--cb:rgba(251,113,133,.45)}
+html[data-theme] #appMenu .nm-tabs>button[data-nm-tab="tabRecapBtn"][data-nm-mode="subs"]{--g1:#0284c7;--g2:#22d3ee;--cb:rgba(34,211,238,.45)}
+html[data-theme] #appMenu .nm-tabs>button[data-nm-tab="tabEpisodeBtn"]{--g1:#d97706;--g2:#fbbf24;--cb:rgba(251,191,36,.45)}
+html[data-theme] #appMenu>#openKeysBtn{--g1:#ca8a04;--g2:#facc15;--cb:rgba(250,204,21,.45)}
+html[data-theme] #appMenu>#openHistoryBtn{--g1:#4f46e5;--g2:#818cf8;--cb:rgba(129,140,248,.45)}
+html[data-theme] #appMenu>#openStorageBtn{--g1:#475569;--g2:#94a3b8;--cb:rgba(148,163,184,.45)}

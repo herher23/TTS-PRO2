@@ -66,7 +66,7 @@
     </script>
 
     <link rel="stylesheet" href="style.css">
-    <link rel="stylesheet" href="redesign.css?v=45">
+    <link rel="stylesheet" href="redesign.css?v=46">
     <link rel="stylesheet" href="sliders.css?v=3">
     <link rel="stylesheet" href="step5-editor.css?v=22">
     <script>try{if(!localStorage.getItem('neoyangon_theme'))localStorage.setItem('neoyangon_theme','light')}catch(e){}</script>
@@ -672,6 +672,26 @@
                 </div>
 
                 <div id="transGlossaryList" class="space-y-1 max-h-40 overflow-y-auto font-burmese text-xs"></div>
+            </div>
+
+            <!-- Skills File Panel (uploaded instruction files added to the translation prompt) -->
+            <div class="holo-glass holo-corner p-4 sm:p-5 rounded-xl border-yellow-500/30">
+                <div class="flex items-center justify-between mb-3">
+                    <div class="flex items-center gap-2">
+                        <i class="fa-solid fa-file-circle-plus text-yellow-400 text-sm"></i>
+                        <h3 class="font-orbitron font-semibold text-xs tracking-widest text-yellow-300 uppercase">
+                            Skills File (ဘာသာပြန် လမ်းညွှန်ဖိုင်)
+                        </h3>
+                    </div>
+                    <label class="flex items-center gap-2 font-mono text-[10px] text-cyan-300">
+                        <input type="checkbox" id="skillsEnabledChk" checked class="accent-cyan-400">
+                        ENABLED
+                    </label>
+                </div>
+                <p class="font-mono text-[10px] text-cyan-500/60 mb-3">.md / .txt / .zip / .skill ဖိုင် တင်ပါ — ဘာသာပြန်တိုင်း ဖိုင်ထဲက စည်းမျဉ်း၊ အသုံးအနှုန်း၊ နာမည်စာရင်းတွေအတိုင်း လိုက်ပါမည်။</p>
+                <input id="skillsFileInput" type="file" accept=".md,.txt,.zip,.skill" multiple class="w-full mb-2 font-mono text-xs text-yellow-100">
+                <div id="skillsList" class="space-y-1 max-h-40 overflow-y-auto font-burmese text-xs"></div>
+                <div id="skillsMsg" class="font-burmese text-xs text-cyan-300 mt-2"></div>
             </div>
 
             <!-- Global Context Memory Panel (free-text instructions injected into the translation prompt) -->
@@ -1357,7 +1377,7 @@
             <div id="keyModalTranscribe"></div>
         </div>
     </div>
-    <script src="script.js?v=17"></script>
+    <script src="script.js?v=18"></script>
     <script src="ui.js?v=12"></script>
     <script src="nara.js?v=2"></script>
     <script src="tts-voice-picker.js?v=3"></script>

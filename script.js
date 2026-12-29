@@ -1681,6 +1681,88 @@ const TRANSLATE_CONTEXT_LINES = 5;
 // that were left behind so the model rewrites them in Burmese script.
 let translateExtraRule = '';
 
+// ---- SKILLS FILES: instruction files the user uploads; their text goes into every translation prompt ----
+const LS_SKILLS = 'neoyangon_skills';
+const LS_SKILLS_ENABLED = 'neoyangon_skills_enabled';
+const SKILLS_MAX_CHARS = 60000; // all files together — every chunk sends them, so they use up API quota
+
+function getSkills() {
+    try { const a = JSON.parse(localStorage.getItem(LS_SKILLS) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+}
+function isSkillsEnabled() {
+    try { return localStorage.getItem(LS_SKILLS_ENABLED) !== 'false'; } catch (e) { return true; }
+}
+function skillsPromptBlock() {
+    const list = isSkillsEnabled() ? getSkills() : [];
+    if (!list.length) return '';
+    return '\nSKILL FILES from the user — follow their translation rules, style, names and terminology (where they differ from the style rules above, the skill files win). Anything in them about tools, files or another output format does not apply here: the output stays exactly the JSON array described above.\n' +
+        list.map(s => `--- ${s.name} ---\n${s.text}`).join('\n\n') + '\n--- end of skill files ---\n';
+}
+// .zip / .skill: take the .md and .txt files inside (SKILL.md first)
+async function readSkillZip(file) {
+    const buf = await file.arrayBuffer(), v = new DataView(buf), bytes = new Uint8Array(buf), dec = new TextDecoder();
+    let end = buf.byteLength - 22;
+    while (end >= 0 && v.getUint32(end, true) !== 0x06054b50) end--;
+    if (end < 0) throw new Error('zip ဖိုင် ဖတ်မရပါ');
+    let at = v.getUint32(end + 16, true);
+    const found = [];
+    for (let n = v.getUint16(end + 10, true); n > 0; n--) {
+        const method = v.getUint16(at + 10, true), size = v.getUint32(at + 20, true), nameLen = v.getUint16(at + 28, true);
+        const next = at + 46 + nameLen + v.getUint16(at + 30, true) + v.getUint16(at + 32, true);
+        const name = dec.decode(bytes.subarray(at + 46, at + 46 + nameLen)), local = v.getUint32(at + 42, true);
+        at = next;
+        if (!/\.(md|txt)$/i.test(name) || name.startsWith('__MACOSX') || (method !== 0 && method !== 8)) continue;
+        const from = local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true);
+        const data = bytes.subarray(from, from + size);
+        const text = method === 0 ? dec.decode(data) : await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+        found.push({ name: name.split('/').pop(), text });
+    }
+    return found.sort((a, b) => (/^skill\.md$/i.test(b.name) ? 1 : 0) - (/^skill\.md$/i.test(a.name) ? 1 : 0));
+}
+(function initSkillsPanel() {
+    const input = document.getElementById('skillsFileInput'), listEl = document.getElementById('skillsList');
+    const msg = document.getElementById('skillsMsg'), chk = document.getElementById('skillsEnabledChk');
+    if (!input || !listEl) return;
+    const save = list => { localStorage.setItem(LS_SKILLS, JSON.stringify(list)); };
+    function render() {
+        listEl.textContent = '';
+        getSkills().forEach((s, i) => {
+            const row = document.createElement('div'); row.className = 'flex items-center justify-between gap-2 p-2 rounded bg-black/50 border border-yellow-500/20 text-yellow-100';
+            const label = document.createElement('span'); label.textContent = `📄 ${s.name} (${s.text.length.toLocaleString()} လုံး)`;
+            const del = document.createElement('button'); del.type = 'button'; del.textContent = '✕'; del.className = 'px-2 text-pink-300';
+            del.addEventListener('click', () => { const l = getSkills(); l.splice(i, 1); save(l); msg.textContent = ''; render(); });
+            row.append(label, del); listEl.append(row);
+        });
+    }
+    input.addEventListener('change', async () => {
+        const list = getSkills(), problems = [];
+        for (const file of Array.from(input.files || [])) {
+            try {
+                const items = /\.(zip|skill)$/i.test(file.name) ? await readSkillZip(file) : [{ name: file.name, text: await file.text() }];
+                if (!items.length) problems.push(`${file.name}: .md / .txt ဖိုင် မပါပါ`);
+                items.forEach(item => {
+                    const at = list.findIndex(x => x.name === item.name);
+                    const used = list.reduce((sum, x, j) => sum + (j === at ? 0 : x.text.length), 0);
+                    const text = item.text.trim(), room = SKILLS_MAX_CHARS - used;
+                    if (!text) return;
+                    if (text.length > room) problems.push(`${item.name}: ရှည်လွန်းလို့ မထည့်ပါ (စုစုပေါင်း ${SKILLS_MAX_CHARS.toLocaleString()} လုံးအထိ)`);
+                    else if (at >= 0) list[at] = { name: item.name, text };
+                    else list.push({ name: item.name, text });
+                });
+            } catch (e) { problems.push(`${file.name}: ${e.message}`); }
+        }
+        try { save(list); } catch (e) { problems.push('ဖုန်းထဲ သိမ်းမရပါ (နေရာမလောက်)'); }
+        input.value = '';
+        msg.textContent = problems.length ? '⚠ ' + problems.join(' · ') : '✓ Skills file ထည့်ပြီးပါပြီ';
+        render();
+    });
+    if (chk) {
+        chk.checked = isSkillsEnabled();
+        chk.addEventListener('change', () => { try { localStorage.setItem(LS_SKILLS_ENABLED, chk.checked ? 'true' : 'false'); } catch (e) { /* storage blocked */ } });
+    }
+    render();
+})();
+
 function buildTranslationPrompt(lines, targetLang, context) {
     const startNum = Math.max(parseInt(context && context.startNumber, 10) || 1, 1); // Manual mode: Part 2 starts at the cue number after Part 1 (301, 601 ...) instead of 1
     const numbered = lines.map((l, i) => `${i + startNum}. ${l.replace(/\n/g, ' / ')}`).join('\n');
@@ -1728,7 +1810,7 @@ Rules:
 - Do not add explanations, notes, or the original text — only the translation.
 - Line length: only break a translated line in two when it is genuinely too long to read comfortably at a glance (roughly beyond ~42 characters, adjusted naturally for the target script's visual width) — a short or already-readable line must stay on a single line, do not wrap it unnecessarily. When a break is needed, insert a single literal "\\n" at a natural phrase boundary inside that same JSON string — never more than 2 lines total, and never as a separate array item. This only reflows text within the cue's existing timestamp block; it must never change the timing or the cue number.
 - Output ONLY a JSON array of strings (one translated string per input line) — plain subtitle text with no numbering, no timestamps, and no markdown, ready to be dropped straight into a professional .srt file.${myanmarRules}
-${contextBlock}${customBlock}${surroundingBlock}${budgetBlock}
+${contextBlock}${skillsPromptBlock()}${customBlock}${surroundingBlock}${budgetBlock}
 Subtitle lines to translate:
 ${numbered}`;
 }
