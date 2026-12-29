@@ -24,7 +24,7 @@
 
     // ခလုတ်သေး ၆ ခု — Step 3 / Step 4 ထဲက switch တွေကိုပဲ ဒီကနေ ဖွင့်/ပိတ် (AI Recap mode မှာပဲ ပြ)
     const style2 = document.createElement('style');
-    style2.textContent = '#rsOpts{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0 0}.rs-subs #rsOpts button:nth-child(n+3){display:none!important}' +
+    style2.textContent = '#rsOpts{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0 0}.rs-subs #rsOpts button:nth-child(n+3):not(.rs-skill){display:none!important}#rsOpts button.rs-skill{grid-column:1/-1}' +
       '#rsOpts button{display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0;text-align:left;font-size:12px;line-height:1.7;padding:7px 8px 7px 12px;border-radius:999px;border:1px solid rgba(139,92,246,.65)!important;background:transparent!important;box-shadow:none!important;color:inherit!important}' +
       '#rsOpts button::before{content:none!important}' +
       '#rsOpts button::after{content:"OFF";flex:none;font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;background:rgba(127,127,127,.3)}' +
@@ -53,9 +53,21 @@
     const tlKey = () => $('.rs-subs') ? 'rs_tl_retell_subs' : 'rs_tl_retell'; // each mode remembers its own choice
     const retellOn = () => { try { return localStorage.getItem(tlKey()) === '1'; } catch (e) { return false; } };
     const setRetell = v => { try { localStorage.setItem(tlKey(), v ? '1' : '0'); } catch (e) { /* storage blocked */ } };
+    // Skills file on / off — the same switch as ENABLED in the SRT translator tab
+    const hasSkills = () => typeof getSkills === 'function' && getSkills().length > 0;
+    const skillsOn = () => hasSkills() && isSkillsEnabled();
+    const setSkills = v => {
+      if (v && !hasSkills()) { // nothing uploaded yet: take the person to the upload box
+        $('#tabTranslatorBtn').click(); flip('#skillsEnabledChk', true);
+        setTimeout(() => $('#skillsFileInput').scrollIntoView({ block: 'center' }), 300);
+        return;
+      }
+      flip('#skillsEnabledChk', v);
+    };
     const chips = [
       ['Translate prompt', 'ပုံမှန် ဘာသာပြန်', () => !retellOn(), v => setRetell(!v)],
       ['Retell prompt', 'Recap ပြောပြပုံစံနဲ့ ဘာသာပြန်', retellOn, v => setRetell(v)],
+      ['Skills File', 'Skills file သုံးပြီး ဘာသာပြန်မယ်', skillsOn, setSkills],
       ['AI ♂♀ ခွဲရန်', 'ယောက်ျား / မိန်းမ အသံ ခွဲရန်', () => on('#rsRoleOpen'), split('Role', 'Cast')],
       ['♂♀ အသံခွဲမယ်', 'ယောက်ျား / မိန်းမ အသံ ခွဲမယ်', () => on('#rsRolesOn'), speak('Role', 'Cast')],
       ['AI ၈ မျိုး ခွဲရန်', 'ဇာတ်ကောင် ၈ မျိုး ခွဲရန်', () => on('#rsCastOpen'), split('Cast', 'Role')],
@@ -63,7 +75,7 @@
       ['မူရင်းအရှည်', 'မူရင်း video အရှည်အတိုင်း ထုတ်မယ်', () => on('#rsKeepOn'), v => flip('#rsKeepOn', v)],
       ['Smart Speed', 'SMART SPEED RECAP', () => on('#rsKeepOn') && on('#rsSmartOn'), v => { if (v) flip('#rsKeepOn', true); if (!v || on('#rsKeepOn')) flip('#rsSmartOn', v); }]
     ].map(([label, full, get, set]) => {
-      const c = document.createElement('button'); c.type = 'button'; c.textContent = label; c.title = full; c.setAttribute('aria-label', full); opts.appendChild(c);
+      const c = document.createElement('button'); c.type = 'button'; c.textContent = label; c.title = full; if (get === skillsOn) c.className = 'rs-skill'; c.setAttribute('aria-label', full); opts.appendChild(c);
       c.addEventListener('click', () => { set(!get()); paintChips(); });
       return [c, get];
     });
