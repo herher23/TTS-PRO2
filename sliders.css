@@ -20,17 +20,17 @@ html body input[type=range][type=range]::-moz-range-thumb { width: 44px; height:
 html body .lk-hue input[type=range][type=range]::-webkit-slider-runnable-track { background: linear-gradient(90deg,#5ac8fa,#8b5cf6,#ec4899,#ef4444,#f59e0b,#84cc16,#14b8a6,#38bdf8) !important; }
 
 /* rows: name on the left, bar in the middle, value on the right */
-html body label:has(> input[type=range]):not([hidden]) {
+html body label.hx-range:not(x-a):not([hidden]) {
   display: grid; grid-template-columns: minmax(0, 34%) minmax(0, 1fr) auto; align-items: center; column-gap: 8px;
   box-sizing: border-box; width: 100%; min-height: 56px; margin: 4px 0; padding: 6px 12px;
   background: #1e1e1e; color: #f2f2f2 !important; border-radius: 16px; text-align: left;
 }
-html body label:has(> input[type=range]) > input[type=range] { grid-column: 2; grid-row: 1; width: 100% !important; margin: 0 !important; }
-html body label:has(> input[type=range]) > span { display: contents; }
-html body label:has(> input[type=range]) b { grid-column: 3; grid-row: 1; justify-self: end; min-width: 42px; text-align: right; color: #f2f2f2 !important; }
-.rs-row:has(> label > input[type=range]) { flex-direction: column; align-items: stretch; gap: 0; }
+html body label.hx-range:not(x-a) > input[type=range] { grid-column: 2; grid-row: 1; width: 100% !important; margin: 0 !important; }
+html body label.hx-range:not(x-a) > span { display: contents; }
+html body label.hx-range:not(x-a) b { grid-column: 3; grid-row: 1; justify-self: end; min-width: 42px; text-align: right; color: #f2f2f2 !important; }
+.rs-row.hx-rrow:not(x-a):not(x-b) { flex-direction: column; align-items: stretch; gap: 0; }
 
-html body .rs-sr, html body .vp-ctl, html body .tvp-ctl, html body .lk-row:has(input[type=range]) {
+html body .rs-sr, html body .vp-ctl, html body .tvp-ctl, html body .lk-row.hx-range:not(x-a) {
   box-sizing: border-box; min-height: 56px; padding: 6px 12px; background: #1e1e1e; border-radius: 16px;
 }
 html body .rs-sr > span, html body .vp-ctl > span, html body .tvp-ctl > span,
@@ -40,4 +40,4 @@ html body .rs-sr .rs-pill { background: none !important; color: #f2f2f2 !importa
 .rs-bl[hidden] { display: none; }
 
 /* Step 4 Speed: take the whole row, a half-width column leaves no room for the track */
-html body #rsVoNum > label:has(> input[type=range]) { grid-column: 1 / -1; }
+html body #rsVoNum > label.hx-range:not(x-a) { grid-column: 1 / -1; }

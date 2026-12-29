@@ -51,13 +51,8 @@ html body #rsPage section.ed5 .rs-pc{padding:4px 14px}
 html body #rsPage section.ed5 .x-seg{margin:0 14px!important}
 html body #rsPage section.ed5 .x-seg>div{padding:4px 6px}
 /* export sheet and progress page */
-.ed5-sheet,.ed5-busy{position:fixed;inset:0;color:#fff}
-.ed5-sheet[hidden],.ed5-busy[hidden]{display:none}
-.ed5-sheet{z-index:960;background:#000a;display:flex;align-items:flex-end;justify-content:center}
-.ed5-sheet>div{width:100%;max-width:560px;background:#1c1c1c;padding:14px 16px 28px}
-.ed5-sheet p{display:flex;justify-content:space-between;margin-bottom:14px}
-html body .ed5-sheet button{background:none;border:0;color:#fff;font-size:18px}
-html body .ed5-sheet>div>button{width:100%;padding:14px;background:#fff;color:#111;border-radius:6px;font-size:15px}
+.ed5-busy{position:fixed;inset:0;color:#fff}
+.ed5-busy[hidden]{display:none}
 .ed5-busy{z-index:970;background:#000;text-align:center;padding:14px 18px}
 html body .ed5-busy>button{display:block;background:none;border:0;color:#fff;font-size:34px}
 .ed5-busy h3{font-size:22px;margin:24px 0 6px}
@@ -66,16 +61,12 @@ html body .ed5-busy>button{display:block;background:none;border:0;color:#fff;fon
 .ed5-shot canvas{display:block;max-width:100%;max-height:45vh;opacity:.25}
 .ed5-shot i{position:absolute;left:0;top:-3px;height:3px;width:0;background:#fff}
 .ed5-shot b{position:absolute;inset:0;display:grid;place-items:center;font-size:30px;font-weight:400}
-.ed5-modes{display:flex;gap:8px;margin-bottom:8px}
-html body .ed5-sheet .ed5-modes button{flex:1;padding:10px 4px;border:1px solid #444;border-radius:6px;font-size:13px}
-html body .ed5-sheet .ed5-modes button.on{border-color:#19c3cf;color:#19c3cf}
-.ed5-sheet small{display:block;color:#999;margin-bottom:12px}
 .ed5-busy{overflow-y:auto}
 .ed5-busy h4{font-size:14px;color:#19c3cf;margin-bottom:8px}
 /* original floating menu above the editor and export page */
-body:is(.ed5-on,:has(.ed5-busy:not([hidden]))) .nm-scrim{z-index:983}
-body:is(.ed5-on,:has(.ed5-busy:not([hidden]))) .nm-menu{z-index:984}
-body:is(.ed5-on,:has(.ed5-busy:not([hidden]))) .nm-fab{z-index:985}
+body:is(.ed5-on,.hx-busy.hx-busy) .nm-scrim{z-index:983}
+body:is(.ed5-on,.hx-busy.hx-busy) .nm-menu{z-index:984}
+body:is(.ed5-on,.hx-busy.hx-busy) .nm-fab{z-index:985}
 body.ed5-on .nm-fab{bottom:calc(90px + env(safe-area-inset-bottom,0px))}
 
 /* merged Render + SRT Edit screen */
@@ -152,21 +143,22 @@ html body .ed5-busy>button{width:auto;align-self:flex-start;margin-left:0}
 html body .ed5-busy .ed5-vt{font-size:18px;color:#a8a8ae;margin-top:0;margin-bottom:16px;min-height:1.4em;font-variant-numeric:tabular-nums}
 html body.ed5-on #rsPg.ed5-other{display:none!important}
 
-.ed5-sheet h6{font-size:12px;color:#999;margin:8px 0 4px}
-.ed5-opts{display:flex;gap:6px}
-html body .ed5-sheet .ed5-opts button{flex:1;min-width:0;padding:6px 2px;border:1px solid #444;border-radius:6px;font-size:12px}
-.ed5-opts button i{display:block;font-style:normal;font-size:9px;color:#888}
-html body .ed5-sheet .ed5-opts button.on{border-color:#19c3cf;color:#19c3cf}
-.ed5-opts button.on i{color:#19c3cf}
-.ed5-sheet .ed5-opts+small{margin-top:10px}
-html body .ed5-sheet .ed5-rate{width:100%;margin-top:6px;padding:7px 10px;border:1px solid #444;border-radius:6px;background:#111;color:#fff;font-size:12px}
-.ed5-sheet>div{max-height:92vh;overflow-y:auto}
-.ed5-sheet>div:not(.adv) h6,.ed5-sheet>div:not(.adv) .ed5-opts,.ed5-sheet>div:not(.adv) .ed5-rate{display:none}
-html body .ed5-sheet .ed5-advrow button{display:flex;width:100%;justify-content:space-between;align-items:center;padding:8px 10px;border:1px solid #444;border-radius:6px;font-size:13px}
-.ed5-advrow button i{font-style:normal;font-size:11px;color:#888}
-html body .ed5-sheet .ed5-advrow button.on{border-color:#19c3cf}
-.ed5-advrow button.on i{color:#19c3cf}
-.ed5-advrow{margin-bottom:8px}
 
 /* the Export button reacts as soon as it is touched */
 html body .ed5-top .ed5-x:active{transform:scale(.93);opacity:.65}
+
+/* export settings box inside the menu */
+.ed5-menuset{grid-column:1/-1;width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid var(--line);border-radius:14px;color:var(--ink);font-size:12px}
+.ed5-menuset small{display:block;margin-top:6px;color:var(--mute);font-size:11px;line-height:1.5}
+.ed5-menuset h6{font-size:12px;color:var(--mute);margin:8px 0 4px}
+.ed5-opts{display:flex;gap:6px}
+.ed5-advrow button i,.ed5-opts button i{font-style:normal}
+html[data-theme] #appMenu .ed5-menuset button{flex:1;display:block;width:auto;min-width:0;min-height:36px;padding:6px 2px!important;border:1px solid var(--line)!important;border-radius:8px!important;background:transparent;color:var(--ink);font-size:12px;text-align:center}
+html[data-theme] #appMenu .ed5-menuset button.on{border-color:#19c3cf!important;color:#19c3cf}
+html[data-theme] #appMenu .ed5-menuset button i{display:block;width:auto;font-size:9px;color:inherit!important;text-align:center}
+html[data-theme] #appMenu .ed5-menuset .ed5-advrow button{display:flex;width:100%;justify-content:space-between;align-items:center;padding:6px 10px!important;font-size:13px}
+html[data-theme] #appMenu .ed5-menuset .ed5-advrow button i{display:inline;font-size:11px}
+.ed5-menuset .ed5-rate{box-sizing:border-box;width:100%;margin-top:6px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--ink);font-size:16px}
+.ed5-menuset:not(.adv) h6,.ed5-menuset:not(.adv) .ed5-opts,.ed5-menuset:not(.adv) .ed5-rate{display:none}
+.ed5-diag{margin-top:4px;color:var(--mute);font-size:10px;line-height:1.5;overflow-wrap:anywhere}
+.ed5-diag:empty{display:none}

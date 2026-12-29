@@ -11,21 +11,17 @@
   R.prepend(done);
   const [close, , exp] = top.children;
   close.onclick = () => document.getElementById('rsBack').click();
-  // export: choose sheet, then a full screen progress page
+  // export: render right away; the settings live in the menu. Then a full screen progress page
   const sheet = document.createElement('div'), busy = document.createElement('div');
-  sheet.className = 'ed5-sheet'; busy.className = 'ed5-busy'; sheet.hidden = busy.hidden = true;
-  sheet.innerHTML = '<div><p><b>Export</b><button type="button" aria-label="ပိတ်မည်">✕</button></p><div class="ed5-modes"><button type="button" data-m="start">Start</button><button type="button" data-m="fast">Fast (beta)</button><button type="button" data-m="turbo">Turbo</button></div><small></small><button type="button" class="ed5-save"><i class="fa-solid fa-download"></i> Save to device</button></div>';
+  sheet.className = 'ed5-menuset'; busy.className = 'ed5-busy'; busy.hidden = true;
+  sheet.innerHTML = '<small></small><div class="ed5-diag"></div>';
   busy.innerHTML = '<button type="button" aria-label="ရပ်မည်">‹</button><h3>Exporting…</h3><p>ပြီးတဲ့အထိ ဒီစာမျက်နှာကို မပိတ်ပါနဲ့၊ ဖုန်း screen ကို lock မချပါနဲ့</p><div class="ed5-liq"><div class="ed5-water"><svg class="ed5-w2" viewBox="0 0 400 24" preserveAspectRatio="none" aria-hidden="true"><path d="M0 12 Q25 2 50 12 T100 12 T150 12 T200 12 T250 12 T300 12 T350 12 T400 12 V24 H0 Z"/></svg><svg class="ed5-w1" viewBox="0 0 400 24" preserveAspectRatio="none" aria-hidden="true"><path d="M0 12 Q25 2 50 12 T100 12 T150 12 T200 12 T250 12 T300 12 T350 12 T400 12 V24 H0 Z"/></svg></div><strong class="ed5-pct">0%</strong><span class="ed5-left"></span></div><p class="ed5-vt"></p><div class="ed5-stats"><div><strong class="ed5-el">0:00</strong><span>Elapsed</span></div><div><strong class="ed5-mb">—</strong><span class="ed5-of">Size</span></div><div><strong class="ed5-spd">—</strong><span>Speed</span></div></div><div class="ed5-shot"><canvas></canvas><i></i><b></b></div><h4></h4><p class="ed5-step"></p><p class="ed5-det"></p><p class="ed5-time"></p><div class="ed5-ctl"><button type="button" class="ed5-stop"></button><button type="button" class="ed5-pause"></button></div><div class="ed5-log"></div>';
-  document.body.append(sheet, busy);
-  const shut = sheet.querySelector('p button'), save = sheet.querySelector('.ed5-save'), byId = id => document.getElementById(id);
-  const modes = [...sheet.querySelectorAll('[data-m]')], NAME = { start: 'Start render', fast: 'Fast render (beta)', turbo: 'Turbo render' };
+  document.body.append(busy);
+  const modeRow = document.getElementById('nmModes'), menu = document.getElementById('appMenu');
+  if (modeRow) modeRow.parentElement.after(sheet); else menu?.append(sheet);
+  const byId = id => document.getElementById(id);
+  const NAME = { start: 'Start render', fast: 'Fast render (beta)', turbo: 'Turbo render' };
   let mode = 'start';
-  const pick = m => { mode = m; modes.forEach(b => b.classList.toggle('on', b.dataset.m === m)); };
-  modes.forEach(b => b.onclick = () => {
-    pick(b.dataset.m);
-    const r = document.querySelector('input[name="nmMode"][value="' + mode + '"]');
-    if (r) { r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true })); }
-  });
   const clamp100 = n => Math.min(100, Math.max(0, n));
   const info = () => ['ratio', 'size', 'quality'].map(t => s.querySelector('.rs-panel[data-t="' + t + '"] .on')?.textContent.trim()).filter(Boolean).join(' · ');
   // Size and Quality live inside the Export sheet: small ON/OFF buttons that press the app's own (hidden) tiles
@@ -71,11 +67,11 @@
   // these settings are now in the Export sheet only (from the "FAST RENDER SPEED" heading to the end of that panel)
   for (let el = [...s.querySelectorAll('.rs-panel h4')].find(h => h.textContent.trim() === 'FAST RENDER SPEED'); el; el = el.nextElementSibling) el.style.setProperty('display', 'none', 'important');
   // the settings stay folded away; this ON/OFF button opens them for editing
-  const panel = sheet.firstElementChild, advRow = document.createElement('div'), adv = document.createElement('button');
+  const panel = sheet, advRow = document.createElement('div'), adv = document.createElement('button');
   advRow.className = 'ed5-advrow'; adv.type = 'button'; adv.append('⚙ Setting ပြင်မယ်', document.createElement('i')); advRow.append(adv);
-  sheet.querySelector('.ed5-modes').after(advRow);
+  sheet.prepend(advRow);
   const setAdv = on => { panel.classList.toggle('adv', on); adv.classList.toggle('on', on); adv.setAttribute('aria-pressed', String(on)); adv.lastChild.textContent = on ? 'ON' : 'OFF'; };
-  adv.onclick = () => setAdv(!panel.classList.contains('adv'));
+  adv.onclick = () => { setAdv(!panel.classList.contains('adv')); paintOpts(); window.dispatchEvent(new Event('resize')); }; // resize: the menu moves so it stays on screen
   setAdv(false);
   function paintOpts() {
     nums.forEach(([box, current]) => { if (document.activeElement !== box) box.value = current(); });
@@ -84,30 +80,52 @@
     [...opts.flat(), ...audio].forEach(([b, tile]) => { const on = tile.classList.contains('on'); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); b.lastChild.textContent = on ? 'ON' : 'OFF'; });
     sheet.querySelector('small').textContent = [info(), custom && rate.value && rate.value + ' Mbps', ...nums.map(([, current], i) => i ? (current() || 'Auto') + ' fps' : '×' + current()), audio.find(([, t]) => t.classList.contains('on'))?.[1].textContent.trim()].filter(Boolean).join(' · ');
   }
+  // the values in the menu are refreshed every time the menu opens; taps inside the Setting box must not close the menu
+  if (menu) new MutationObserver(() => { if (menu.classList.contains('nm-open')) paintOpts(); }).observe(menu, { attributes: true, attributeFilter: ['class'] });
+  sheet.addEventListener('click', e => e.stopPropagation());
+  // if a tap on Export is slow, note where the time went (shown in the menu, under Setting)
+  const slow = [], diag = sheet.querySelector('.ed5-diag');
+  try { new PerformanceObserver(l => { slow.push(...l.getEntries()); slow.splice(0, slow.length - 30); }).observe({ type: 'long-animation-frame' }); } catch (e) { /* older phone */ }
+  try { diag.textContent = localStorage.getItem('rs_export_diag') || ''; } catch (e) { /* storage blocked */ }
+  function report(tapped, began, shown) {
+    setTimeout(() => {
+      const sec = ms => (ms / 1000).toFixed(1) + ' s';
+      let text = '';
+      if (shown - tapped > 700) {
+        const hit = slow.filter(f => f.startTime < shown && f.startTime + f.duration > tapped);
+        const who = hit.flatMap(f => f.scripts || []).sort((a, b) => b.duration - a.duration).slice(0, 3)
+          .map(x => ((x.sourceURL || '').split('/').pop().split('?')[0] + ' ' + (x.sourceFunctionName || x.invoker || '') + ' ' + sec(x.duration)).trim());
+        const layout = hit.reduce((n, f) => n + (f.styleAndLayoutStart ? f.startTime + f.duration - f.styleAndLayoutStart : 0), 0);
+        text = ['⏱ Export ' + sec(shown - tapped), 'စောင့် ' + sec(began - tapped), 'layout ' + sec(layout), ...who].join(' · ');
+      }
+      diag.textContent = text;
+      try { localStorage.setItem('rs_export_diag', text); } catch (e) { /* storage blocked */ }
+    }, 600);
+  }
+  // Export = render at once, with the mode chosen in the menu (Render mode) and the settings saved there
   exp.onclick = e => {
-    const tapped = e && e.timeStamp ? e.timeStamp : performance.now();
-    pick(document.querySelector('input[name="nmMode"]:checked')?.value || 'start');
-    setAdv(false); paintOpts(); sheet.hidden = false;
-    // if the phone was slow to open this sheet, say how long it took (tap → on screen)
-    requestAnimationFrame(() => setTimeout(() => {
-      const ms = performance.now() - tapped;
-      if (ms > 700) sheet.querySelector('small').append(' · ⏱ ' + (ms / 1000).toFixed(1) + ' s ကြာ');
+    if (exp.disabled) return;
+    const began = performance.now(), tapped = e && e.timeStamp ? e.timeStamp : began;
+    exp.disabled = true; exp.textContent = 'စတင်နေသည်…';
+    requestAnimationFrame(() => setTimeout(() => { // the button changes on screen first, then the render starts
+      exp.disabled = false; exp.textContent = 'Export';
+      startExport();
+      requestAnimationFrame(() => setTimeout(() => report(tapped, began, performance.now()), 0));
     }, 0));
   };
   // the app's own floating menu stays on top; choosing a page leaves the editor first
   document.addEventListener('click', e => {
-    if (!e.target.closest?.('.nm-menu button, .nm-menu a') || /^(LIGHT|DARK)$/.test(e.target.closest('button, a').textContent.trim())) return;
-    sheet.hidden = busy.hidden = true;
+    if (!e.target.closest?.('.nm-menu button, .nm-menu a') || e.target.closest('.ed5-menuset') || /^(LIGHT|DARK)$/.test(e.target.closest('button, a').textContent.trim())) return;
+    busy.hidden = true;
     if (s.classList.contains('ed5')) document.getElementById('rsBack').click();
   }, true);
-  shut.onclick = () => { sheet.hidden = true; };
   busy.querySelector('button').onclick = () => byId('rsStopR').click();
   const stopB = busy.querySelector('.ed5-stop'), pauseB = busy.querySelector('.ed5-pause');
   let asked = false;
   stopB.onclick = () => { asked = true; byId('rsStopR').click(); };
   pauseB.onclick = () => byId('rsFastResume').click();
-  save.onclick = () => {
-    sheet.hidden = true;
+  const startExport = () => {
+    mode = document.querySelector('input[name="nmMode"]:checked')?.value || 'start';
     const out = () => document.querySelector('#rsOut video')?.src, old = out(), render = byId(mode === 'start' ? 'rsRender' : 'rsFast'), main = byId('rsRender');
     const running = () => render.disabled || main.disabled, t0 = Date.now();
     let idle = 0, since = 0;

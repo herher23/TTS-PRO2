@@ -3293,20 +3293,31 @@
     const at = clamp(prog, 0, 1) * tot;
     return flat.find(x => at < x.end) || flat[flat.length - 1] || null;
   }
-  function drawSubtitle(g, W, H, text, prog) {
-    const bg = S.subBg, fs = Math.round(H * (H > W ? 0.03 : 0.042) * S.subSize / 100), lh = fs * (bg === 'none' ? 1.35 : 1.6);
-    g.save(); g.textAlign = 'center'; g.font = subFont(fs); g.lineJoin = 'round'; g.lineWidth = fs * S.subStrokeW / 20; g.strokeStyle = S.subStroke;
+  // Laying out and outlining Myanmar text is slow. Doing it again on every video frame made renders with subtitles stutter,
+  // so each subtitle is now drawn ONCE onto its own small picture, and that picture is copied onto the frames.
+  const SUBC = new Map();
+  if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', () => SUBC.clear()); // a font that arrives late must be used
+  function subLayout(g, W, H, text, fs, lh, bg) {
+    g.save(); g.font = subFont(fs);
     const lines = wrap(g, text, W * (bg === 'none' ? 0.9 : 0.86)); let y = H * S.subY / 100 - (lines.length - 1) * lh;
     // room for tall Myanmar marks above and stacked letters below the baseline
     const m = lines.map(l => { const t = g.measureText(l); return { w: t.width, up: Math.max(t.actualBoundingBoxAscent || 0, fs * 0.95), down: Math.max(t.actualBoundingBoxDescent || 0, fs * 0.4) }; });
+    g.restore();
     const px = fs * 0.45, py = fs * 0.14, edge = fs * 0.15, wide = Math.min(W, Math.max(...m.map(q => q.w)) + px * 2), last = m.length - 1;
     // wherever it is dragged, the subtitle is never cut off at an edge
     y += Math.max(0, m[0].up + py + edge - y);
     y -= Math.max(0, y + last * lh + m[last].down + py + edge - H);
     const cx = clamp(W * S.subX / 100, wide / 2, W - wide / 2), top = y - m[0].up - py, bottom = y + last * lh + m[last].down + py;
-    g.canvas._subBox = { x0: cx - wide / 2, x1: cx + wide / 2, y0: top, y1: bottom, cx, base: y + last * lh };
-    if (bg === 'blur') blurPatch(g, W, H, cx - wide / 2, top, wide, bottom - top, { str: S.subBlurStr, op: S.subBlurOp, cor: S.subBlurCor, fea: S.subBlurFea });
-    else if (bg !== 'none') {
+    const pad = Math.ceil(fs * S.subStrokeW / 40 + fs * 0.6), oy = Math.floor(top - pad);
+    return { lines, m, y, px, py, wide, cx, top, bottom, oy, ph: Math.max(1, Math.ceil(bottom + pad) - oy), last, toks: null, tag: null, pic: null };
+  }
+  function subPicture(e, W, fs, lh, bg, kar) {
+    const cv = e.pic || (e.pic = document.createElement('canvas'));
+    cv.width = W; cv.height = e.ph; // (also clears it)
+    const g = cv.getContext('2d'), { lines, m, px, py, wide, cx, top, bottom, last } = e; let y = e.y;
+    g.translate(0, -e.oy);
+    g.textAlign = 'center'; g.font = subFont(fs); g.lineJoin = 'round'; g.lineWidth = fs * S.subStrokeW / 20; g.strokeStyle = S.subStroke;
+    if (bg !== 'none' && bg !== 'blur') {
       // all shapes go into one path and are filled once, so overlapping lines do not get darker
       g.beginPath();
       const shape = (x, yy, w, h, r) => { g.moveTo(x + r, yy); g.arcTo(x + w, yy, x + w, yy + h, r); g.arcTo(x + w, yy + h, x, yy + h, r); g.arcTo(x, yy + h, x, yy, r); g.arcTo(x, yy, x + w, yy, r); g.closePath(); };
@@ -3316,7 +3327,6 @@
       g.globalAlpha = S.subBgOp / 100; g.fillStyle = S.subBgColor; g.fill(); g.globalAlpha = 1;
     }
     g.fillStyle = S.subColor;
-    const kar = S.subKaraoke === '1' && Number.isFinite(prog) ? (() => { const toks = lines.map(kwSplit), hit = kwPick(toks, prog); return hit ? { toks, li: hit.li, wi: hit.wi } : null; })() : null;
     lines.forEach((l, li) => {
       if (S.subStrokeW > 0) g.strokeText(l, cx, y);
       if (kar && kar.li === li) { // text colour for the line, highlight colour for the spoken word; pieces are placed by measured width so the line looks the same as without Karaoke
@@ -3325,7 +3335,20 @@
       } else g.fillText(l, cx, y);
       y += lh;
     });
-    g.restore();
+    return cv;
+  }
+  function drawSubtitle(g, W, H, text, prog) {
+    const bg = S.subBg, fs = Math.round(H * (H > W ? 0.03 : 0.042) * S.subSize / 100), lh = fs * (bg === 'none' ? 1.35 : 1.6);
+    const key = [text, W, H, fs, subFont(fs), bg, S.subBgColor, S.subBgOp, S.subColor, S.subStroke, S.subStrokeW, S.subHi, S.subX, S.subY].join('\u0001');
+    let e = SUBC.get(key);
+    if (!e) { e = subLayout(g, W, H, text, fs, lh, bg); if (SUBC.size >= 6) SUBC.delete(SUBC.keys().next().value); SUBC.set(key, e); }
+    const { lines, wide, cx, top, bottom } = e;
+    g.canvas._subBox = { x0: cx - wide / 2, x1: cx + wide / 2, y0: top, y1: bottom, cx, base: e.y + e.last * lh };
+    if (bg === 'blur') blurPatch(g, W, H, cx - wide / 2, top, wide, bottom - top, { str: S.subBlurStr, op: S.subBlurOp, cor: S.subBlurCor, fea: S.subBlurFea });
+    const kar = S.subKaraoke === '1' && Number.isFinite(prog) ? (() => { const toks = e.toks || (e.toks = lines.map(kwSplit)), hit = kwPick(toks, prog); return hit ? { toks, li: hit.li, wi: hit.wi } : null; })() : null;
+    const tag = kar ? kar.li + ':' + kar.wi : '-';
+    if (e.tag !== tag) { subPicture(e, W, fs, lh, bg, kar); e.tag = tag; } // only Karaoke needs a new picture while the same subtitle is showing
+    g.drawImage(e.pic, 0, e.oy);
   }
   const rnd = k => ((k * 2654435761) >>> 0) % 100 < 45;
   const mirrorAt = k => S.mirror === 'full' || (S.mirror === 'random' && rnd(k));
