@@ -135,11 +135,11 @@
       <div id="rsSegs2" class="rs-segs"></div></section>
     <section class="rs-card holo-glass" data-p="3"><div class="rs-grid" id="rsTlSet"></div>
       <div class="rs-mt" id="rsMode"><span role="button" tabindex="0" data-m="auto">Auto</span><span role="button" tabindex="0" data-m="manual">Manual</span></div>
-      <div id="rsTlAuto"><button id="rsTl" class="rs-btn">ဘာသာပြန်မည်</button></div>
+      <div id="rsTlAuto"><button id="rsTlSk" type="button" aria-pressed="false">Skills File</button><button id="rsTl" class="rs-btn">ဘာသာပြန်မည်</button></div>
       <div id="rsTlManual" class="rs-few" hidden><h4 class="rs-h4">Manual import</h4>
         <div class="rs-wt" id="rsTlMoreRow"><div><b>Prompt အားလုံး ပြမယ်</b></div><label class="rs-sw"><input type="checkbox" id="rsTlMore" aria-label="Prompt အားလုံး ပြမယ်" autocomplete="off"><i></i></label></div>
         <label id="rsPartBox" hidden>Part<select id="rsPart" class="rs-in"></select></label>
-        <div class="rs-links"><button id="rsCpTr" class="rs-btn">Translate prompt</button><button id="rsCpRt" class="rs-btn">Retell prompt</button><button id="rsCpSh" class="rs-btn">Short recap prompt</button><button id="rsCpDl" class="rs-btn">Dialogue prompt</button><button id="rsCpCa" class="rs-btn">Casual prompt</button><button id="rsCpCu" class="rs-btn">Custom prompt</button></div>
+        <div class="rs-links"><button id="rsCpTr" class="rs-btn">Translate prompt</button><button id="rsCpRt" class="rs-btn">Retell prompt</button><button id="rsCpSk" class="rs-btn" aria-pressed="false">Skills prompt</button><button id="rsCpSh" class="rs-btn">Short recap prompt</button><button id="rsCpDl" class="rs-btn">Dialogue prompt</button><button id="rsCpCa" class="rs-btn">Casual prompt</button><button id="rsCpCu" class="rs-btn">Custom prompt</button></div>
         <div class="rs-links"><button id="rsCpDe" class="rs-btn">Detailed prompt</button><button id="rsCpFa" class="rs-btn">Fast-paced prompt</button><button id="rsCpCi" class="rs-btn">Cinematic prompt</button><button id="rsCpEm" class="rs-btn">Emotional prompt</button><button id="rsCpDr" class="rs-btn">Dramatic prompt</button><button id="rsCpCo" class="rs-btn">Comedy prompt</button><button id="rsCpLi" class="rs-btn">Literal prompt</button><button id="rsCpEx" class="rs-btn">Explainer prompt</button><button id="rsCpHy" class="rs-btn">Hybrid prompt</button></div>
         <textarea id="rsCpTx" class="rs-in" rows="3" placeholder="Custom prompt အတွက် ကိုယ့်ညွှန်ကြားချက် ရေးပါ (ဥပမာ - ပိုပြင်းထန်တဲ့ အသံနဲ့ ပြောပါ / ဟာသပါအောင် ပြောပါ)"></textarea>
         <textarea id="rsPrompt" class="rs-in" rows="5" readonly hidden></textarea>
@@ -727,7 +727,7 @@
   // Step 3 Manual: only Translate / Retell / Explainer show until the switch is ON (always OFF when the app opens)
   if (!document.getElementById('rsFewCss')) {
     const st = document.createElement('style'); st.id = 'rsFewCss';
-    st.textContent = 'html[data-theme] main #rsTlManual.rs-few .rs-links>button.rs-btn:not(#rsCpTr):not(#rsCpRt):not(#rsCpEx),html[data-theme] main #rsTlManual.rs-few #rsCpTx{display:none!important}'
+    st.textContent = 'html[data-theme] main #rsTlManual.rs-few .rs-links>button.rs-btn:not(#rsCpTr):not(#rsCpRt):not(#rsCpSk):not(#rsCpEx),html[data-theme] main #rsTlManual.rs-few #rsCpTx{display:none!important}'
       + 'html[data-theme] main #rsTlManual.rs-few .rs-links>button#rsCpEx.rs-btn{grid-column:1/-1;grid-template-columns:auto auto;justify-content:center;column-gap:16px}';
     document.head.appendChild(st);
   }
@@ -1479,6 +1479,7 @@
     if (!getKeys().length) return log('⚠ Gemini key မရှိပါ — အပေါ်က API KEYS မှာ ထည့်ပါ');
     translationAborted = false;
     let retell = false; try { retell = localStorage.getItem($('.rs-subs') ? 'rs_tl_retell_subs' : 'rs_tl_retell') === '1'; } catch (e) { /* storage blocked */ }
+    if (retell && isSkillsEnabled() && getSkills().length) retell = false; // Skills File ON: follow the skill files, not the Retell prompt
     window.rsRetell = retell; // read by translateChunkWithRetry (script.js); cleared below so the SRT tab is not affected
     if (retell) log('Retell prompt ပုံစံနဲ့ ဘာသာပြန်ပါမယ်');
     const g = (inp, d, min) => Math.max(parseInt(inp.value, 10) || d, min), lang = targetLangSelect.value, to = g(timeoutSecInput, 60, 5);
@@ -1496,6 +1497,24 @@
     } finally { window.rsRetell = false; window.updateTransProgress = keepTr; if (obs) obs.disconnect(); }
     renderSegs(); mark(3); prog('Step 3 · ဘာသာပြန် ✓', 1, ST.subs.length + ' segments'); log('✓ ဘာသာပြန်ပြီး — စာကို ပြင်လို့ရပါတယ်');
   });
+
+  // ---- Skills File buttons on Step 3 (Auto + Manual): the same switch as ENABLED in the menu's Skills File box ----
+  const skHas = () => typeof getSkills === 'function' && getSkills().length > 0;
+  const skOn = () => skHas() && isSkillsEnabled();
+  const skSet = v => { const c = document.getElementById('skillsEnabledChk'); if (c && c.checked !== v) { c.checked = v; c.dispatchEvent(new Event('change', { bubbles: true })); } };
+  const skUpload = () => { // no skill file yet: open the menu at the upload box
+    skSet(true);
+    const menu = document.getElementById('appMenu'), box = document.getElementById('nmSkills');
+    if (menu && !menu.classList.contains('nm-open')) document.getElementById('appMenuFab').click();
+    if (box) setTimeout(() => box.scrollIntoView({ block: 'nearest' }), 300);
+    log('⚠ Skills file မရှိသေးပါ — Menu ထဲက SKILLS FILE မှာ အရင်တင်ပါ');
+  };
+  const skPaint = () => ['#rsTlSk', '#rsCpSk'].forEach(id => $(id).setAttribute('aria-pressed', String(skOn())));
+  $('#rsTlSk').addEventListener('click', () => { if (!skHas()) skUpload(); else skSet(!isSkillsEnabled()); skPaint(); });
+  { const c = document.getElementById('skillsEnabledChk'), list = document.getElementById('skillsList');
+    if (c) c.addEventListener('change', skPaint);
+    if (list) new MutationObserver(skPaint).observe(list, { childList: true }); // a file was added or deleted in the menu
+    skPaint(); }
 
   // ---- 3b Manual: copy the prompt, translate anywhere else, paste the JSON back ----
   const setMode = m => {
@@ -1556,8 +1575,13 @@
     }
     return prompt;
   }
-  [['#rsCpTr', false, 'Translate prompt'], ['#rsCpRt', true, 'Retell prompt'], ['#rsCpSh', 'short', 'Short recap prompt'], ['#rsCpDl', 'dialogue', 'Dialogue prompt'], ['#rsCpCa', 'casual', 'Casual prompt'], ['#rsCpCu', 'custom', 'Custom prompt'], ['#rsCpDe', 'detailed', 'Detailed prompt'], ['#rsCpFa', 'fast', 'Fast-paced prompt'], ['#rsCpCi', 'cinematic', 'Cinematic prompt'], ['#rsCpEm', 'emotional', 'Emotional prompt'], ['#rsCpDr', 'dramatic', 'Dramatic prompt'], ['#rsCpCo', 'comedy', 'Comedy prompt'], ['#rsCpLi', 'literal', 'Literal prompt'], ['#rsCpEx', 'explainer', 'Explainer prompt'], ['#rsCpHy', 'hybrid', 'Hybrid prompt']].forEach(([id, retell, label]) => run(id, async () => {
-    const prompt = buildManualPrompt(retell), ok = await copyText(prompt), box = $('#rsPrompt'), btn = $(id);
+  [['#rsCpTr', false, 'Translate prompt'], ['#rsCpRt', true, 'Retell prompt'], ['#rsCpSk', 'skills', 'Skills prompt'], ['#rsCpSh', 'short', 'Short recap prompt'], ['#rsCpDl', 'dialogue', 'Dialogue prompt'], ['#rsCpCa', 'casual', 'Casual prompt'], ['#rsCpCu', 'custom', 'Custom prompt'], ['#rsCpDe', 'detailed', 'Detailed prompt'], ['#rsCpFa', 'fast', 'Fast-paced prompt'], ['#rsCpCi', 'cinematic', 'Cinematic prompt'], ['#rsCpEm', 'emotional', 'Emotional prompt'], ['#rsCpDr', 'dramatic', 'Dramatic prompt'], ['#rsCpCo', 'comedy', 'Comedy prompt'], ['#rsCpLi', 'literal', 'Literal prompt'], ['#rsCpEx', 'explainer', 'Explainer prompt'], ['#rsCpHy', 'hybrid', 'Hybrid prompt']].forEach(([id, retell, label]) => run(id, async () => {
+    // Skills prompt = the skill files; every other button = its own prompt without them (same rule as the switches at the top)
+    if (!ST.subs.length) throw new Error('Transcription အရင်လုပ်ပါ (Step 2)');
+    if (retell === 'skills') { if (!skHas()) return skUpload(); skSet(true); }
+    else if (skOn()) { skSet(false); log('Skills File ကို OFF ထားပြီး ' + label + ' ကို copy လုပ်ပါမယ်'); }
+    skPaint();
+    const prompt = buildManualPrompt(retell === 'skills' ? false : retell), ok = await copyText(prompt), box = $('#rsPrompt'), btn = $(id);
     if (ok) { box.hidden = true; btn.textContent = '✓ Copied'; setTimeout(() => { btn.textContent = label; }, 1600); log('✓ Prompt copy လုပ်ပြီး (' + (retell === true ? 'Retell' : retell || 'Translate') + ', ' + prompt.length + ' စာလုံး) — ChatGPT/Gemini မှာ paste လုပ်ပါ'); }
     else { box.value = prompt; box.hidden = false; box.focus(); box.select(); log('⚠ Auto copy မရပါ — အောက်က box ထဲက စာကို ရွေးပြီး ကိုယ်တိုင် copy လုပ်ပါ'); }
   }));

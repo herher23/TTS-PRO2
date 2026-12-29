@@ -880,3 +880,27 @@ html[data-theme] #appMenu .nm-tabs>button[data-nm-tab="tabEpisodeBtn"]{--g1:#d97
 html[data-theme] #appMenu>#openKeysBtn{--g1:#ca8a04;--g2:#facc15;--cb:rgba(250,204,21,.45)}
 html[data-theme] #appMenu>#openHistoryBtn{--g1:#4f46e5;--g2:#818cf8;--cb:rgba(129,140,248,.45)}
 html[data-theme] #appMenu>#openStorageBtn{--g1:#475569;--g2:#94a3b8;--cb:rgba(148,163,184,.45)}
+
+/* ===== Skills File box inside the floating menu (compact) ===== */
+html[data-theme] #appMenu #nmSkills{min-width:0;overflow-wrap:anywhere}
+html[data-theme] #appMenu #nmSkills .nm-skills-note{margin:2px 0;font-size:10px;line-height:1.6;color:var(--mute)}
+html[data-theme] #appMenu #nmSkills input[type=file]{display:block;width:100%;height:auto;margin:2px 0;padding:0;font-size:11px;color:var(--ink)}
+html[data-theme] #appMenu #nmSkills #skillsList{max-height:96px}
+html[data-theme] #appMenu #nmSkills #skillsList>div{padding:2px 6px;background:var(--tint)!important;border:1px solid var(--line)!important;color:var(--ink)!important}
+html[data-theme] #appMenu #nmSkills button{width:auto;min-height:28px;gap:4px;padding:2px 8px!important;border:1px solid var(--line)!important;border-radius:8px!important;font-size:11px;line-height:1.5}
+html[data-theme] #appMenu #nmSkills #skillsList button{flex:none}
+html[data-theme] #appMenu #nmSkills #skillsModeBox:not([hidden]){display:flex;flex-direction:column;gap:3px;margin-top:4px}
+html[data-theme] #appMenu #nmSkills #skillsModeBox button{width:100%}
+html[data-theme] #appMenu #nmSkills #skillsModeBox button.on{border-color:#ec4899!important;background:var(--tint)!important}
+html[data-theme] #appMenu #nmSkills #skillsMsg:not(:empty){margin-top:3px}
+
+/* ===== Step 3 Skills File buttons (Auto switch + Manual prompt card) ===== */
+html[data-theme] main #rsTlAuto button#rsTlSk{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:48px;margin:0 0 10px;padding:8px 10px 8px 18px!important;border-radius:999px!important;border:1.5px solid rgba(139,92,246,.65)!important;background:transparent!important;box-shadow:none!important;color:inherit!important;font-size:14px;font-weight:800;text-align:left}
+html[data-theme] main #rsTlAuto button#rsTlSk::before{content:none!important}
+html[data-theme] main #rsTlAuto button#rsTlSk::after{content:"OFF";flex:none;padding:3px 10px;border-radius:999px;background:rgba(128,128,128,.3);font-size:11px;font-weight:700}
+html[data-theme] main #rsTlAuto button#rsTlSk[aria-pressed="true"]{background:linear-gradient(90deg,#3b82f6,#a855f7,#ec4899)!important;color:#fff!important;border-color:transparent!important}
+html[data-theme] main #rsTlAuto button#rsTlSk[aria-pressed="true"]::after{content:"ON";background:#fff;color:#7c3aed}
+#rsTlManual #rsCpSk{--g1:#FFB000;--g2:var(--nx-pink);--glow:rgba(255,120,80,.55)}
+#rsTlManual #rsCpSk::before{content:"\f15b"}#rsTlManual #rsCpSk::after{content:"Skills file တောင်းဆိုချက်"}
+#rsTlManual #rsCpSk[aria-pressed="true"]::after{content:"ON ✓ Skills file သုံးနေသည်"}
+html[data-theme] main.rs:not(.rs-subs) #rsTlManual .rs-links>button#rsCpSk.rs-btn{grid-column:1/-1;grid-template-columns:auto auto;justify-content:center;column-gap:16px}
