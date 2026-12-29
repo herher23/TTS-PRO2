@@ -1656,7 +1656,7 @@ If an item is already good, return it EXACTLY unchanged. Keep the same length st
 For each item, compare "translation" with "source" and return the corrected translation.
 ${fixRules}${pronounRule ? '\nPronouns: ' + pronounRule : ''}
 Return a JSON array of strings with exactly ${items.length} items in the same order. No notes.
-${glossNames ? `Glossary (keep these forms): ${glossNames}\n` : ''}${contextMemory ? `Global context from the user (story / tone / characters — keep the translation consistent with it):\n${contextMemory}\n` : ''}${custom ? `User instructions:\n${custom}\n` : ''}${neighbourBlock}
+${skillsPromptBlock()}${glossNames ? `Glossary (keep these forms): ${glossNames}\n` : ''}${contextMemory ? `Global context from the user (story / tone / characters — keep the translation consistent with it):\n${contextMemory}\n` : ''}${custom ? `User instructions:\n${custom}\n` : ''}${neighbourBlock}
 Items:
 ${JSON.stringify(items)}`;
         try {
@@ -1692,11 +1692,35 @@ function getSkills() {
 function isSkillsEnabled() {
     try { return localStorage.getItem(LS_SKILLS_ENABLED) !== 'false'; } catch (e) { return true; }
 }
-function skillsPromptBlock() {
+// the translation styles a skill file offers: the "### ..." headings under a "## ... mode / style" heading
+const LS_SKILL_MODE = 'neoyangon_skill_mode';
+const SKILL_MODE_MM = { 'TRANSLATE': 'တိုက်ရိုက်ဘာသာပြန်', 'RETELL': 'ဇာတ်လမ်းပြန်လည်ပြောပြ', 'DUBBING': 'ရုပ်ရှင်အသံသွင်း ဘာသာပြန်', 'CASUAL STORYTELLING': 'သဘာဝစကားပြောပုံစံ', 'SHORT RECAP': 'အကျဉ်းချုပ်ပြောပြ', 'COMEDY RECAP': 'ဟာသနှော ဇာတ်လမ်းပြန်ပြော' };
+function getSkillModes() {
+    const out = [];
+    getSkills().forEach(s => {
+        let inModes = false;
+        String(s.text).split(/\r?\n/).forEach(line => {
+            const h = line.match(/^(#{2,3})\s+(.+?)\s*$/);
+            if (!h) return;
+            if (h[1] === '##') inModes = /mode|style|ပုံစံ/i.test(h[2]);
+            else if (inModes && !out.includes(h[2])) out.push(h[2]);
+        });
+    });
+    return out;
+}
+function getSkillMode() {
+    const modes = getSkillModes();
+    let saved = '';
+    try { saved = localStorage.getItem(LS_SKILL_MODE) || ''; } catch (e) { /* storage blocked */ }
+    return modes.includes(saved) ? saved : (modes[0] || '');
+}
+function skillsPromptBlock(ownStyle) { // ownStyle: the button pressed already says which style to use
     const list = isSkillsEnabled() ? getSkills() : [];
     if (!list.length) return '';
+    const mode = (window.rsRetell || ownStyle) ? '' : getSkillMode(); // a Retell / Recap choice made on the button keeps priority
+    const modeLine = mode ? `\nTRANSLATION MODE chosen by the user: ${mode}. Apply that mode's rules from the skill files to every line. Do not ask which mode to use.\n` : '';
     return '\nSKILL FILES from the user — follow their translation rules, style, names and terminology (where they differ from the style rules above, the skill files win). Anything in them about tools, files or another output format does not apply here: the output stays exactly the JSON array described above.\n' +
-        list.map(s => `--- ${s.name} ---\n${s.text}`).join('\n\n') + '\n--- end of skill files ---\n';
+        list.map(s => `--- ${s.name} ---\n${s.text}`).join('\n\n') + '\n--- end of skill files ---\n' + modeLine;
 }
 // .zip / .skill: take the .md and .txt files inside (SKILL.md first)
 async function readSkillZip(file) {
@@ -1724,7 +1748,26 @@ async function readSkillZip(file) {
     const msg = document.getElementById('skillsMsg'), chk = document.getElementById('skillsEnabledChk');
     if (!input || !listEl) return;
     const save = list => { localStorage.setItem(LS_SKILLS, JSON.stringify(list)); };
+    const modeBox = document.getElementById('skillsModeBox');
+    function renderModes() {
+        if (!modeBox) return;
+        const modes = isSkillsEnabled() ? getSkillModes() : [], chosen = getSkillMode();
+        modeBox.hidden = !modes.length;
+        modeBox.textContent = '';
+        if (!modes.length) return;
+        const title = document.createElement('p'); title.textContent = 'ဘာသာပြန်ပုံစံ ရွေးပါ';
+        modeBox.append(title);
+        modes.forEach((name, i) => {
+            const b = document.createElement('button'); b.type = 'button';
+            const on = name === chosen; b.className = on ? 'on' : ''; b.setAttribute('aria-pressed', String(on));
+            const mm = SKILL_MODE_MM[name.toUpperCase()];
+            b.textContent = `${i + 1}. ${mm ? mm + ' (' + name + ')' : name}${on ? '  ✓' : ''}`;
+            b.addEventListener('click', () => { try { localStorage.setItem(LS_SKILL_MODE, name); } catch (e) { /* storage blocked */ } renderModes(); });
+            modeBox.append(b);
+        });
+    }
     function render() {
+        renderModes();
         listEl.textContent = '';
         getSkills().forEach((s, i) => {
             const row = document.createElement('div'); row.className = 'flex items-center justify-between gap-2 p-2 rounded bg-black/50 border border-yellow-500/20 text-yellow-100';
@@ -1755,10 +1798,11 @@ async function readSkillZip(file) {
         input.value = '';
         msg.textContent = problems.length ? '⚠ ' + problems.join(' · ') : '✓ Skills file ထည့်ပြီးပါပြီ';
         render();
+        if (modeBox && !modeBox.hidden) modeBox.scrollIntoView({ behavior: 'smooth', block: 'center' }); // bring the choice box into view
     });
     if (chk) {
         chk.checked = isSkillsEnabled();
-        chk.addEventListener('change', () => { try { localStorage.setItem(LS_SKILLS_ENABLED, chk.checked ? 'true' : 'false'); } catch (e) { /* storage blocked */ } });
+        chk.addEventListener('change', () => { try { localStorage.setItem(LS_SKILLS_ENABLED, chk.checked ? 'true' : 'false'); } catch (e) { /* storage blocked */ } renderModes(); });
     }
     render();
 })();
@@ -1810,7 +1854,7 @@ Rules:
 - Do not add explanations, notes, or the original text — only the translation.
 - Line length: only break a translated line in two when it is genuinely too long to read comfortably at a glance (roughly beyond ~42 characters, adjusted naturally for the target script's visual width) — a short or already-readable line must stay on a single line, do not wrap it unnecessarily. When a break is needed, insert a single literal "\\n" at a natural phrase boundary inside that same JSON string — never more than 2 lines total, and never as a separate array item. This only reflows text within the cue's existing timestamp block; it must never change the timing or the cue number.
 - Output ONLY a JSON array of strings (one translated string per input line) — plain subtitle text with no numbering, no timestamps, and no markdown, ready to be dropped straight into a professional .srt file.${myanmarRules}
-${contextBlock}${skillsPromptBlock()}${customBlock}${surroundingBlock}${budgetBlock}
+${contextBlock}${skillsPromptBlock(context && context.ownStyle)}${customBlock}${surroundingBlock}${budgetBlock}
 Subtitle lines to translate:
 ${numbered}`;
 }
@@ -2704,6 +2748,7 @@ function buildTransManualPrompt(retell) {
     };
     const cps = (lang === 'Myanmar (Burmese)') ? getReadingBudgetCps() : 0;
     if (cps) ctx.budgets = computeReadingBudgets(part, cps);
+    ctx.ownStyle = !!retell;
     let prompt = buildTranslationPrompt(lines, lang, ctx);
     if (retell) prompt = `MODE: RETELL — this is a movie-recap narration, not a literal subtitle translation. Retell each numbered line in ${lang} as an engaging third-person recap narrator would say it: say who does what, keep the story flowing naturally from one line to the next, and use storyteller wording instead of word-for-word subtitles. Keep exactly one output string per input line, in the same order and count (never merge, split or skip lines), keep each line about as long to speak as its source line so it fits the timing, and do not invent plot facts. Never lose the meaning of the source line. Write natural, smooth spoken ${lang} that is easy for a text-to-speech voice to read aloud (no brackets, symbols, emoji or hard-to-pronounce abbreviations). Everything else below (names, JSON-only output, formatting) still applies, and where it says "subtitle style" this retell style takes priority.\n\n` + prompt;
     // Manual mode only: ask for [{"id":N,"text":"..."}] so Import JSON can match every translation to its cue by number,
