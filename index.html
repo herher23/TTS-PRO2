@@ -66,7 +66,7 @@
     </script>
 
     <link rel="stylesheet" href="style.css">
-    <link rel="stylesheet" href="redesign.css?v=50">
+    <link rel="stylesheet" href="redesign.css?v=51">
     <link rel="stylesheet" href="sliders.css?v=3">
     <link rel="stylesheet" href="step5-editor.css?v=22">
     <script>try{if(!localStorage.getItem('neoyangon_theme'))localStorage.setItem('neoyangon_theme','light')}catch(e){}</script>
@@ -807,11 +807,13 @@
                     <div class="grid grid-cols-2 gap-3">
                         <button id="transCopyTranslateBtn" type="button" class="px-4 py-3 rounded-lg bg-gradient-to-r from-pink-600 via-purple-600 to-cyan-600 hover:from-pink-500 hover:to-cyan-500 text-white font-orbitron font-bold text-xs tracking-widest shadow-[0_0_20px_rgba(255,0,85,0.4)] hover:shadow-[0_0_30px_rgba(0,243,255,0.6)] flex items-center justify-center gap-2 transition-all">Translate prompt</button>
                         <button id="transCopyRetellBtn" type="button" class="px-4 py-3 rounded-lg bg-gradient-to-r from-pink-600 via-purple-600 to-cyan-600 hover:from-pink-500 hover:to-cyan-500 text-white font-orbitron font-bold text-xs tracking-widest shadow-[0_0_20px_rgba(255,0,85,0.4)] hover:shadow-[0_0_30px_rgba(0,243,255,0.6)] flex items-center justify-center gap-2 transition-all">Retell prompt</button>
+                        <button id="transCopySkillsBtn" aria-pressed="false" style="grid-column:1/-1" type="button" class="px-4 py-3 rounded-lg bg-gradient-to-r from-pink-600 via-purple-600 to-cyan-600 hover:from-pink-500 hover:to-cyan-500 text-white font-orbitron font-bold text-xs tracking-widest shadow-[0_0_20px_rgba(255,0,85,0.4)] hover:shadow-[0_0_30px_rgba(0,243,255,0.6)] flex items-center justify-center gap-2 transition-all">Skills prompt</button>
                     </div>
                     <textarea id="transManualPrompt" readonly rows="5" style="display:none" class="w-full p-3 rounded-lg bg-black/60 border border-cyan-500/30 text-cyan-100 placeholder-cyan-700/60 font-mono text-xs leading-relaxed focus:outline-none focus:border-pink-500/80 focus:ring-2 focus:ring-pink-500/20 transition-all resize-y"></textarea>
                     <textarea id="transManualPaste" rows="6" placeholder="Paste JSON here" class="w-full p-3 rounded-lg bg-black/60 border border-cyan-500/30 text-cyan-100 placeholder-cyan-700/60 font-mono text-xs leading-relaxed focus:outline-none focus:border-pink-500/80 focus:ring-2 focus:ring-pink-500/20 transition-all resize-y"></textarea>
                     <button id="transImportBtn" type="button" disabled class="w-full px-4 py-3 rounded-lg bg-gradient-to-r from-pink-600 via-purple-600 to-cyan-600 hover:from-pink-500 hover:to-cyan-500 text-white font-orbitron font-bold text-xs tracking-widest shadow-[0_0_20px_rgba(255,0,85,0.4)] hover:shadow-[0_0_30px_rgba(0,243,255,0.6)] flex items-center justify-center gap-2 transition-all disabled:opacity-40">Import JSON</button>
                 </div>
+                <button id="transSkillsBtn" type="button" data-auto-only aria-pressed="false">Skills File</button>
                 <div class="flex flex-wrap gap-3 justify-center">
                     <button id="clearSrtBtn" class="px-4 py-3 rounded-lg bg-black/40 hover:bg-red-950/50 border border-red-500/30 text-red-300 font-mono text-sm tracking-wider flex items-center justify-center gap-2 transition-all hover:border-red-400">
                         <i class="fa-solid fa-trash-can"></i><span>CLEAR</span>
@@ -1377,7 +1379,7 @@
             <div id="keyModalTranscribe"></div>
         </div>
     </div>
-    <script src="script.js?v=21"></script>
+    <script src="script.js?v=22"></script>
     <script src="ui.js?v=12"></script>
     <script src="nara.js?v=2"></script>
     <script src="tts-voice-picker.js?v=3"></script>

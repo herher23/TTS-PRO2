@@ -2715,6 +2715,8 @@ const transPartBox = document.getElementById('transPartBox');
 const transPartSelect = document.getElementById('transPartSelect');
 const transCopyTranslateBtn = document.getElementById('transCopyTranslateBtn');
 const transCopyRetellBtn = document.getElementById('transCopyRetellBtn');
+const transCopySkillsBtn = document.getElementById('transCopySkillsBtn');
+const transSkillsBtn = document.getElementById('transSkillsBtn');
 const transManualPrompt = document.getElementById('transManualPrompt');
 const transManualPaste = document.getElementById('transManualPaste');
 const transImportBtn = document.getElementById('transImportBtn');
@@ -2794,17 +2796,52 @@ async function copyTransManualText(text) {
     } catch (e) { return false; }
 }
 
-[[transCopyTranslateBtn, false, 'Translate prompt'], [transCopyRetellBtn, true, 'Retell prompt']].forEach(([btn, retell, label]) => {
+// ---- Skills File buttons on this tab (Auto switch + Manual prompt): the same switch as ENABLED in the menu's Skills File box ----
+function transSkillsOn() { return getSkills().length > 0 && isSkillsEnabled(); }
+function transSkillsSet(on) {
+    const c = document.getElementById('skillsEnabledChk');
+    if (c && c.checked !== on) { c.checked = on; c.dispatchEvent(new Event('change', { bubbles: true })); }
+}
+function transSkillsUpload() { // no skill file yet: open the menu at the upload box
+    transSkillsSet(true);
+    if (window.openSkillsBox) window.openSkillsBox();
+    const menu = document.getElementById('appMenu'), box = document.getElementById('nmSkills');
+    if (menu && !menu.classList.contains('nm-open')) document.getElementById('appMenuFab').click();
+    if (box) setTimeout(() => box.scrollIntoView({ block: 'nearest' }), 300);
+    transManualLog('Skills file မရှိသေးပါ — Menu ထဲက SKILLS FILE မှာ အရင်တင်ပါ', 'warn');
+}
+function transSkillsPaint() {
+    [transSkillsBtn, transCopySkillsBtn].forEach(b => b.setAttribute('aria-pressed', String(transSkillsOn())));
+}
+transSkillsBtn.addEventListener('click', () => {
+    if (!getSkills().length) transSkillsUpload(); else transSkillsSet(!isSkillsEnabled());
+    transSkillsPaint();
+});
+document.getElementById('skillsEnabledChk').addEventListener('change', transSkillsPaint);
+new MutationObserver(transSkillsPaint).observe(document.getElementById('skillsList'), { childList: true }); // a file was added or deleted in the menu
+transSkillsPaint();
+
+[[transCopyTranslateBtn, false, 'Translate prompt'], [transCopyRetellBtn, true, 'Retell prompt'], [transCopySkillsBtn, 'skills', 'Skills prompt']].forEach(([btn, retell, label]) => {
     btn.addEventListener('click', async () => {
         try {
-            refreshTransParts();
-            const prompt = buildTransManualPrompt(retell);
+            // Skills prompt = with the skill files; Translate / Retell = without them
+            if (refreshTransParts()) {
+                if (retell === 'skills') {
+                    if (!getSkills().length) { transSkillsUpload(); return; }
+                    transSkillsSet(true);
+                } else if (transSkillsOn()) {
+                    transSkillsSet(false);
+                    transManualLog(`Skills File ကို OFF ထားပြီး ${label} ကို copy လုပ်ပါမယ်`, 'ok');
+                }
+                transSkillsPaint();
+            }
+            const prompt = buildTransManualPrompt(retell === 'skills' ? false : retell);
             const ok = await copyTransManualText(prompt);
             if (ok) {
                 transManualPrompt.style.display = 'none';
                 btn.textContent = '✓ Copied';
                 setTimeout(() => { btn.textContent = label; }, 1600);
-                transManualLog(`✓ Prompt copy လုပ်ပြီး (${retell ? 'Retell' : 'Translate'}, ${prompt.length} စာလုံး) — ChatGPT / Gemini / Claude မှာ paste လုပ်ပါ`, 'ok');
+                transManualLog(`✓ Prompt copy လုပ်ပြီး (${label}, ${prompt.length} စာလုံး) — ChatGPT / Gemini / Claude မှာ paste လုပ်ပါ`, 'ok');
             } else {
                 transManualPrompt.value = prompt;
                 transManualPrompt.style.display = '';

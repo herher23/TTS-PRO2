@@ -911,3 +911,11 @@ html[data-theme] #appMenu #nmSkills .nm-skills-title::after{content:" ▾";color
 html[data-theme] #appMenu #nmSkills button#nmSkillsHead[aria-expanded="true"] .nm-skills-title::after{content:" ▴"}
 html[data-theme] #appMenu #nmSkills #skillsSummary{font-size:10px;font-weight:500;line-height:1.6;color:var(--mute)}
 html[data-theme] #appMenu #nmSkills label{flex:none}
+
+/* ===== SRT translator tab: Skills File buttons ===== */
+html[data-theme] #translatorView button#transSkillsBtn{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:48px;margin:0 0 12px;padding:8px 10px 8px 18px!important;border-radius:999px!important;border:1.5px solid rgba(139,92,246,.65)!important;background:transparent!important;box-shadow:none!important;color:inherit!important;font-size:14px;font-weight:800;text-align:left}
+html[data-theme] #translatorView button#transSkillsBtn::before{content:none!important}
+html[data-theme] #translatorView button#transSkillsBtn::after{content:"OFF";flex:none;padding:3px 10px;border-radius:999px;background:rgba(128,128,128,.3);font-size:11px;font-weight:700}
+html[data-theme] #translatorView button#transSkillsBtn[aria-pressed="true"]{background:linear-gradient(90deg,#3b82f6,#a855f7,#ec4899)!important;color:#fff!important;border-color:transparent!important}
+html[data-theme] #translatorView button#transSkillsBtn[aria-pressed="true"]::after{content:"ON";background:#fff;color:#7c3aed}
+html[data-theme] #translatorView button#transCopySkillsBtn[aria-pressed="true"]::after{content:"ON ✓";margin-left:8px;padding:2px 8px;border-radius:999px;background:#fff;color:#7c3aed;font-size:10px}
