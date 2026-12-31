@@ -60,7 +60,6 @@
   const xText = () => { const c = ST.cues.find(q => X.t >= q.a && X.t < q.b); return c ? c.text : ''; };
   const x_srtT = t => { const ms = Math.round(Math.max(0, t) * 1000), p = (n, l = 2) => String(n).padStart(l, '0'); return p(Math.floor(ms / 3600000)) + ':' + p(Math.floor(ms / 60000) % 60) + ':' + p(Math.floor(ms / 1000) % 60) + ',' + p(ms % 1000, 3); };
   const x_toSrt = cs => cs.map((c, i) => (i + 1) + '\n' + x_srtT(c.a) + ' --> ' + x_srtT(c.b) + '\n' + c.text + '\n').join('\n');
-  window.rsSrt = () => { try { return ST.cues.length ? x_toSrt(ST.cues) : ST.subs.length ? rebuildSrt(ST.subs, { preserveIndex: true }) : ''; } catch (e) { return ''; } }; // APK Native Turbo reads this
   // Blur sliders (Strength / Opacity / Corner / Feather): [key, label, default]
   const BLUR_ROWS = [['Str', 'Strength', 100], ['Op', 'Opacity', 100], ['Cor', 'Corner', 25], ['Fea', 'Feather', 0]];
   const blurRow = (attr, label, val, out) => `<div class="rs-sr"><span>${label}</span><input type="range" ${attr} min="0" max="100" step="1" value="${val}" aria-label="${label}"><b class="rs-pill" ${out}>${val}%</b></div>`;
@@ -4460,33 +4459,6 @@
     }
     throw new Error('mp4-muxer load မရပါ (' + ((last && last.message) || last) + ')');
   }
-  // The APK's WebView has no AAC encoder, so the PCM goes to Android's encoder through the Native bridge. Same interface as AudioEncoder.
-  const apkHasAac = () => !!(window.Native && window.Native.aacStart);
-  function ApkAacEncoder(init) {
-    let sr = 48000, n = 0, base = null, csd = null, first = true, state = 'unconfigured';
-    const bytes = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
-    const b64 = u => { let t = ''; for (let i = 0; i < u.length; i += 32768) t += String.fromCharCode.apply(null, u.subarray(i, i + 32768)); return btoa(t); };
-    const take = json => {
-      const r = JSON.parse(json); if (r.error) { init.error(new Error(r.error)); return; }
-      if (r.csd) csd = bytes(r.csd);
-      for (const f of r.frames || []) {
-        const c = new EncodedAudioChunk({ type: 'key', timestamp: (base || 0) + Math.round(n++ * 1024e6 / sr), duration: Math.round(1024e6 / sr), data: bytes(f) });
-        init.output(c, first ? { decoderConfig: { codec: 'mp4a.40.2', sampleRate: sr, numberOfChannels: 2, description: csd } } : undefined); first = false;
-      }
-    };
-    return {
-      encodeQueueSize: 0, get state() { return state; },
-      configure(cfg) { sr = cfg.sampleRate; state = 'configured'; take(window.Native.aacStart(sr, cfg.bitrate)); },
-      encode(d) {
-        if (base === null) base = d.timestamp;
-        const len = d.numberOfFrames, pcm = new Int16Array(len * 2), t = new Float32Array(len);
-        for (let ch = 0; ch < 2; ch++) { d.copyTo(t, { planeIndex: Math.min(ch, d.numberOfChannels - 1), format: 'f32-planar' }); for (let i = 0; i < len; i++) pcm[i * 2 + ch] = Math.max(-1, Math.min(1, t[i])) * 32767; }
-        const u = new Uint8Array(pcm.buffer); for (let i = 0; i < u.length; i += 192000) take(window.Native.aac(b64(u.subarray(i, i + 192000))));
-      },
-      async flush() { take(window.Native.aacEnd()); },
-      close() { state = 'closed'; }
-    };
-  }
   async function fastPickCodecs(W, H, BR, AB) {
     if (!window.VideoEncoder || !window.AudioEncoder || !window.VideoFrame || !window.AudioData) throw new Error('ဒီ browser မှာ WebCodecs မရှိပါ');
     if (!('requestVideoFrameCallback' in HTMLVideoElement.prototype)) throw new Error('ဒီ browser မှာ requestVideoFrameCallback မရှိပါ');
@@ -4497,8 +4469,7 @@
     for (const codec of names) { const c = { codec, width: W, height: H, bitrate: BR, framerate: FAST.fps, avc: { format: 'avc' } }; try { const r = await VideoEncoder.isConfigSupported(c); if (r && r.supported) { vcfg = c; break; } } catch (e) { /* try the next profile */ } }
     if (!vcfg) throw new Error('H.264 encoder မရပါ (' + W + '×' + H + ')');
     const acfg = { codec: 'mp4a.40.2', sampleRate: FAST.sr, numberOfChannels: 2, bitrate: AB}; let ok = false; try { const r = await AudioEncoder.isConfigSupported(acfg); ok = !!(r && r.supported); } catch (e) { /* no */ }
-    if (!ok && !apkHasAac()) throw new Error('AAC audio encoder မရပါ');
-    acfg.apk = !ok; // inside the APK: Android's own AAC encoder
+    if (!ok) throw new Error('AAC audio encoder မရပါ');
     return { vcfg, acfg };
   }
   // ---- Turbo x2: two H.264 encoders work side by side. Each takes 1 second of pictures in turn (every turn starts with a key frame)
@@ -5252,7 +5223,7 @@
       // It is made in 60 s windows and every window is encoded straight away, so the whole mix never sits in memory. Each window is rendered with 0.5 s
       // of lead-in (thrown away) so the volume / duck fades and the filters are already in the right state when its first real sample comes.
       const outSec = fi / FPS, n = Math.ceil(outSec * SR), WIN = 60 * SR, PRE = Math.round(0.5 * SR), introS = Math.round(introT * SR);
-      let audStall = false; if (!aCopy) aenc = new (acfg.apk ? ApkAacEncoder : AudioEncoder)({ output: (c, m) => { audEnd = Math.max(audEnd, (c.timestamp || 0) + (c.duration || 0)); window.RS_OUT.done += c.byteLength; mux.addAudioChunk(c, m); }, error: e => { encErr = e; } }); if (aenc) aenc.configure(acfg);
+      let audStall = false; if (!aCopy) aenc = new AudioEncoder({ output: (c, m) => { audEnd = Math.max(audEnd, (c.timestamp || 0) + (c.duration || 0)); window.RS_OUT.done += c.byteLength; mux.addAudioChunk(c, m); }, error: e => { encErr = e; } }); if (aenc) aenc.configure(acfg);
       if (aCopy) {
         let lastPaint = 0; prog('Fast render · အသံ ကူးထည့်နေသည်', 0, '0:00 / ' + fmtT(outSec));
         const reach = await fastMp4.copy(ST.file, aCopy, outSec, (data, ts, dur, meta) => { window.RS_OUT.done += data.byteLength; mux.addAudioChunkRaw(data, 'key', ts, dur, meta); }, async t => {
