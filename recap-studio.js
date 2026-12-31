@@ -4444,7 +4444,7 @@
   // ---- Fast render (beta): WebCodecs (VideoEncoder + AudioEncoder) + mp4-muxer. NOT real-time: frames are encoded as soon as they are painted. ----
   // The old "Start render" above is untouched. Anything that goes wrong here (no WebCodecs / no AAC encoder / muxer not loadable / out of memory ...) falls back to it automatically.
   const FAST = { fps: 30, boost: 2, sr: 44100, mux: ['https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.js', 'https://unpkg.com/mp4-muxer@5.1.3/build/mp4-muxer.js'] };
-  const TURBO_MIN_FPS = 120; // Turbo render is used only when the decoder speed test shows at least this many pictures a second (otherwise Fast render is faster)
+  const TURBO_MIN_FPS = 0; // Turbo render is used only when the decoder speed test shows at least this many pictures a second (otherwise Fast render is faster)
   const FASTCTL = { userStop: false, late: false, cancel: null, pvUrl: null, tr: null }; // userStop = Stop was pressed while the pictures were made · cancel = abort the sound / finishing part
   let fastMux = null;
   async function fastLoadMuxer() {
