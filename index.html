@@ -137,6 +137,20 @@
                 <label style="flex:1;text-align:center;padding:6px 0;border:1px solid currentColor;border-radius:6px;cursor:pointer"><input type="radio" name="nmMode" value="turbo" style="accent-color:#ec4899"> Turbo</label>
             </div>
         </div>
+        <!-- Turbo render settings chosen by hand (recap-studio.js reads recap_tb_*) -->
+        <div class="px-3 py-1.5 rounded-md bg-black/50 border border-cyan-500/30 text-cyan-300 font-mono text-xs" style="grid-column:1/-1">
+            <div style="margin-bottom:4px"><i class="fa-solid fa-sliders"></i> TURBO SETTING</div>
+            <label style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:3px 0">Encoder အရေအတွက် (1-8)<input id="recap_tb_count" type="number" inputmode="decimal" min="1" max="8" step="1" placeholder="Auto" style="width:90px;background:#000;color:inherit;border:1px solid currentColor;border-radius:6px;padding:4px"></label>
+            <label style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:3px 0">Encoder mode<select id="recap_tb_enc" style="background:#000;color:inherit;border:1px solid currentColor;border-radius:6px;padding:4px"><option value="auto">Auto</option><option value="quality">Quality</option><option value="realtime">Realtime</option><option value="hardware+realtime">Hardware</option><option value="software+realtime">Software</option></select></label>
+            <label style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:3px 0">Bitrate Mbps (0.5-20)<input id="recap_tb_br" type="number" inputmode="decimal" min="0.5" max="20" step="0.1" placeholder="Auto" style="width:90px;background:#000;color:inherit;border:1px solid currentColor;border-radius:6px;padding:4px"></label>
+        </div>
+        <script>
+        ['recap_tb_count', 'recap_tb_enc', 'recap_tb_br'].forEach(function (k) {
+            var el = document.getElementById(k);
+            try { var v = localStorage.getItem(k) || 'auto'; el.value = el.type === 'number' && v === 'auto' ? '' : v; } catch (e) { /* storage blocked */ }
+            el.addEventListener('change', function () { if (el.type === 'number' && el.value !== '') { var n = Math.min(+el.max, Math.max(+el.min, +el.value)); el.value = el.step === '1' ? Math.round(n) : n; } try { localStorage.setItem(k, el.value); } catch (e) { /* storage blocked */ } });
+        });
+        </script>
         <!-- AI Recap log box show / hide (remembered on this phone) -->
         <style>html.rs-nolog #rsLog{display:none!important}</style>
         <div class="px-3 py-1.5 rounded-md bg-black/50 border border-cyan-500/30 text-cyan-300 font-mono text-xs flex items-center justify-between gap-2" style="grid-column:1/-1">
@@ -1383,7 +1397,7 @@
     <script src="ui.js?v=12"></script>
     <script src="nara.js?v=2"></script>
     <script src="tts-voice-picker.js?v=3"></script>
-    <script src="recap-studio.js?v=121"></script>
+    <script src="recap-studio.js?v=125"></script>
     <script src="history.js?v=13"></script>
     <script src="episode-maker.js?v=12"></script>
     <script src="storage.js?v=2"></script>

@@ -4474,29 +4474,29 @@
   }
   // ---- Turbo x2: two H.264 encoders work side by side. Each takes 1 second of pictures in turn (every turn starts with a key frame)
   // and the encoded pieces are handed to the MP4 muxer in the right order. Used only when a speed test on this phone shows a real gain.
-  function turboDual(cfg, seg, onChunk, onError) {
-    const q = [[], []], desc = [null, null], fps = cfg.framerate; let n = 0, next = 0, sentCfg = false;
+  function turboDual(cfg, seg, onChunk, onError, count = 2) {
+    const ids = [...Array(count).keys()], q = ids.map(() => []), desc = [], fps = cfg.framerate; let n = 0, next = 0, sentCfg = false;
     const emit = x => { onChunk(x.c, sentCfg ? undefined : x.m); sentCfg = true; };
     const pump = all => {
       for (;;) {
-        const a = q[next % 2];
+        const a = q[next % count];
         if (a.length && a[0].seg === next) emit(a.shift());
-        else if (a.length || (all && q[(next + 1) % 2].length)) next++; // this turn is finished
+        else if (a.length || (all && q.some(x => x.length))) next++; // this turn is finished
         else return;
       }
     };
-    const enc = [0, 1].map(k => new VideoEncoder({ output: (c, m) => {
+    const enc = ids.map(k => new VideoEncoder({ output: (c, m) => {
       if (m && m.decoderConfig && m.decoderConfig.description) {
         desc[k] = new Uint8Array(m.decoderConfig.description.slice(0)).join();
-        if (desc[0] && desc[1] && desc[0] !== desc[1]) return onError(new Error('encoder ၂ လုံးရဲ့ setting မတူပါ'));
+        if (desc.some(d => d && d !== desc[k])) return onError(new Error('encoder တွေရဲ့ setting မတူပါ'));
       }
       q[k].push({ c, m, seg: Math.floor(Math.round(c.timestamp * fps / 1e6) / seg) }); pump(false);
     }, error: onError }));
     enc.forEach(e => e.configure(cfg));
     return {
-      hi: seg + 18, lo: seg + 10,
-      encode(f) { enc[Math.floor(n / seg) % 2].encode(f, { keyFrame: n % seg === 0 }); n++; },
-      get encodeQueueSize() { return enc[0].encodeQueueSize + enc[1].encodeQueueSize; },
+      hi: seg * (count - 1) + 18, lo: seg * (count - 1) + 10,
+      encode(f) { enc[Math.floor(n / seg) % count].encode(f, { keyFrame: n % seg === 0 }); n++; },
+      get encodeQueueSize() { return enc.reduce((t, e) => t + e.encodeQueueSize, 0); },
       get state() { return enc.every(e => e.state === 'closed') ? 'closed' : 'configured'; },
       addEventListener(t, f) { enc.forEach(e => e.addEventListener(t, f)); },
       removeEventListener(t, f) { enc.forEach(e => e.removeEventListener(t, f)); },
@@ -4537,6 +4537,8 @@
   // ---- Turbo render: the H.264 ENCODER is half of the work (the video decoder is the other half), so its settings are speed-tested too ----
   // A short run on made-up moving pictures (the same size as the output) with each setting; the fastest one is used. The setting that was used until now
   // ('quality') stays unless another one is clearly faster (15 % or more). Anything that fails here just keeps the old setting.
+  // Menu box "TURBO SETTING": the person's own choice ('auto' = decided by the speed test)
+  const tbOpt = k => { try { return localStorage.getItem(k) || 'auto'; } catch (e) { return 'auto'; } };
   async function turboPickEncoder(vcfg, W, H, FPS) {
     const opts = [['quality', {}], ['realtime', { latencyMode: 'realtime' }], ['hardware+realtime', { latencyMode: 'realtime', hardwareAcceleration: 'prefer-hardware' }], ['software+realtime', { latencyMode: 'realtime', hardwareAcceleration: 'prefer-software' }]];
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
@@ -4561,7 +4563,8 @@
       } catch (e) { return 0; } finally { try { enc.close(); } catch (e) { /* closed */ } }
     };
     const tried = []; let best = null;
-    for (const [nm, o] of opts) {
+    const want = tbOpt('recap_tb_enc');
+    for (const [nm, o] of opts.filter(x => want === 'auto' || x[0] === want)) {
       if (best && best.fps >= 100) break; // the encoder is not what holds the render back
       let fps = 0; try { fps = await run(o); } catch (e) { fps = 0; }
       if (fps < 0) continue; // this setting is not offered by the browser
@@ -5012,7 +5015,7 @@
     FAST.fps = wantFps || FAST.fps; FAST.sr = +S.fastSr || FAST.sr; const FPS = FAST.fps, SR = FAST.sr, t00 = performance.now(); log('Fast render FPS: input ' + (inFps > 0 ? fmtFps(inFps) + ' fps' : 'မသိရ') + ' → output ' + FPS + ' fps' + (S.fastFps === 'auto' ? (wantFps ? ' (Auto)' : ' (Auto က input fps မဖတ်နိုင်လို့ ' + FPS + ')') : ''));
     prog('Fast render · ပြင်ဆင်နေသည်', null, 'encoder / ဖောင့် စစ်နေသည်'); pv.pause();
     await loadFont(S.subFont); for (const id of new Set([...S.items.filter(x => x.type === 'text').map(x => x.font || 'def'), ...S.coverTexts.map(x => x.font)])) await loadFont(id); await document.fonts.ready;
-    const L = { 480: 854, 720: 1280, 1080: 1920, 1440: 2560, 2160: 3840 }[S.size], [W, H] = dims(L), BR = vBits(W, H), AB = qOf().ab;
+    const L = { 480: 854, 720: 1280, 1080: 1920, 1440: 2560, 2160: 3840 }[S.size], [W, H] = dims(L), BR = (turbo && +tbOpt('recap_tb_br') * 1e6) || vBits(W, H), AB = qOf().ab;
     let dual = false;
     const M = await fastLoadMuxer(), picked = await fastPickCodecs(W, H, BR, AB), acfg = picked.acfg; let vcfg = picked.vcfg;
     if (turbo) {
@@ -5030,7 +5033,9 @@
         log('Turbo render encoder: ' + ep.name + (ep.fps ? ' · ≈' + Math.round(ep.fps) + ' fps' : '') + (ep.tried.length > 1 ? ' (စမ်းကြည့်ချက်: ' + ep.tried.join(' · ') + ')' : ''));
       } catch (e) { log('Turbo render encoder: စမ်းလို့မရလို့ ရိုးရိုးပုံစံနဲ့ပဲ သုံးမည်'); }
       try {
-        const d = await turboTryDual(vcfg); dual = d.use;
+        const cnt = tbOpt('recap_tb_count');
+        const d = cnt === 'auto' ? await turboTryDual(vcfg) : { use: +cnt > 1 && W * H <= 1280 * 736, one: 0 }; dual = d.use && (cnt === 'auto' ? 2 : Math.min(8, Math.round(+cnt)));
+        if (cnt !== 'auto') log('Turbo render: encoder ' + (dual || 1) + ' လုံး (ကိုယ်တိုင်ရွေးထားသည်)');
         if (d.one) log('Turbo render: encoder ၁ လုံး ≈' + Math.round(d.one) + ' fps · ၂ လုံးပြိုင် ≈' + Math.round(d.two) + ' fps → ' + (dual ? '၂ လုံး သုံးမည်' : '၁ လုံးပဲ သုံးမည်'));
       } catch (e) { dual = false; }
       if (TR.info) {
@@ -5116,7 +5121,7 @@
     const pvKeep = (c, m) => { try { if (m && m.decoderConfig) pvCfg = m.decoderConfig; const d = new Uint8Array(c.byteLength); c.copyTo(d); pvBuf.push({ type: c.type, ts: c.timestamp, dur: c.duration, d }); if (c.type === 'key') pvTrim(c.timestamp); } catch (e) { /* the clip is optional */ } };
     try {
       const vOut = (c, m) => { encOut++; window.RS_OUT.done += c.byteLength; mux.addVideoChunk(c, m); pvKeep(c, m); }, vErr = e => { encErr = e; fin = true; };
-      if (dual) venc = turboDual(vcfg, FPS, vOut, vErr);
+      if (dual) venc = turboDual(vcfg, dual > 2 ? 15 : FPS, vOut, vErr, dual > 2 ? dual : 2); // 3+ encoders take shorter turns to save memory
       else { venc = new VideoEncoder({ output: vOut, error: vErr }); venc.configure(vcfg); }
       log(NM + ': ' + W + '×' + H + ' · ' + (BR / 1e6).toFixed(1) + ' Mbps · ' + vcfg.codec + ' (WebCodecs)');
       try { wake = await navigator.wakeLock.request('screen'); } catch (e) { /* optional */ }
@@ -5151,56 +5156,6 @@
         await shoot(o);
         const now = performance.now(); if (now - lastUi > 300 && !paused) { lastUi = now; const sp = o / Math.max((now - t00) / 1000, 0.1); prog(NM + ' · Step 5', clamp(o / total, 0, 1), fmtT(Math.max(o, 0)) + ' / ' + fmtT(total) + ' · ×' + sp.toFixed(1) + ' အမြန်' + ' · ms/frame: decode ' + pf(PERF.dec) + ' · copy ' + pf(PERF.copy) + ' · paint ' + pf(PERF.paint) + ' · push ' + pf(PERF.push) + ' · enc ' + pf(PERF.enc) + ' · lag ' + Math.max(fi - encOut, 0)); }
       };
-      // the sound can be mixed WHILE the pictures are made: a 60 s piece is started as soon as the pictures are 2 s past its end
-      let vDone = false, audJob = null, audStall = false;
-      const mixAudio = async () => {
-        const WIN = 60 * SR, PRE = Math.round(0.5 * SR), introS = Math.round(introT * SR);
-        const aprog = (...x) => { if (vDone) prog(...x); }; // while the pictures are made the bar shows them
-        aenc = new AudioEncoder({ output: (c, m) => { audEnd = Math.max(audEnd, (c.timestamp || 0) + (c.duration || 0)); window.RS_OUT.done += c.byteLength; mux.addAudioChunk(c, m); }, error: e => { encErr = e; } }); aenc.configure(acfg);
-        for (let i0 = 0; ; i0 += WIN) {
-          while (!vDone && fi / FPS < (i0 + WIN) / SR + 2) await new Promise(r => setTimeout(r, 200));
-          if (fail || encErr) return;
-          const n = vDone ? Math.ceil(fi / FPS * SR) : Infinity; if (i0 >= n) break;
-        const len = Math.min(WIN, n - i0), preS = Math.min(PRE, i0), s0 = i0 - preS, ws = s0 / SR, we = (i0 + len) / SR; // ws..we = this window in output seconds (lead-in included)
-        chk(); aprog('Fast render · အသံ ပေါင်းနေသည်', clamp(i0 / n, 0, 1), fmtT(i0 / SR) + ' / ' + fmtT(fi / FPS));
-        const oc = new OfflineAudioContext(2, preS + len, SR);
-        if (ST.mixed) { const at = introS - s0, off = Math.max(-at, 0) / SR; if (at < preS + len && off < ST.mixed.duration) { const vs = oc.createBufferSource(); vs.buffer = ST.mixed; vs.connect(oc.destination); vs.start(Math.max(at, 0) / SR, off); } }
-        if (musBuf) { const ms = oc.createBufferSource(); ms.buffer = musBuf; ms.loop = true; const gn = oc.createGain(); gn.gain.value = S.musicVol; ms.connect(gn); gn.connect(oc.destination); ms.start(0, ws % musBuf.duration); }
-        if ((origBuf || origStream) && segs.length) {
-          let pre = null; ev.forEach(x => { if (introT + x.o < ws) pre = x; }); // last volume / duck change before this window: its fade has long finished
-          const volG = oc.createGain(); volG.gain.value = oVol * (pre ? pre.vol : ev.length ? ev[0].vol : 1);
-          const setDuck = keep ? fastDuck(oc, volG, oc.destination, S.kMode === 'cut') : (volG.connect(oc.destination), null);
-          if (setDuck && pre) { setDuck.full.gain.value = pre.talk ? 0 : 1; if (setDuck.cut) setDuck.cut.gain.value = pre.talk ? 1 : 0; }
-          ev.forEach(x => { const t = introT + x.o; if (t < ws || t >= we) return; volG.gain.setTargetAtTime(oVol * x.vol, t - ws, 0.02); if (setDuck) setDuck(t - ws, x.talk); });
-          for (const s of segs) {
-            const dm = s.m1 - s.m0, dO = s.o1 - s.o0; if (dm < 0.03 || dO < 0.03) continue;
-            const gs = introT + s.o0, ge = introT + s.o1; if (ge <= ws || gs >= we) continue;
-            const rate = clamp(dm / dO, 0.1, 8), from = Math.max(ws, gs), mOff = s.m0 + (from - gs) * rate; if (mOff >= (origBuf ? origBuf.duration : origStream.duration)) continue;
-            let abuf = origBuf, aOff = mOff, when = from - ws;
-            if (!abuf) { // long video: decode only this stretch of the original sound (from here to the end of this window / segment)
-              const mEnd = mOff + (Math.min(ge, we) - from) * rate; aprog(null, clamp(i0 / n, 0, 1), fmtT(i0 / SR) + ' / ' + fmtT(fi / FPS) + ' · မူရင်းအသံ decode လုပ်နေသည်'); const pc = await guard(origStream.get(mOff, mEnd), 180000, 'မူရင်းအသံ decode');
-              abuf = pc.buf; aOff = mOff - pc.t0; if (aOff < 0) { when += -aOff / rate; aOff = 0; } // the sound starts later than the video here
-            }
-            const src = oc.createBufferSource(); src.buffer = abuf; src.playbackRate.value = rate; src.connect(volG); src.start(when, aOff); src.stop(ge - ws);
-          }
-        }
-        aprog(null, clamp(i0 / n, 0, 1), fmtT(i0 / SR) + ' / ' + fmtT(fi / FPS) + ' · အသံ ရောနေသည်'); const mixed = await guard(oc.startRendering(), 180000, 'အသံ ရောနှောခြင်း');
-        const c0 = mixed.getChannelData(0), c1 = mixed.numberOfChannels > 1 ? mixed.getChannelData(1) : c0, CH = SR;
-        for (let j = 0; j < len; j += CH) {
-          const l = Math.min(CH, len - j), a = preS + j, buf = new Float32Array(l * 2); buf.set(c0.subarray(a, a + l), 0); buf.set(c1.subarray(a, a + l), l);
-          const ad = new AudioData({ format: 'f32-planar', sampleRate: SR, numberOfFrames: l, numberOfChannels: 2, timestamp: Math.round((i0 + j) / SR * 1e6), data: buf }); aenc.encode(ad); ad.close();
-          chk();
-          { // back-pressure: the sound is pushed no further than ~30 s ahead of what the sound encoder has really finished. A slow encoder used to pile up minutes of unfinished sound, and the final flush then threw all of it away (the sound stopped after ~14 min)
-            const sentUs = (i0 + j + l) / SR * 1e6; let seenEnd = audEnd, seenAt = Date.now();
-            while (!audStall && !encErr && (aenc.encodeQueueSize > 20 || sentUs - audEnd > 30e6)) {
-              await new Promise(r => setTimeout(r, 10)); chk();
-              if (audEnd > seenEnd) { seenEnd = audEnd; seenAt = Date.now(); } else if (Date.now() - seenAt > 30000) { audStall = true; log('⚠ အသံ encoder က ၃၀ စက္ကန့်ကျော် မတုံ့ပြန်လို့ စောင့်တာကို ရပ်ပြီး ဆက်ပို့မည်'); }
-            }
-          }
-          if (encErr) throw encErr;
-        }
-        }
-      };
       setRate(plan[0]); const s0 = e2s(plan[0].va);
       if (!turbo && Math.abs(v.currentTime - s0) > 0.01) await new Promise(ok => { v.onseeked = () => { v.onseeked = null; ok(); }; v.currentTime = s0; });
       btn.disabled = false; let inStep = Promise.resolve();
@@ -5211,7 +5166,6 @@
         if (tb) { lab(); tb.hidden = false; tb.onclick = () => { paused = !paused; lab(); log(paused ? '⏸ ခဏရပ်ထားသည်' : '▶ Resume'); }; }
         try {
           TR.seek(s0);
-          if (!aCopy) { audJob = mixAudio(); audJob.catch(() => {}); }
           while (!stopped && !fin) {
             if (paused) { await new Promise(r => setTimeout(r, 150)); continue; }
             const td0 = performance.now(); const fr = await TR.next(); PERF.dec += performance.now() - td0; if (!fr) { fin = true; break; }
@@ -5262,13 +5216,14 @@
         reg(); v.play().catch(e => { fail = e; fin = true; resolve(); });
       });
       { const r0 = $('#rsFastResume'); if (r0) r0.hidden = true; } paused = false;
-      v.pause(); await (stopped ? Promise.race([inStep.catch(() => {}), new Promise(r => setTimeout(r, 10000))]) : inStep.catch(() => {})); btn.disabled = true; vDone = true; if (fail) throw fail; if (encErr) throw encErr;
+      v.pause(); await (stopped ? Promise.race([inStep.catch(() => {}), new Promise(r => setTimeout(r, 10000))]) : inStep.catch(() => {})); btn.disabled = true; if (fail) throw fail; if (encErr) throw encErr;
       if (fi - nIntro < 1) throw new Error('ဗီဒီယို frame တစ်ခုမှ မထွက်ပါ');
       { const tStop = Date.now(); btn.disabled = false; btn.onclick = () => { if (Date.now() - tStop < 1500) return; log('■ Stop — အသံ / ဖိုင် ပြင်ဆင်နေတာကို ရပ်ပြီး Render ကို ပယ်ဖျက်မည်'); if (FASTCTL.cancel) FASTCTL.cancel(); }; } // the sound / finishing part can be stopped too
       // ---- the sound: mixed offline on the output timeline (voice-over + original sound following the same video->output map + music) ----
       // It is made in 60 s windows and every window is encoded straight away, so the whole mix never sits in memory. Each window is rendered with 0.5 s
       // of lead-in (thrown away) so the volume / duck fades and the filters are already in the right state when its first real sample comes.
       const outSec = fi / FPS, n = Math.ceil(outSec * SR), WIN = 60 * SR, PRE = Math.round(0.5 * SR), introS = Math.round(introT * SR);
+      let audStall = false; if (!aCopy) aenc = new AudioEncoder({ output: (c, m) => { audEnd = Math.max(audEnd, (c.timestamp || 0) + (c.duration || 0)); window.RS_OUT.done += c.byteLength; mux.addAudioChunk(c, m); }, error: e => { encErr = e; } }); if (aenc) aenc.configure(acfg);
       if (aCopy) {
         let lastPaint = 0; prog('Fast render · အသံ ကူးထည့်နေသည်', 0, '0:00 / ' + fmtT(outSec));
         const reach = await fastMp4.copy(ST.file, aCopy, outSec, (data, ts, dur, meta) => { window.RS_OUT.done += data.byteLength; mux.addAudioChunkRaw(data, 'key', ts, dur, meta); }, async t => {
@@ -5276,7 +5231,46 @@
         });
         audEnd = reach * 1e6; log('✓ မူရင်းအသံ ' + fmtT(reach) + ' အထိ ကူးထည့်ပြီး' + (reach < outSec - 2 ? ' (မူရင်းဖိုင်ရဲ့ အသံက video ထက် တိုပါတယ်)' : ''));
       }
-      if (!aCopy) await (audJob || mixAudio()); // Turbo: started together with the pictures
+      for (let i0 = 0; !aCopy && i0 < n; i0 += WIN) {
+        const len = Math.min(WIN, n - i0), preS = Math.min(PRE, i0), s0 = i0 - preS, ws = s0 / SR, we = (i0 + len) / SR; // ws..we = this window in output seconds (lead-in included)
+        chk(); prog('Fast render · အသံ ပေါင်းနေသည်', clamp(i0 / n, 0, 1), fmtT(i0 / SR) + ' / ' + fmtT(outSec));
+        const oc = new OfflineAudioContext(2, preS + len, SR);
+        if (ST.mixed) { const at = introS - s0, off = Math.max(-at, 0) / SR; if (at < preS + len && off < ST.mixed.duration) { const vs = oc.createBufferSource(); vs.buffer = ST.mixed; vs.connect(oc.destination); vs.start(Math.max(at, 0) / SR, off); } }
+        if (musBuf) { const ms = oc.createBufferSource(); ms.buffer = musBuf; ms.loop = true; const gn = oc.createGain(); gn.gain.value = S.musicVol; ms.connect(gn); gn.connect(oc.destination); ms.start(0, ws % musBuf.duration); }
+        if ((origBuf || origStream) && segs.length) {
+          let pre = null; ev.forEach(x => { if (introT + x.o < ws) pre = x; }); // last volume / duck change before this window: its fade has long finished
+          const volG = oc.createGain(); volG.gain.value = oVol * (pre ? pre.vol : ev.length ? ev[0].vol : 1);
+          const setDuck = keep ? fastDuck(oc, volG, oc.destination, S.kMode === 'cut') : (volG.connect(oc.destination), null);
+          if (setDuck && pre) { setDuck.full.gain.value = pre.talk ? 0 : 1; if (setDuck.cut) setDuck.cut.gain.value = pre.talk ? 1 : 0; }
+          ev.forEach(x => { const t = introT + x.o; if (t < ws || t >= we) return; volG.gain.setTargetAtTime(oVol * x.vol, t - ws, 0.02); if (setDuck) setDuck(t - ws, x.talk); });
+          for (const s of segs) {
+            const dm = s.m1 - s.m0, dO = s.o1 - s.o0; if (dm < 0.03 || dO < 0.03) continue;
+            const gs = introT + s.o0, ge = introT + s.o1; if (ge <= ws || gs >= we) continue;
+            const rate = clamp(dm / dO, 0.1, 8), from = Math.max(ws, gs), mOff = s.m0 + (from - gs) * rate; if (mOff >= (origBuf ? origBuf.duration : origStream.duration)) continue;
+            let abuf = origBuf, aOff = mOff, when = from - ws;
+            if (!abuf) { // long video: decode only this stretch of the original sound (from here to the end of this window / segment)
+              const mEnd = mOff + (Math.min(ge, we) - from) * rate; prog(null, clamp(i0 / n, 0, 1), fmtT(i0 / SR) + ' / ' + fmtT(outSec) + ' · မူရင်းအသံ decode လုပ်နေသည်'); const pc = await guard(origStream.get(mOff, mEnd), 180000, 'မူရင်းအသံ decode');
+              abuf = pc.buf; aOff = mOff - pc.t0; if (aOff < 0) { when += -aOff / rate; aOff = 0; } // the sound starts later than the video here
+            }
+            const src = oc.createBufferSource(); src.buffer = abuf; src.playbackRate.value = rate; src.connect(volG); src.start(when, aOff); src.stop(ge - ws);
+          }
+        }
+        prog(null, clamp(i0 / n, 0, 1), fmtT(i0 / SR) + ' / ' + fmtT(outSec) + ' · အသံ ရောနေသည်'); const mixed = await guard(oc.startRendering(), 180000, 'အသံ ရောနှောခြင်း');
+        const c0 = mixed.getChannelData(0), c1 = mixed.numberOfChannels > 1 ? mixed.getChannelData(1) : c0, CH = SR;
+        for (let j = 0; j < len; j += CH) {
+          const l = Math.min(CH, len - j), a = preS + j, buf = new Float32Array(l * 2); buf.set(c0.subarray(a, a + l), 0); buf.set(c1.subarray(a, a + l), l);
+          const ad = new AudioData({ format: 'f32-planar', sampleRate: SR, numberOfFrames: l, numberOfChannels: 2, timestamp: Math.round((i0 + j) / SR * 1e6), data: buf }); aenc.encode(ad); ad.close();
+          chk();
+          { // back-pressure: the sound is pushed no further than ~30 s ahead of what the sound encoder has really finished. A slow encoder used to pile up minutes of unfinished sound, and the final flush then threw all of it away (the sound stopped after ~14 min)
+            const sentUs = (i0 + j + l) / SR * 1e6; let seenEnd = audEnd, seenAt = Date.now();
+            while (!audStall && !encErr && (aenc.encodeQueueSize > 20 || sentUs - audEnd > 30e6)) {
+              await new Promise(r => setTimeout(r, 10)); chk();
+              if (audEnd > seenEnd) { seenEnd = audEnd; seenAt = Date.now(); } else if (Date.now() - seenAt > 30000) { audStall = true; log('⚠ အသံ encoder က ၃၀ စက္ကန့်ကျော် မတုံ့ပြန်လို့ စောင့်တာကို ရပ်ပြီး ဆက်ပို့မည်'); }
+            }
+          }
+          if (encErr) throw encErr;
+        }
+      }
       origBuf = musBuf = origStream = null;
       prog('Fast render · ဖိုင် ပြင်ဆင်နေသည်', null, 'MP4 ပေါင်းစည်းနေသည်'); FASTCTL.late = true; // from here the pictures are all made: a failure must not start the whole video again
       await guard(venc.flush(), 120000, 'video encoder flush');
