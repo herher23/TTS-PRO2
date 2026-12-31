@@ -1,12 +1,22 @@
 name: Build APK
 on:
   push:
+    paths: ['**.zip', '.github/workflows/apk.yml']
   workflow_dispatch:
 jobs:
   apk:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
+      - name: Find project
+        run: |
+          for z in *.zip; do [ -f "$z" ] && unzip -o -q "$z" -d unpacked || true; done
+          f=$(grep -rl "rootProject.name = 'turbo-test'" --include=settings.gradle . | head -1)
+          if [ -z "$f" ]; then
+            echo "::error title=turbo-test.zip မတွေ့ပါ::Repo ထဲက ဖိုင်များ: $(ls | tr '\n' ' ')"
+            exit 1
+          fi
+          echo "DIR=$(dirname "$f")" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -14,10 +24,17 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-      - run: unzip -o turbo-test.zip
-      - run: gradle -p turbo-test assembleDebug --no-daemon --stacktrace
+      - name: Build
+        run: |
+          set -o pipefail
+          if ! gradle -p "$DIR" assembleDebug --no-daemon --stacktrace 2>&1 | tee log.txt; then
+            msg=$(grep -E -A4 "error:|What went wrong|Could not" log.txt | head -30 | sed 's/%/%25/g')
+            echo "::error title=Build error::${msg//$'\n'/%0A}"
+            exit 1
+          fi
+          cp "$DIR"/build/outputs/apk/debug/*.apk .
       - uses: actions/upload-artifact@v4
         with:
           name: turbo-test-apk
-          path: turbo-test/build/outputs/apk/debug/*.apk
+          path: '*.apk'
           if-no-files-found: error
