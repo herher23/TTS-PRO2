@@ -4504,7 +4504,7 @@
       let fps = 0; try { fps = await run(o); } catch (e) { fps = 0; }
       if (fps < 0) continue; // this setting is not offered by the browser
       tried.push(nm + ' ' + Math.round(fps) + ' fps');
-      if (!best || fps > best.fps * 1.15) best = { nm, o, fps };
+      if (!best || fps > best.fps) best = { nm, o, fps }; // the fastest setting wins
     }
     if (!best || !best.fps) return { cfg: vcfg, name: 'quality', fps: 0, tried };
     return { cfg: Object.assign({}, vcfg, best.o), name: best.nm, fps: best.fps, tried };
@@ -5054,7 +5054,8 @@
       let fi = 0; const intro = S.cover ? +S.coverDur : 0, nIntro = intro ? Math.round(intro * FPS) : 0, introT = nIntro / FPS;
       const PERF = { dec: 0, copy: 0, paint: 0, push: 0, enc: 0 }, pf = x => (x / Math.max(fi - nIntro, 1)).toFixed(0); // where the time goes (shown in the log when the render is done)
       const pushFrame = () => { const tq = performance.now(); const f = new VideoFrame(cv, { timestamp: Math.round(fi * 1e6 / FPS), duration: Math.round(1e6 / FPS) }); venc.encode(f, { keyFrame: fi % (FPS * 5) === 0 }); f.close(); fi++; PERF.push += performance.now() - tq; };
-      const drain = async () => { if (venc.encodeQueueSize <= 6) return; const td = performance.now(); if (!turbo) v.pause(); while (venc.encodeQueueSize > 2 && !encErr) await new Promise(r => { const wk = () => { try { venc.removeEventListener('dequeue', wk); } catch (e) { /* gone */ } r(); }; try { venc.addEventListener('dequeue', wk); } catch (e) { /* polling only */ } setTimeout(wk, 5); }); PERF.enc += performance.now() - td; if (!turbo && !fin && !stopped && !paused) await v.play().catch(() => {}); };
+      const deep = turbo && W * H <= 1280 * 720; // Turbo up to 720p: more pictures wait in the encoder so it never runs empty
+      const drain = async () => { if (venc.encodeQueueSize <= (deep ? 16 : 6)) return; const td = performance.now(); if (!turbo) v.pause(); while (venc.encodeQueueSize > (deep ? 10 : 2) && !encErr) await new Promise(r => { const wk = () => { try { venc.removeEventListener('dequeue', wk); } catch (e) { /* gone */ } r(); }; try { venc.addEventListener('dequeue', wk); } catch (e) { /* polling only */ } setTimeout(wk, 5); }); PERF.enc += performance.now() - td; if (!turbo && !fin && !stopped && !paused) await v.play().catch(() => {}); };
       if (nIntro) { drawCover(g, W, H); for (let i = 0; i < nIntro; i++) { pushFrame(); if (venc.encodeQueueSize > 8) await new Promise(r => setTimeout(r, 10)); if (encErr) throw encErr; } }
       // ---- the pictures: the source video plays faster than real time, every presented frame is painted and encoded at its OUTPUT time ----
       const rateOf = p => (p.vb - p.va) / Math.max(p.len, 1e-6), setRate = p => { v.playbackRate = clamp(rateOf(p) * (+S.fastBoost || FAST.boost), 0.0625, 16); };
