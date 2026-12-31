@@ -60,6 +60,7 @@
   const xText = () => { const c = ST.cues.find(q => X.t >= q.a && X.t < q.b); return c ? c.text : ''; };
   const x_srtT = t => { const ms = Math.round(Math.max(0, t) * 1000), p = (n, l = 2) => String(n).padStart(l, '0'); return p(Math.floor(ms / 3600000)) + ':' + p(Math.floor(ms / 60000) % 60) + ':' + p(Math.floor(ms / 1000) % 60) + ',' + p(ms % 1000, 3); };
   const x_toSrt = cs => cs.map((c, i) => (i + 1) + '\n' + x_srtT(c.a) + ' --> ' + x_srtT(c.b) + '\n' + c.text + '\n').join('\n');
+  window.rsSrt = () => { try { return ST.cues.length ? x_toSrt(ST.cues) : ST.subs.length ? rebuildSrt(ST.subs, { preserveIndex: true }) : ''; } catch (e) { return ''; } }; // APK Native Turbo reads this
   // Blur sliders (Strength / Opacity / Corner / Feather): [key, label, default]
   const BLUR_ROWS = [['Str', 'Strength', 100], ['Op', 'Opacity', 100], ['Cor', 'Corner', 25], ['Fea', 'Feather', 0]];
   const blurRow = (attr, label, val, out) => `<div class="rs-sr"><span>${label}</span><input type="range" ${attr} min="0" max="100" step="1" value="${val}" aria-label="${label}"><b class="rs-pill" ${out}>${val}%</b></div>`;
