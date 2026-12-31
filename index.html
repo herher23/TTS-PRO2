@@ -138,12 +138,15 @@
             </div>
         </div>
         <!-- Turbo render settings chosen by hand (recap-studio.js reads recap_tb_*) -->
-        <div class="px-3 py-1.5 rounded-md bg-black/50 border border-cyan-500/30 text-cyan-300 font-mono text-xs" style="grid-column:1/-1">
-            <div style="margin-bottom:4px"><i class="fa-solid fa-sliders"></i> TURBO SETTING</div>
+        <div id="recap_tb_box" class="ed5-menuset px-3 py-1.5 rounded-md bg-black/50 border border-cyan-500/30 text-cyan-300 font-mono text-xs" style="grid-column:1/-1">
+            <div class="ed5-advrow"><button type="button" id="recap_tb_toggle" aria-pressed="false" style="display:flex;width:100%;justify-content:space-between">⚙ Turbo Setting ပြင်မယ်<i style="font-style:normal">OFF</i></button></div>
+            <small id="recap_tb_sum" style="display:block;margin-top:4px"></small>
+            <div id="recap_tb_fields" hidden>
             <label style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:3px 0">Encoder (1-8)<input id="recap_tb_count" type="number" inputmode="decimal" min="1" max="8" step="1" placeholder="Auto" style="width:90px;background:#000;color:inherit;border:1px solid currentColor;border-radius:6px;padding:4px"></label>
             <label style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:3px 0">Encoder mode<select id="recap_tb_enc" style="background:#000;color:inherit;border:1px solid currentColor;border-radius:6px;padding:4px"><option value="auto">Auto</option><option value="quality">Quality</option><option value="realtime">Realtime</option><option value="hardware+realtime">Hardware</option><option value="software+realtime">Software</option></select></label>
             <label style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:3px 0">Bitrate Mbps (0.5-20)<input id="recap_tb_br" type="number" inputmode="decimal" min="0.5" max="20" step="0.1" placeholder="Auto" style="width:90px;background:#000;color:inherit;border:1px solid currentColor;border-radius:6px;padding:4px"></label>
             <button type="button" id="recap_tb_save" style="width:100%;margin-top:6px;padding:8px;border:1px solid currentColor;border-radius:8px;background:#000;color:inherit;font-weight:bold">💾 သိမ်းမယ်</button>
+            </div>
         </div>
         <script>
         ['recap_tb_count', 'recap_tb_enc', 'recap_tb_br'].forEach(function (k) {
@@ -151,6 +154,13 @@
             try { var v = localStorage.getItem(k) || 'auto'; el.value = el.type === 'number' && v === 'auto' ? '' : v; } catch (e) { /* storage blocked */ }
             el.addEventListener('change', function () { if (el.type === 'number' && el.value !== '') { var n = Math.min(+el.max, Math.max(+el.min, +el.value)); el.value = el.step === '1' ? Math.round(n) : n; } try { localStorage.setItem(k, el.value); } catch (e) { /* storage blocked */ } });
         });
+        (function () {
+            var g = function (i) { return document.getElementById(i); }, t = g('recap_tb_toggle');
+            var sum = function () { var e = g('recap_tb_enc').value; g('recap_tb_sum').textContent = 'Encoder ' + (g('recap_tb_count').value || 'Auto') + ' · ' + (e === 'auto' ? 'Mode Auto' : e) + ' · ' + (g('recap_tb_br').value ? g('recap_tb_br').value + ' Mbps' : 'Bitrate Auto'); };
+            t.addEventListener('click', function () { var on = g('recap_tb_fields').hidden; g('recap_tb_fields').hidden = !on; t.classList.toggle('on', on); t.setAttribute('aria-pressed', String(on)); t.lastChild.textContent = on ? 'ON' : 'OFF'; window.dispatchEvent(new Event('resize')); });
+            g('recap_tb_box').addEventListener('click', function (e) { e.stopPropagation(); });
+            g('recap_tb_box').addEventListener('change', sum); sum();
+        })();
         document.getElementById('recap_tb_save').addEventListener('click', function () {
             var b = this, ok = true;
             ['recap_tb_count', 'recap_tb_enc', 'recap_tb_br'].forEach(function (k) {
