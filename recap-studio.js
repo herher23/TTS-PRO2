@@ -4472,6 +4472,68 @@
     if (!ok) throw new Error('AAC audio encoder မရပါ');
     return { vcfg, acfg };
   }
+  // ---- Turbo x2: two H.264 encoders work side by side. Each takes 1 second of pictures in turn (every turn starts with a key frame)
+  // and the encoded pieces are handed to the MP4 muxer in the right order. Used only when a speed test on this phone shows a real gain.
+  function turboDual(cfg, seg, onChunk, onError) {
+    const q = [[], []], desc = [null, null], fps = cfg.framerate; let n = 0, next = 0, sentCfg = false;
+    const emit = x => { onChunk(x.c, sentCfg ? undefined : x.m); sentCfg = true; };
+    const pump = all => {
+      for (;;) {
+        const a = q[next % 2];
+        if (a.length && a[0].seg === next) emit(a.shift());
+        else if (a.length || (all && q[(next + 1) % 2].length)) next++; // this turn is finished
+        else return;
+      }
+    };
+    const enc = [0, 1].map(k => new VideoEncoder({ output: (c, m) => {
+      if (m && m.decoderConfig && m.decoderConfig.description) {
+        desc[k] = new Uint8Array(m.decoderConfig.description.slice(0)).join();
+        if (desc[0] && desc[1] && desc[0] !== desc[1]) return onError(new Error('encoder ၂ လုံးရဲ့ setting မတူပါ'));
+      }
+      q[k].push({ c, m, seg: Math.floor(Math.round(c.timestamp * fps / 1e6) / seg) }); pump(false);
+    }, error: onError }));
+    enc.forEach(e => e.configure(cfg));
+    return {
+      hi: seg + 18, lo: seg + 10,
+      encode(f) { enc[Math.floor(n / seg) % 2].encode(f, { keyFrame: n % seg === 0 }); n++; },
+      get encodeQueueSize() { return enc[0].encodeQueueSize + enc[1].encodeQueueSize; },
+      get state() { return enc.every(e => e.state === 'closed') ? 'closed' : 'configured'; },
+      addEventListener(t, f) { enc.forEach(e => e.addEventListener(t, f)); },
+      removeEventListener(t, f) { enc.forEach(e => e.removeEventListener(t, f)); },
+      async flush() { await Promise.all(enc.map(e => e.flush())); pump(true); },
+      close() { enc.forEach(e => { if (e.state !== 'closed') e.close(); }); }
+    };
+  }
+  // frames per second with 1 or 2 encoders (0 = failed). The test pictures are drawn beforehand so drawing does not slow the test.
+  async function turboBench(cfg, count, cv, pics) {
+    const N = 6 * cfg.framerate, g = cv.getContext('2d'); let outs = 0, err = null, enc = null;
+    const onC = () => { outs++; }, onE = e => { err = e; };
+    try {
+      if (count === 2) enc = turboDual(cfg, cfg.framerate, onC, onE);
+      else { enc = new VideoEncoder({ output: onC, error: onE }); enc.configure(cfg); }
+      const t0 = performance.now(), late = () => performance.now() - t0 > 12000;
+      for (let i = 0; i < N && !err && !late(); i++) {
+        g.drawImage(pics[i % pics.length], 0, 0);
+        const f = new VideoFrame(cv, { timestamp: Math.round(i * 1e6 / cfg.framerate) });
+        if (count === 2) enc.encode(f); else enc.encode(f, { keyFrame: i % cfg.framerate === 0 });
+        f.close();
+        while (enc.encodeQueueSize > (enc.hi || 16) && !err && !late()) await new Promise(r => setTimeout(r, 3));
+      }
+      await Promise.race([enc.flush(), new Promise(r => setTimeout(r, 5000))]);
+      return err ? 0 : outs * 1000 / (performance.now() - t0);
+    } catch (e) { return 0; } finally { try { enc && enc.close(); } catch (e) { /* closed */ } }
+  }
+  async function turboTryDual(cfg) {
+    if (cfg.width * cfg.height > 1280 * 736) return { use: false, one: 0, two: 0 };
+    const cv = document.createElement('canvas'); cv.width = cfg.width; cv.height = cfg.height;
+    const pics = Array.from({ length: 8 }, (_, i) => {
+      const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; const g = c.getContext('2d');
+      for (let k = 0; k < 120; k++) { g.fillStyle = 'hsl(' + (k * 47 + i * 31) % 360 + ',70%,50%)'; g.fillRect((k * 97 + i * 23) % c.width, (k * 53 + i * 11) % c.height, c.width / 6, c.height / 8); }
+      return c;
+    });
+    const one = await turboBench(cfg, 1, cv, pics), two = await turboBench(cfg, 2, cv, pics);
+    return { use: one > 0 && two > one * 1.15, one, two };
+  }
   // ---- Turbo render: the H.264 ENCODER is half of the work (the video decoder is the other half), so its settings are speed-tested too ----
   // A short run on made-up moving pictures (the same size as the output) with each setting; the fastest one is used. The setting that was used until now
   // ('quality') stays unless another one is clearly faster (15 % or more). Anything that fails here just keeps the old setting.
@@ -4951,6 +5013,7 @@
     prog('Fast render · ပြင်ဆင်နေသည်', null, 'encoder / ဖောင့် စစ်နေသည်'); pv.pause();
     await loadFont(S.subFont); for (const id of new Set([...S.items.filter(x => x.type === 'text').map(x => x.font || 'def'), ...S.coverTexts.map(x => x.font)])) await loadFont(id); await document.fonts.ready;
     const L = { 480: 854, 720: 1280, 1080: 1920, 1440: 2560, 2160: 3840 }[S.size], [W, H] = dims(L), BR = vBits(W, H), AB = qOf().ab;
+    let dual = false;
     const M = await fastLoadMuxer(), picked = await fastPickCodecs(W, H, BR, AB), acfg = picked.acfg; let vcfg = picked.vcfg;
     if (turbo) {
       TR = FASTCTL.tr = await turboMp4.open(ST.file);
@@ -4966,6 +5029,10 @@
         const ep = await turboPickEncoder(vcfg, W, H, FPS); vcfg = ep.cfg;
         log('Turbo render encoder: ' + ep.name + (ep.fps ? ' · ≈' + Math.round(ep.fps) + ' fps' : '') + (ep.tried.length > 1 ? ' (စမ်းကြည့်ချက်: ' + ep.tried.join(' · ') + ')' : ''));
       } catch (e) { log('Turbo render encoder: စမ်းလို့မရလို့ ရိုးရိုးပုံစံနဲ့ပဲ သုံးမည်'); }
+      try {
+        const d = await turboTryDual(vcfg); dual = d.use;
+        if (d.one) log('Turbo render: encoder ၁ လုံး ≈' + Math.round(d.one) + ' fps · ၂ လုံးပြိုင် ≈' + Math.round(d.two) + ' fps → ' + (dual ? '၂ လုံး သုံးမည်' : '၁ လုံးပဲ သုံးမည်'));
+      } catch (e) { dual = false; }
       if (TR.info) {
         log('Turbo render decoder: ' + TR.info.name + (TR.info.fps ? ' · ≈' + Math.round(TR.info.fps) + ' fps' : '') + ' · မူရင်းဗီဒီယို ' + TR.info.w + '×' + TR.info.h + (TR.info.tried.length > 1 ? ' (စမ်းကြည့်ချက်: ' + TR.info.tried.join(' · ') + ')' : ''));
         if (TR.info.fps && TR.info.fps < FPS * 1.3) log('ℹ ဒီဖုန်းရဲ့ video decoder က ဒီဗီဒီယိုကို ≈' + Math.round(TR.info.fps) + ' fps ပဲ decode လုပ်နိုင်လို့ Turbo render က real-time နီးပါးပဲ မြန်နိုင်ပါတယ် (ဗီဒီယိုရဲ့ resolution / bitrate မြင့်လေ နှေးလေ)');
@@ -5048,14 +5115,16 @@
     };
     const pvKeep = (c, m) => { try { if (m && m.decoderConfig) pvCfg = m.decoderConfig; const d = new Uint8Array(c.byteLength); c.copyTo(d); pvBuf.push({ type: c.type, ts: c.timestamp, dur: c.duration, d }); if (c.type === 'key') pvTrim(c.timestamp); } catch (e) { /* the clip is optional */ } };
     try {
-      venc = new VideoEncoder({ output: (c, m) => { encOut++; window.RS_OUT.done += c.byteLength; mux.addVideoChunk(c, m); pvKeep(c, m); }, error: e => { encErr = e; fin = true; } }); venc.configure(vcfg);
+      const vOut = (c, m) => { encOut++; window.RS_OUT.done += c.byteLength; mux.addVideoChunk(c, m); pvKeep(c, m); }, vErr = e => { encErr = e; fin = true; };
+      if (dual) venc = turboDual(vcfg, FPS, vOut, vErr);
+      else { venc = new VideoEncoder({ output: vOut, error: vErr }); venc.configure(vcfg); }
       log(NM + ': ' + W + '×' + H + ' · ' + (BR / 1e6).toFixed(1) + ' Mbps · ' + vcfg.codec + ' (WebCodecs)');
       try { wake = await navigator.wakeLock.request('screen'); } catch (e) { /* optional */ }
       let fi = 0; const intro = S.cover ? +S.coverDur : 0, nIntro = intro ? Math.round(intro * FPS) : 0, introT = nIntro / FPS;
       const PERF = { dec: 0, copy: 0, paint: 0, push: 0, enc: 0 }, pf = x => (x / Math.max(fi - nIntro, 1)).toFixed(0); // where the time goes (shown in the log when the render is done)
       const pushFrame = () => { const tq = performance.now(); const f = new VideoFrame(cv, { timestamp: Math.round(fi * 1e6 / FPS), duration: Math.round(1e6 / FPS) }); venc.encode(f, { keyFrame: fi % (FPS * 5) === 0 }); f.close(); fi++; PERF.push += performance.now() - tq; };
       const deep = turbo && W * H <= 1280 * 720; // Turbo up to 720p: more pictures wait in the encoder so it never runs empty
-      const drain = async () => { if (venc.encodeQueueSize <= (deep ? 16 : 6)) return; const td = performance.now(); if (!turbo) v.pause(); while (venc.encodeQueueSize > (deep ? 10 : 2) && !encErr) await new Promise(r => { const wk = () => { try { venc.removeEventListener('dequeue', wk); } catch (e) { /* gone */ } r(); }; try { venc.addEventListener('dequeue', wk); } catch (e) { /* polling only */ } setTimeout(wk, 5); }); PERF.enc += performance.now() - td; if (!turbo && !fin && !stopped && !paused) await v.play().catch(() => {}); };
+      const drain = async () => { if (venc.encodeQueueSize <= (venc.hi || (deep ? 16 : 6))) return; const td = performance.now(); if (!turbo) v.pause(); while (venc.encodeQueueSize > (venc.lo || (deep ? 10 : 2)) && !encErr) await new Promise(r => { const wk = () => { try { venc.removeEventListener('dequeue', wk); } catch (e) { /* gone */ } r(); }; try { venc.addEventListener('dequeue', wk); } catch (e) { /* polling only */ } setTimeout(wk, 5); }); PERF.enc += performance.now() - td; if (!turbo && !fin && !stopped && !paused) await v.play().catch(() => {}); };
       if (nIntro) { drawCover(g, W, H); for (let i = 0; i < nIntro; i++) { pushFrame(); if (venc.encodeQueueSize > 8) await new Promise(r => setTimeout(r, 10)); if (encErr) throw encErr; } }
       // ---- the pictures: the source video plays faster than real time, every presented frame is painted and encoded at its OUTPUT time ----
       const rateOf = p => (p.vb - p.va) / Math.max(p.len, 1e-6), setRate = p => { v.playbackRate = clamp(rateOf(p) * (+S.fastBoost || FAST.boost), 0.0625, 16); };
