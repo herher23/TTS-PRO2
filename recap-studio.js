@@ -4773,7 +4773,7 @@
           const full = () => G.q.length >= 6 || G.dec.decodeQueueSize > 12;
           // one piece of the file (up to 64 samples / 2 MB in a row); it is read in the background so the decoder never waits for the disk
           const grab = a => {
-            let j = a; while (j + 1 < ix.n && j - a < 63 && ix.off[j] + ix.size[j] === ix.off[j + 1] && ix.off[j + 1] + ix.size[j + 1] - ix.off[a] < 2 * 1048576) j++;
+            let j = a; while (j + 1 < ix.n && j - a < 255 && ix.off[j + 1] >= ix.off[j] + ix.size[j] && ix.off[j + 1] + ix.size[j + 1] - ix.off[a] < 4 * 1048576) j++; // the sound bytes in between are read too and skipped: one read gets many pictures
             const start = ix.off[a], pr = file.slice(start, ix.off[j] + ix.size[j]).arrayBuffer(); pr.catch(() => {});
             return { a, j, start, pr };
           };
