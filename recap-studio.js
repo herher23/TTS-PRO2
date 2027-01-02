@@ -483,6 +483,32 @@
     noteProgress(txt('#rsPgL') || 'AI Recap · အလုပ်လုပ်နေသည်', m ? Math.min(+m[1], 100) : null, detail === num ? '' : detail);
   }
   // ---- notification picture: the same step card as the app (a web notification can only show its design as a picture) ----
+  // The notification's icon: the round step mark of the app card (number + progress ring, ✓ when done).
+  // mono = the small white one for the phone's status bar. The ring moves in 5 % steps, so the icon does not flicker.
+  const noteIcons = {};
+  function noteIcon(x, pct, mono) {
+    try {
+      if (!x) return undefined;
+      const done = !x.run, p = done ? 100 : pct == null ? null : Math.round(pct / 5) * 5, key = [x.n, done, p, !!mono].join();
+      if (noteIcons[key]) return noteIcons[key];
+      const cv = document.createElement('canvas'); cv.width = cv.height = 256;
+      const c = cv.getContext('2d'), circle = r => { c.beginPath(); c.arc(128, 128, r, 0, Math.PI * 2); };
+      c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = 'bold ' + (mono ? 150 : 112) + 'px sans-serif';
+      if (mono) {
+        c.strokeStyle = c.fillStyle = '#ffffff'; c.lineWidth = 20; circle(112); c.stroke();
+      } else {
+        c.fillStyle = '#18171c'; c.fillRect(0, 0, 256, 256);
+        if (done) { const g = c.createLinearGradient(30, 30, 226, 226); g.addColorStop(0, '#ef4444'); g.addColorStop(1, '#f97316'); circle(106); c.fillStyle = g; c.fill(); }
+        else {
+          circle(100); c.fillStyle = '#24151a'; c.fill(); c.lineWidth = 20; c.strokeStyle = '#471e20'; c.stroke();
+          c.strokeStyle = '#ff6b2c'; c.beginPath(); c.arc(128, 128, 100, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (p == null ? 0.25 : Math.max(0.04, p / 100))); c.stroke();
+        }
+        c.fillStyle = done ? '#ffffff' : '#ff5a45';
+      }
+      c.fillText(done ? '✓' : String(x.n), 128, 134);
+      return (noteIcons[key] = cv.toDataURL('image/png'));
+    } catch (e) { return undefined; }
+  }
   // The picture is ONE card, the same as the running step's card in the app (drawn in the app card's own proportions).
   let noteCv = null;
   // The state of every step, for the picture and for the text lines. finished = the step that has just ended.
@@ -577,7 +603,8 @@
       // held = the card shows ▶ like the pill; playing again = ⏸
       if (bgAudio && bgJobs) { if (held) bgAudio.pause(); else if (bgAudio.paused) { const p = bgAudio.play(); if (p) p.catch(() => {}); } }
       navigator.mediaSession.playbackState = held ? 'paused' : 'playing';
-      navigator.mediaSession.metadata = new MediaMetadata({ title, artist: [pct == null ? '' : pct + '%', pill, t ? '' : detail].filter(Boolean).join(' · ') || 'AI Recap', artwork: [{ src: 'icon-192.png', sizes: '192x192', type: 'image/png' }] });
+      const fin = /^✓ Step (\d)/.exec(title), icon = noteIcon(noteSteps(fin ? +fin[1] : 0).find(i => i.run || i.done), pct);
+      navigator.mediaSession.metadata = new MediaMetadata({ title, artist: [pct == null ? '' : pct + '%', pill, t ? '' : detail].filter(Boolean).join(' · ') || 'AI Recap', artwork: [{ src: icon || 'icon-192.png', sizes: icon ? '256x256' : '192x192', type: 'image/png' }] });
       navigator.mediaSession.setActionHandler('pause', toggle); // pauses the render; the background helper keeps playing
       navigator.mediaSession.setPositionState({ duration: dur || 100, position: pos, playbackRate: 0.001 });
     } catch (e) { /* optional */ }
@@ -597,8 +624,8 @@
     const on = Math.round((pct || 0) * 16 / 100), bar = pct == null ? 'လုပ်နေသည်…' : '█'.repeat(on) + '░'.repeat(16 - on) + '  ' + pct + '%';
     noteQ = noteQ.then(async () => {
       const r = await noteReg(); if (!r || !bgJobs) return;
-      const steps = noteSteps(0);
-      await r.showNotification(label, { tag: 'recap-progress', body: bar + (detail ? ' · ' + detail : '') + '\n' + noteLines(steps, pct), image: noteImage(steps, pct, [label.replace(/^(ခဏရပ်ထား · )?Step \d+ · /, ''), detail].filter(Boolean).join(' · ')), icon: 'icon-192.png', silent: true, renotify: false,
+      const steps = noteSteps(0), cur = steps.find(i => i.run);
+      await r.showNotification(label, { tag: 'recap-progress', body: bar + (detail ? ' · ' + detail : '') + '\n' + noteLines(steps, pct), image: noteImage(steps, pct, [label.replace(/^(ခဏရပ်ထား · )?Step \d+ · /, ''), detail].filter(Boolean).join(' · ')), icon: noteIcon(cur, pct) || 'icon-192.png', badge: noteIcon(cur, pct, true), silent: true, renotify: false,
         // a phone shows two buttons: Pause / Resume while it can be paused (tapping the card itself opens the app), else Open
         actions: [canPause ? { action: 'pause', title: held ? '▶ ဆက်မယ်' : '⏸ ခဏရပ်' } : { action: 'open', title: 'Open' }, { action: 'stop', title: '■ ရပ်မယ်' }] });
     }).catch(() => {});
@@ -966,7 +993,7 @@
     const title = '✓ Step ' + n + ' ပြီး', opt = { body: STEP_NAMES[n] + ' ပြီးပါပြီ' + (ST.file ? '\n' + ST.file.name : ''), /* short title: phones cut a long one */ tag: 'recap-step-' + n, renotify: true, vibrate: [200, 100, 200] };
     try {
       const steps = noteSteps(n); // all the step cards, with this step completed
-      opt.body += '\n' + noteLines(steps, null); opt.image = noteImage(steps, null, ''); opt.icon = 'icon-192.png';
+      opt.body += '\n' + noteLines(steps, null); opt.image = noteImage(steps, null, ''); const cur = steps.find(i => i.done); opt.icon = noteIcon(cur, 100) || 'icon-192.png'; opt.badge = noteIcon(cur, 100, true);
       const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
       if (reg && reg.active) await reg.showNotification(title, opt); else new Notification(title, opt);
     } catch (e) { log('⚠ Notification မပို့နိုင်ပါ: ' + e.message); }
