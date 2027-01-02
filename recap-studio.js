@@ -497,10 +497,15 @@
       const stop = () => { const b = $('#rsStopR'); if (b && !b.disabled) b.click(); };
       navigator.mediaSession.setActionHandler('play', toggle);
       for (const [k, f] of [['stop', stop], ['nexttrack', live ? stop : null]]) { try { navigator.mediaSession.setActionHandler(k, f); } catch (e) { /* not on this phone */ } }
-      if (held) title = '⏸ ခဏရပ်ထား · ' + title;
-      navigator.mediaSession.metadata = new MediaMetadata({ title, artist: [pill, pct == null ? '' : pct + '%', detail].filter(Boolean).join(' · ') || 'AI Recap', artwork: [{ src: 'icon-192.png', sizes: '192x192', type: 'image/png' }] });
+      // the bar runs like the Render bar: video time done / video length (percent only when there is no time)
+      const t = /(\d+):(\d\d) \/ (\d+):(\d\d)/.exec(detail || ''), dur = t ? +t[3] * 60 + +t[4] : 100, pos = Math.min(t ? +t[1] * 60 + +t[2] : pct || 0, dur);
+      if (held && !title.includes('ခဏရပ်')) title = 'ခဏရပ်ထား · ' + title;
+      // held = the card shows ▶ like the pill; playing again = ⏸
+      if (bgAudio && bgJobs) { if (held) bgAudio.pause(); else if (bgAudio.paused) { const p = bgAudio.play(); if (p) p.catch(() => {}); } }
+      navigator.mediaSession.playbackState = held ? 'paused' : 'playing';
+      navigator.mediaSession.metadata = new MediaMetadata({ title, artist: [pct == null ? '' : pct + '%', pill, t ? '' : detail].filter(Boolean).join(' · ') || 'AI Recap', artwork: [{ src: 'icon-192.png', sizes: '192x192', type: 'image/png' }] });
       navigator.mediaSession.setActionHandler('pause', toggle); // pauses the render; the background helper keeps playing
-      navigator.mediaSession.setPositionState({ duration: 100, position: pct || 0, playbackRate: 0.001 });
+      navigator.mediaSession.setPositionState({ duration: dur || 100, position: pos, playbackRate: 0.001 });
     } catch (e) { /* optional */ }
   }
   function noteProgress(label, pct, detail) {
