@@ -587,28 +587,36 @@
   const noteReg = async () => { const r = navigator.serviceWorker && await navigator.serviceWorker.getRegistration(); return r && r.active ? r : null; };
   // Web notifications blocked: use the media notification instead (needs no permission; Chrome shows it for audio of 5 s or more)
   const mediaOnly = () => safeLsGet('rs_noti_bar') !== '0' && (!('Notification' in window) || Notification.permission !== 'granted');
+  // The card's text and icon are written only when the step or its state changes: writing them every second made the
+  // phone fade the words out and in. The moving part is the card's own bar.
+  let mediaKey = '', mediaMeta = null;
   function mediaPaint(title, pct, detail) {
     if (!mediaOnly() || !('mediaSession' in navigator)) return;
     try {
-      // the same as the pill on the Render card: speed and time
-      const ctl = document.querySelector('.rs-ctl:not([hidden])'), pill = ctl ? [...ctl.parentElement.children].filter(c => c !== ctl && !c.hidden).map(c => c.textContent.trim()).filter(Boolean).join(' · ') : '';
       const real = $('#rsFastResume'), held = !!real && !real.hidden && /Resume/.test(real.textContent), live = !!$('#rsStopR') && !$('#rsStopR').disabled;
-      const toggle = () => { const r = $('#rsFastResume'); if (r && !r.hidden) { r.click(); setTimeout(bgPaint, 100); } };
-      const stop = () => { const b = $('#rsStopR'); if (b && !b.disabled) b.click(); };
-      navigator.mediaSession.setActionHandler('play', toggle);
-      for (const [k, f] of [['stop', stop], ['nexttrack', live ? stop : null]]) { try { navigator.mediaSession.setActionHandler(k, f); } catch (e) { /* not on this phone */ } }
       // the bar runs like the Render bar: video time done / video length (percent only when there is no time)
       const t = /(\d+):(\d\d) \/ (\d+):(\d\d)/.exec(detail || ''), dur = t ? +t[3] * 60 + +t[4] : 100, pos = Math.min(t ? +t[1] * 60 + +t[2] : pct || 0, dur);
       if (held && !title.includes('ခဏရပ်')) title = 'ခဏရပ်ထား · ' + title;
       // held = the card shows ▶ like the pill; playing again = ⏸
       if (bgAudio && bgJobs) { if (held) bgAudio.pause(); else if (bgAudio.paused) { const p = bgAudio.play(); if (p) p.catch(() => {}); } }
       navigator.mediaSession.playbackState = held ? 'paused' : 'playing';
-      const fin = /^✓ Step (\d)/.exec(title), icon = noteIcon(noteSteps(fin ? +fin[1] : 0).find(i => i.run || i.done), pct);
-      navigator.mediaSession.metadata = new MediaMetadata({ title, artist: [pct == null ? '' : pct + '%', pill, t ? '' : detail].filter(Boolean).join(' · ') || 'AI Recap', artwork: [{ src: icon || 'icon-192.png', sizes: icon ? '256x256' : '192x192', type: 'image/png' }] });
-      navigator.mediaSession.setActionHandler('pause', toggle); // pauses the render; the background helper keeps playing
+      const fin = /^✓ Step (\d)/.exec(title), x = noteSteps(fin ? +fin[1] : 0).find(i => i.run || i.done);
+      const key = [title, held, live, x && x.n, x && x.done].join('|');
+      if (key !== mediaKey || navigator.mediaSession.metadata !== mediaMeta) {
+        mediaKey = key;
+        const toggle = () => { const r = $('#rsFastResume'); if (r && !r.hidden) { r.click(); setTimeout(bgPaint, 100); } };
+        const stop = () => { const b = $('#rsStopR'); if (b && !b.disabled) b.click(); };
+        navigator.mediaSession.setActionHandler('play', toggle);
+        for (const [k, f] of [['stop', stop], ['nexttrack', live ? stop : null]]) { try { navigator.mediaSession.setActionHandler(k, f); } catch (e) { /* not on this phone */ } }
+        const icon = noteIcon(x, 100); // a full ring with the step number (✓ when done): it does not change while working
+        navigator.mediaSession.metadata = new MediaMetadata({ title, artist: 'AI Recap', artwork: [{ src: icon || 'icon-192.png', sizes: icon ? '256x256' : '192x192', type: 'image/png' }] });
+        mediaMeta = navigator.mediaSession.metadata;
+        navigator.mediaSession.setActionHandler('pause', toggle); // pauses the render; the background helper keeps playing
+      }
       navigator.mediaSession.setPositionState({ duration: dur || 100, position: pos, playbackRate: 0.001 });
     } catch (e) { /* optional */ }
   }
+
   function noteProgress(label, pct, detail) {
     if (bgJobs) mediaPaint(label, pct, detail);
     if (!bgJobs || safeLsGet('rs_noti_bar') === '0' || !('Notification' in window) || Notification.permission !== 'granted') return; // rs_noti_bar: the switch in the menu
