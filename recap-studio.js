@@ -587,8 +587,8 @@
   const noteReg = async () => { const r = navigator.serviceWorker && await navigator.serviceWorker.getRegistration(); return r && r.active ? r : null; };
   // Web notifications blocked: use the media notification instead (needs no permission; Chrome shows it for audio of 5 s or more)
   const mediaOnly = () => safeLsGet('rs_noti_bar') !== '0' && (!('Notification' in window) || Notification.permission !== 'granted');
-  // The card's text and icon are written only when the step or its state changes: writing them every second made the
-  // phone fade the words out and in. The moving part is the card's own bar.
+  // The card's text is written when the step or its state changes, and otherwise only every 10 s (% · speed · time):
+  // writing it every second made the phone fade the words out and in. The part that moves all the time is the card's bar.
   let mediaKey = '', mediaMeta = null;
   function mediaPaint(title, pct, detail) {
     if (!mediaOnly() || !('mediaSession' in navigator)) return;
@@ -601,7 +601,9 @@
       if (bgAudio && bgJobs) { if (held) bgAudio.pause(); else if (bgAudio.paused) { const p = bgAudio.play(); if (p) p.catch(() => {}); } }
       navigator.mediaSession.playbackState = held ? 'paused' : 'playing';
       const fin = /^✓ Step (\d)/.exec(title), x = noteSteps(fin ? +fin[1] : 0).find(i => i.run || i.done);
-      const key = [title, held, live, x && x.n, x && x.done].join('|');
+      const speed = x && x.run && x.n === 5 && TM.live ? '⚡×' + TM.live.toFixed(1) : '';
+      const slot = x && x.run && TM.t0[x.n] ? Math.floor((Date.now() - TM.t0[x.n]) / 10000) : 0; // a new number every 10 s
+      const key = [title, held, live, x && x.n, x && x.done, slot, !!speed].join('|');
       if (key !== mediaKey || navigator.mediaSession.metadata !== mediaMeta) {
         mediaKey = key;
         const toggle = () => { const r = $('#rsFastResume'); if (r && !r.hidden) { r.click(); setTimeout(bgPaint, 100); } };
@@ -609,7 +611,7 @@
         navigator.mediaSession.setActionHandler('play', toggle);
         for (const [k, f] of [['stop', stop], ['nexttrack', live ? stop : null]]) { try { navigator.mediaSession.setActionHandler(k, f); } catch (e) { /* not on this phone */ } }
         const icon = noteIcon(x, 100); // a full ring with the step number (✓ when done): it does not change while working
-        navigator.mediaSession.metadata = new MediaMetadata({ title, artist: 'AI Recap', artwork: [{ src: icon || 'icon-192.png', sizes: icon ? '256x256' : '192x192', type: 'image/png' }] });
+        navigator.mediaSession.metadata = new MediaMetadata({ title, artist: [x && x.run && pct != null ? pct + '%' : '', speed, x ? x.time : ''].filter(Boolean).join(' · ') || 'AI Recap', artwork: [{ src: icon || 'icon-192.png', sizes: icon ? '256x256' : '192x192', type: 'image/png' }] });
         mediaMeta = navigator.mediaSession.metadata;
         navigator.mediaSession.setActionHandler('pause', toggle); // pauses the render; the background helper keeps playing
       }
