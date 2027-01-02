@@ -482,6 +482,76 @@
     const txt = id => ($(id) ? $(id).textContent : ''), num = txt('#rsPgN'), m = /^(\d+)%$/.exec(num), detail = txt('#rsPgD');
     noteProgress(txt('#rsPgL') || 'AI Recap · အလုပ်လုပ်နေသည်', m ? Math.min(+m[1], 100) : null, detail === num ? '' : detail);
   }
+  // ---- notification picture: the same step cards as the app (a web notification can only show its design as a picture) ----
+  let noteCv = null;
+  const STEP_RGB = [['#3b82f6', '#8b5cf6'], ['#3b82f6', '#ec4899'], ['#06b6d4', '#3b82f6'], ['#a855f7', '#ec4899'], ['#facc15', '#f97316']];
+  // The state of every step, for the picture and for the text lines. finished = the step that has just ended.
+  function noteSteps(finished) {
+    let active = 0;
+    if (!finished) {
+      active = +Object.keys(RUNNING).find(k => RUNNING[k] > 0) || 0;
+      const open = document.querySelector('#rsPage section[data-p]:not([hidden])'); // jobs such as the voice split have no step number
+      if (!active && open) active = +open.dataset.p;
+    }
+    const list = []; let prevDone = true;
+    STEPS.forEach((name, i) => {
+      const n = i + 1;
+      if (SUBS() && n === 4) return; // Subtitles mode has no Voice Over step
+      const run = n === active, ok = !run && (!!ST.done[n] || n === finished), lock = !ok && !run && !prevDone;
+      const ms = TM.t0[n] ? Date.now() - TM.t0[n] : TM.v[TM_KEY[n]];
+      list.push({ n, name, run, ok, lock, time: ms != null ? fmtD(ms) : '' });
+      prevDone = !!ST.done[n] || n === finished;
+    });
+    return list;
+  }
+  const noteLines = (list, pct) => list.map(x => (x.ok ? '✅ ' : x.run ? '▶ ' : x.lock ? '🔒 ' : '⏳ ') + x.n + ' ' + x.name
+    + (x.run && pct != null ? ' · ' + pct + '%' : '') + (x.time ? ' · ' + x.time : '')).join('\n');
+  function noteImage(list, pct, detail) {
+    try {
+      if (!noteCv) { noteCv = document.createElement('canvas'); noteCv.width = 720; noteCv.height = 360; } // 2:1, the shape Android shows
+      const c = noteCv.getContext('2d'), W = 720, H = 360, gap = 4;
+      const box = (x, y, w, h, r) => { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); };
+      const grad = (x, w, a, b) => { const g = c.createLinearGradient(x, 0, x + w, 0); g.addColorStop(0, a); g.addColorStop(1, b); return g; };
+      const text = (t, x, y, size, color, align, max) => { c.font = 'bold ' + size + 'px sans-serif'; c.fillStyle = color; c.textAlign = align || 'left'; c.textBaseline = 'middle'; c.fillText(t, x, y, max); };
+      c.fillStyle = '#0b0a14'; c.fillRect(0, 0, W, H);
+      const running = list.some(x => x.run);
+      const small = running ? (H - 112 - gap * (list.length - 1)) / (list.length - 1) : (H - gap * (list.length - 1)) / list.length;
+      let y = 0;
+      list.forEach(x => {
+        const h = x.run ? 112 : small, col = STEP_RGB[x.n - 1], mid = x.run ? y + 36 : y + h / 2;
+        box(2, y + 1, W - 4, h - 2, 16); c.fillStyle = '#1c1b22'; c.fill();
+        c.lineWidth = x.run || x.ok ? 3 : 1; c.strokeStyle = x.run || x.ok ? grad(0, W, col[0], col[1]) : '#33313d'; c.stroke();
+        // round mark on the left
+        c.beginPath(); c.arc(40, mid, 20, 0, Math.PI * 2); c.fillStyle = x.ok ? grad(20, 40, '#ef4444', '#f97316') : '#2a2933'; c.fill();
+        if (x.run) {
+          c.lineWidth = 4; c.strokeStyle = '#f97316';
+          c.beginPath(); c.arc(40, mid, 20, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (pct == null ? 0.25 : pct / 100)); c.stroke();
+        }
+        if (x.ok) text('✓', 40, mid + 1, 24, '#ffffff', 'center');
+        else if (x.lock) {
+          c.fillStyle = '#8b8998'; c.fillRect(32, mid - 2, 16, 12);
+          c.lineWidth = 3; c.strokeStyle = '#8b8998'; c.beginPath(); c.arc(40, mid - 3, 6, Math.PI, 0); c.stroke();
+        } else text(String(x.n), 40, mid + 1, 22, x.run ? '#fb923c' : '#d4d2dd', 'center');
+        text(x.name, 76, mid, 26, x.lock ? '#8b8998' : '#ffffff', 'left', 250);
+        // right side: badge, or percent + speed + time of the running step
+        const speed = x.run && x.n === 5 && TM.live ? '⚡×' + TM.live.toFixed(1) : '';
+        const badge = x.run ? [pct == null ? '' : pct + '%', speed, x.time].filter(Boolean).join('  ') || 'လုပ်နေသည်' : x.ok ? '✓ Completed' : x.lock ? 'Locked' : 'Pending';
+        c.font = 'bold 20px sans-serif';
+        const bw = c.measureText(badge).width + 28;
+        box(W - 14 - bw, mid - 17, bw, 34, 17); c.fillStyle = x.ok ? '#123524' : x.run ? '#10263f' : '#2a2933'; c.fill();
+        text(badge, W - 14 - bw / 2, mid + 1, 20, x.ok ? '#4ade80' : x.run ? '#7dd3fc' : '#a9a7b6', 'center');
+        if (x.ok && x.time) text(x.time, W - 28 - bw, mid + 1, 20, '#a9a7b6', 'right');
+        if (x.run) { // progress bar, the same as inside the app's step card
+          box(20, y + 68, W - 40, 12, 6); c.fillStyle = '#33313d'; c.fill();
+          const full = W - 40, fill = pct == null ? full / 4 : Math.max(12, full * pct / 100);
+          box(20, y + 68, fill, 12, 6); c.fillStyle = grad(20, full, '#dc2626', '#f97316'); c.fill();
+          text(detail || 'လုပ်နေသည်…', 22, y + 96, 19, '#c9c7d4', 'left', W - 44);
+        }
+        y += h + gap;
+      });
+      return noteCv.toDataURL('image/jpeg', 0.85);
+    } catch (e) { return undefined; } // no picture: the text lines still show
+  }
   // A notification with a text progress bar and Open / Stop buttons (a web page cannot draw a real bar there).
   let noteSig = '', noteAt = 0, noteT = 0, noteQ = Promise.resolve();
   const noteReg = async () => { const r = navigator.serviceWorker && await navigator.serviceWorker.getRegistration(); return r && r.active ? r : null; };
@@ -511,15 +581,19 @@
   function noteProgress(label, pct, detail) {
     if (bgJobs) mediaPaint(label, pct, detail);
     if (!bgJobs || safeLsGet('rs_noti_bar') === '0' || !('Notification' in window) || Notification.permission !== 'granted') return; // rs_noti_bar: the switch in the menu
-    const sig = label + '|' + pct + '|' + detail, now = Date.now();
+    const real = $('#rsFastResume');
+    if (real && !real.hidden && /Resume/.test(real.textContent) && !label.includes('ခဏရပ်')) label = 'ခဏရပ်ထား · ' + label;
+    const now = Date.now(), clock = Object.keys(TM.t0).map(n => fmtD(now - TM.t0[n])).join(); // the running time is part of the card
+    const sig = label + '|' + pct + '|' + detail + '|' + clock;
     clearTimeout(noteT);
     if (sig === noteSig) return;
-    if (now - noteAt < 1000 && pct !== 100) { noteT = setTimeout(bgPaint, 1000 - (now - noteAt)); return; } // do not flood the phone, but always show the latest value
+    if (now - noteAt < 1500 && pct !== 100) { noteT = setTimeout(bgPaint, 1500 - (now - noteAt)); return; } // do not flood the phone, but always show the latest value
     noteSig = sig; noteAt = now;
     const on = Math.round((pct || 0) * 16 / 100), bar = pct == null ? 'လုပ်နေသည်…' : '█'.repeat(on) + '░'.repeat(16 - on) + '  ' + pct + '%';
     noteQ = noteQ.then(async () => {
       const r = await noteReg(); if (!r || !bgJobs) return;
-      await r.showNotification(label, { tag: 'recap-progress', body: bar + (detail ? '\n' + detail : ''), silent: true, renotify: false,
+      const steps = noteSteps(0);
+      await r.showNotification(label, { tag: 'recap-progress', body: bar + (detail ? ' · ' + detail : '') + '\n' + noteLines(steps, pct), image: noteImage(steps, pct, detail), icon: 'icon-192.png', silent: true, renotify: false,
         actions: [{ action: 'open', title: 'Open' }, { action: 'stop', title: 'ရပ်မယ်' }] });
     }).catch(() => {});
   }
@@ -540,7 +614,7 @@
       if (!bgWatch && $('#rsPg')) { bgWatch = new MutationObserver(() => { if (bgJobs) bgPaint(); }); bgWatch.observe($('#rsPg'), { subtree: true, childList: true, characterData: true }); }
       if (bgAudio.paused) { const p = bgAudio.play(); if (p) p.catch(() => {}); }
       noteSig = ''; bgPaint();
-      if (mediaOnly() && !bgIv) bgIv = setInterval(() => { if (bgJobs) bgPaint(); }, 1000); // keeps the time on the card moving
+      if (!bgIv) bgIv = setInterval(() => { if (bgJobs) bgPaint(); }, mediaOnly() ? 1000 : 2000); // keeps the time on the card moving
     } catch (e) { /* optional: the job itself is not affected */ }
   }
   function bgEnd() { // wait a little before stopping, so One Click's next step follows without a gap
@@ -884,6 +958,8 @@
     if (!STEP_NAMES[n] || safeLsGet('rs_noti_step') === '0' || !('Notification' in window) || Notification.permission !== 'granted') return; // rs_noti_step: the switch in the menu
     const title = '✓ Step ' + n + ' ပြီး', opt = { body: STEP_NAMES[n] + ' ပြီးပါပြီ' + (ST.file ? '\n' + ST.file.name : ''), /* short title: phones cut a long one */ tag: 'recap-step-' + n, renotify: true, vibrate: [200, 100, 200] };
     try {
+      const steps = noteSteps(n); // all the step cards, with this step completed
+      opt.body += '\n' + noteLines(steps, null); opt.image = noteImage(steps, null, ''); opt.icon = 'icon-192.png';
       const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
       if (reg && reg.active) await reg.showNotification(title, opt); else new Notification(title, opt);
     } catch (e) { log('⚠ Notification မပို့နိုင်ပါ: ' + e.message); }
