@@ -218,7 +218,10 @@
         <script>
         (function () {
             var c = document.getElementById('nmNotiOn'), t = document.getElementById('nmNotiTxt');
-            function paint() { t.textContent = c.checked ? 'ON' : 'OFF'; }
+            function paint() { var p = window.Notification ? Notification.permission : 'none'; t.textContent = !c.checked ? 'OFF' : p === 'granted' ? 'ON' : p === 'default' ? 'ခွင့်ပြုရန်' : p === 'denied' ? 'ပိတ်ခံထား' : 'မရပါ'; }
+                function ask() { if (c.checked && window.Notification && Notification.permission === 'default') { try { var q = Notification.requestPermission(paint); if (q) q.then(paint, paint); } catch (e) { /* not supported */ } } }
+                c.addEventListener('change', ask); t.addEventListener('click', ask);
+                var fab = document.getElementById('appMenuFab') || document; fab.addEventListener('click', paint);
             try { c.checked = localStorage.getItem('rs_noti_bar') !== '0'; } catch (e) { /* storage blocked */ }
             c.addEventListener('change', function () {
                 paint(); try { localStorage.setItem('rs_noti_bar', c.checked ? '1' : '0'); } catch (e) { /* storage blocked */ }
@@ -241,7 +244,10 @@
         <script>
         (function () {
             var c = document.getElementById('nmStepNotiOn'), t = document.getElementById('nmStepNotiTxt');
-            function paint() { t.textContent = c.checked ? 'ON' : 'OFF'; }
+            function paint() { var p = window.Notification ? Notification.permission : 'none'; t.textContent = !c.checked ? 'OFF' : p === 'granted' ? 'ON' : p === 'default' ? 'ခွင့်ပြုရန်' : p === 'denied' ? 'ပိတ်ခံထား' : 'မရပါ'; }
+                function ask() { if (c.checked && window.Notification && Notification.permission === 'default') { try { var q = Notification.requestPermission(paint); if (q) q.then(paint, paint); } catch (e) { /* not supported */ } } }
+                c.addEventListener('change', ask); t.addEventListener('click', ask);
+                var fab = document.getElementById('appMenuFab') || document; fab.addEventListener('click', paint);
             try { c.checked = localStorage.getItem('rs_noti_step') !== '0'; } catch (e) { /* storage blocked */ }
             c.addEventListener('change', function () {
                 paint(); try { localStorage.setItem('rs_noti_step', c.checked ? '1' : '0'); } catch (e) { /* storage blocked */ }
