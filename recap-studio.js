@@ -468,9 +468,9 @@
   // ---- keep working in the background: while a long job runs, play a (practically) inaudible loop, so the phone's browser treats
   // the page as "playing media" and is much less likely to freeze it when you switch apps. ----
   const BG_RUN = ['#rsTr', '#rsTrRetry', '#rsTrResume', '#rsTl', '#rsTlRetry', '#rsRoleAi', '#rsCastAi', '#rsVo', '#rsVoRetry', '#rsRender', '#rsFast'];
-  let bgAudio = null, bgJobs = 0, bgStopT = 0;
+  let bgAudio = null, bgJobs = 0, bgStopT = 0, bgIv = 0;
   function bgWav() { // 4 s (under 5 s the browser shows no media player card) of a very quiet 40 Hz tone (8 kHz, 16-bit mono)
-    const rate = 8000, n = rate * 4, v = new DataView(new ArrayBuffer(44 + n * 2)), str = (o, t) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+    const rate = 8000, n = rate * (mediaOnly() ? 10 : 4), v = new DataView(new ArrayBuffer(44 + n * 2)), str = (o, t) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
     str(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); str(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
     v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, n * 2, true);
     for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.round(30 * Math.sin(2 * Math.PI * 40 * i / rate)), true);
@@ -485,7 +485,26 @@
   // A notification with a text progress bar and Open / Stop buttons (a web page cannot draw a real bar there).
   let noteSig = '', noteAt = 0, noteT = 0, noteQ = Promise.resolve();
   const noteReg = async () => { const r = navigator.serviceWorker && await navigator.serviceWorker.getRegistration(); return r && r.active ? r : null; };
+  // Web notifications blocked: use the media notification instead (needs no permission; Chrome shows it for audio of 5 s or more)
+  const mediaOnly = () => safeLsGet('rs_noti_bar') !== '0' && (!('Notification' in window) || Notification.permission !== 'granted');
+  function mediaPaint(title, pct, detail) {
+    if (!mediaOnly() || !('mediaSession' in navigator)) return;
+    try {
+      // the same as the pill on the Render card: speed and time
+      const ctl = document.querySelector('.rs-ctl:not([hidden])'), pill = ctl ? [...ctl.parentElement.children].filter(c => c !== ctl && !c.hidden).map(c => c.textContent.trim()).filter(Boolean).join(' · ') : '';
+      const real = $('#rsFastResume'), held = !!real && !real.hidden && /Resume/.test(real.textContent), live = !!$('#rsStopR') && !$('#rsStopR').disabled;
+      const toggle = () => { const r = $('#rsFastResume'); if (r && !r.hidden) { r.click(); setTimeout(bgPaint, 100); } };
+      const stop = () => { const b = $('#rsStopR'); if (b && !b.disabled) b.click(); };
+      navigator.mediaSession.setActionHandler('play', toggle);
+      for (const [k, f] of [['stop', stop], ['nexttrack', live ? stop : null]]) { try { navigator.mediaSession.setActionHandler(k, f); } catch (e) { /* not on this phone */ } }
+      if (held) title = '⏸ ခဏရပ်ထား · ' + title;
+      navigator.mediaSession.metadata = new MediaMetadata({ title, artist: [pill, pct == null ? '' : pct + '%', detail].filter(Boolean).join(' · ') || 'AI Recap', artwork: [{ src: 'icon-192.png', sizes: '192x192', type: 'image/png' }] });
+      navigator.mediaSession.setActionHandler('pause', toggle); // pauses the render; the background helper keeps playing
+      navigator.mediaSession.setPositionState({ duration: 100, position: pct || 0, playbackRate: 0.001 });
+    } catch (e) { /* optional */ }
+  }
   function noteProgress(label, pct, detail) {
+    if (bgJobs) mediaPaint(label, pct, detail);
     if (!bgJobs || safeLsGet('rs_noti_bar') === '0' || !('Notification' in window) || Notification.permission !== 'granted') return; // rs_noti_bar: the switch in the menu
     const sig = label + '|' + pct + '|' + detail, now = Date.now();
     clearTimeout(noteT);
@@ -512,14 +531,16 @@
   function bgStart() {
     bgJobs++; clearTimeout(bgStopT);
     try {
-      if (!bgAudio) { bgAudio = new Audio(bgWav()); bgAudio.loop = true; }
+      if (!bgAudio || bgAudio.forMedia !== mediaOnly()) { if (bgAudio) bgAudio.pause(); bgAudio = new Audio(bgWav()); bgAudio.loop = true; bgAudio.forMedia = mediaOnly(); }
       if (!bgWatch && $('#rsPg')) { bgWatch = new MutationObserver(() => { if (bgJobs) bgPaint(); }); bgWatch.observe($('#rsPg'), { subtree: true, childList: true, characterData: true }); }
       if (bgAudio.paused) { const p = bgAudio.play(); if (p) p.catch(() => {}); }
       noteSig = ''; bgPaint();
+      if (mediaOnly() && !bgIv) bgIv = setInterval(() => { if (bgJobs) bgPaint(); }, 1000); // keeps the time on the card moving
     } catch (e) { /* optional: the job itself is not affected */ }
   }
   function bgEnd() { // wait a little before stopping, so One Click's next step follows without a gap
     if (--bgJobs > 0) return;
+    clearInterval(bgIv); bgIv = 0;
     noteClose();
     bgStopT = setTimeout(() => { if (bgAudio) bgAudio.pause(); }, 15000);
   }
@@ -854,6 +875,7 @@
   // ---- phone notification (notification bar) when a step finishes. The page must still be open (it may be in the background). ----
   const STEP_NAMES = { 2: 'Transcription', 3: 'Translation', 4: 'Voice Over', 5: 'Render' };
   async function notifyStep(n) {
+    if (STEP_NAMES[n] && safeLsGet('rs_noti_step') !== '0' && mediaOnly()) { mediaPaint('✓ Step ' + n + ' ပြီး', 100, STEP_NAMES[n]); if (navigator.vibrate) navigator.vibrate([200, 100, 200]); }
     if (!STEP_NAMES[n] || safeLsGet('rs_noti_step') === '0' || !('Notification' in window) || Notification.permission !== 'granted') return; // rs_noti_step: the switch in the menu
     const title = '✓ Step ' + n + ' ပြီး', opt = { body: STEP_NAMES[n] + ' ပြီးပါပြီ' + (ST.file ? '\n' + ST.file.name : ''), /* short title: phones cut a long one */ tag: 'recap-step-' + n, renotify: true, vibrate: [200, 100, 200] };
     try {
