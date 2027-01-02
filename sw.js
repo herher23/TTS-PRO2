@@ -100,11 +100,11 @@ self.addEventListener('fetch', e => {
   }).catch(() => Response.error()));
 });
 
-// tapping a notification (or its Open button) brings the app back to the front; its Stop button tells the page to stop
+// tapping a notification (or its Open button) brings the app back to the front; its Pause / Resume and Stop buttons tell the page
 self.addEventListener('notificationclick', e => {
-  e.notification.close();
+  if (e.action !== 'pause') e.notification.close(); // Pause / Resume keeps the card; the page redraws it
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
-    if (e.action === 'stop') { list.forEach(c => c.postMessage({ type: 'recap-stop' })); return; }
+    if (e.action === 'stop' || e.action === 'pause') { list.forEach(c => c.postMessage({ type: 'recap-' + e.action })); return; }
     return list.length ? list[0].focus() : self.clients.openWindow('./');
   }));
 });

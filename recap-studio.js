@@ -482,9 +482,9 @@
     const txt = id => ($(id) ? $(id).textContent : ''), num = txt('#rsPgN'), m = /^(\d+)%$/.exec(num), detail = txt('#rsPgD');
     noteProgress(txt('#rsPgL') || 'AI Recap · အလုပ်လုပ်နေသည်', m ? Math.min(+m[1], 100) : null, detail === num ? '' : detail);
   }
-  // ---- notification picture: the same step cards as the app (a web notification can only show its design as a picture) ----
+  // ---- notification picture: the same step card as the app (a web notification can only show its design as a picture) ----
+  // The picture is ONE card, the same as the running step's card in the app (drawn in the app card's own proportions).
   let noteCv = null;
-  const STEP_RGB = [['#3b82f6', '#8b5cf6'], ['#3b82f6', '#ec4899'], ['#06b6d4', '#3b82f6'], ['#a855f7', '#ec4899'], ['#facc15', '#f97316']];
   // The state of every step, for the picture and for the text lines. finished = the step that has just ended.
   function noteSteps(finished) {
     let active = 0;
@@ -499,7 +499,7 @@
       if (SUBS() && n === 4) return; // Subtitles mode has no Voice Over step
       const run = n === active, ok = !run && (!!ST.done[n] || n === finished), lock = !ok && !run && !prevDone;
       const ms = TM.t0[n] ? Date.now() - TM.t0[n] : TM.v[TM_KEY[n]];
-      list.push({ n, name, run, ok, lock, time: ms != null ? fmtD(ms) : '' });
+      list.push({ n, name, run, ok, lock, done: n === finished, time: ms != null ? fmtD(ms) : '' });
       prevDone = !!ST.done[n] || n === finished;
     });
     return list;
@@ -508,48 +508,52 @@
     + (x.run && pct != null ? ' · ' + pct + '%' : '') + (x.time ? ' · ' + x.time : '')).join('\n');
   function noteImage(list, pct, detail) {
     try {
+      const x = list.find(i => i.run || i.done); if (!x) return undefined;
       if (!noteCv) { noteCv = document.createElement('canvas'); noteCv.width = 720; noteCv.height = 360; } // 2:1, the shape Android shows
-      const c = noteCv.getContext('2d'), W = 720, H = 360, gap = 4;
-      const box = (x, y, w, h, r) => { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); };
-      const grad = (x, w, a, b) => { const g = c.createLinearGradient(x, 0, x + w, 0); g.addColorStop(0, a); g.addColorStop(1, b); return g; };
-      const text = (t, x, y, size, color, align, max) => { c.font = 'bold ' + size + 'px sans-serif'; c.fillStyle = color; c.textAlign = align || 'left'; c.textBaseline = 'middle'; c.fillText(t, x, y, max); };
-      c.fillStyle = '#0b0a14'; c.fillRect(0, 0, W, H);
-      const running = list.some(x => x.run);
-      const small = running ? (H - 112 - gap * (list.length - 1)) / (list.length - 1) : (H - gap * (list.length - 1)) / list.length;
-      let y = 0;
-      list.forEach(x => {
-        const h = x.run ? 112 : small, col = STEP_RGB[x.n - 1], mid = x.run ? y + 36 : y + h / 2;
-        box(2, y + 1, W - 4, h - 2, 16); c.fillStyle = '#1c1b22'; c.fill();
-        c.lineWidth = x.run || x.ok ? 3 : 1; c.strokeStyle = x.run || x.ok ? grad(0, W, col[0], col[1]) : '#33313d'; c.stroke();
-        // round mark on the left
-        c.beginPath(); c.arc(40, mid, 20, 0, Math.PI * 2); c.fillStyle = x.ok ? grad(20, 40, '#ef4444', '#f97316') : '#2a2933'; c.fill();
-        if (x.run) {
-          c.lineWidth = 4; c.strokeStyle = '#f97316';
-          c.beginPath(); c.arc(40, mid, 20, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (pct == null ? 0.25 : pct / 100)); c.stroke();
-        }
-        if (x.ok) text('✓', 40, mid + 1, 24, '#ffffff', 'center');
-        else if (x.lock) {
-          c.fillStyle = '#8b8998'; c.fillRect(32, mid - 2, 16, 12);
-          c.lineWidth = 3; c.strokeStyle = '#8b8998'; c.beginPath(); c.arc(40, mid - 3, 6, Math.PI, 0); c.stroke();
-        } else text(String(x.n), 40, mid + 1, 22, x.run ? '#fb923c' : '#d4d2dd', 'center');
-        text(x.name, 76, mid, 26, x.lock ? '#8b8998' : '#ffffff', 'left', 250);
-        // right side: badge, or percent + speed + time of the running step
-        const speed = x.run && x.n === 5 && TM.live ? '⚡×' + TM.live.toFixed(1) : '';
-        const badge = x.run ? [pct == null ? '' : pct + '%', speed, x.time].filter(Boolean).join('  ') || 'လုပ်နေသည်' : x.ok ? '✓ Completed' : x.lock ? 'Locked' : 'Pending';
-        c.font = 'bold 20px sans-serif';
-        const bw = c.measureText(badge).width + 28;
-        box(W - 14 - bw, mid - 17, bw, 34, 17); c.fillStyle = x.ok ? '#123524' : x.run ? '#10263f' : '#2a2933'; c.fill();
-        text(badge, W - 14 - bw / 2, mid + 1, 20, x.ok ? '#4ade80' : x.run ? '#7dd3fc' : '#a9a7b6', 'center');
-        if (x.ok && x.time) text(x.time, W - 28 - bw, mid + 1, 20, '#a9a7b6', 'right');
-        if (x.run) { // progress bar, the same as inside the app's step card
-          box(20, y + 68, W - 40, 12, 6); c.fillStyle = '#33313d'; c.fill();
-          const full = W - 40, fill = pct == null ? full / 4 : Math.max(12, full * pct / 100);
-          box(20, y + 68, fill, 12, 6); c.fillStyle = grad(20, full, '#dc2626', '#f97316'); c.fill();
-          text(detail || 'လုပ်နေသည်…', 22, y + 96, 19, '#c9c7d4', 'left', W - 44);
-        }
-        y += h + gap;
-      });
-      return noteCv.toDataURL('image/jpeg', 0.85);
+      const c = noteCv.getContext('2d'), k = 720 / 1040;
+      const box = (l, t, w, h, r) => { c.beginPath(); c.moveTo(l + r, t); c.arcTo(l + w, t, l + w, t + h, r); c.arcTo(l + w, t + h, l, t + h, r); c.arcTo(l, t + h, l, t, r); c.arcTo(l, t, l + w, t, r); c.closePath(); };
+      const grad = (l, t, r, b, ...col) => { const g = c.createLinearGradient(l, t, r, b); col.forEach((v, i) => g.addColorStop(i / (col.length - 1), v)); return g; };
+      const text = (v, l, t, size, color, align, max) => { c.font = 'bold ' + size + 'px sans-serif'; c.fillStyle = color; c.textAlign = align || 'left'; c.textBaseline = 'middle'; c.fillText(v, l, t, max); };
+      const dot = (l, t, r, fill) => { c.beginPath(); c.arc(l, t, r, 0, Math.PI * 2); c.fillStyle = fill; c.fill(); };
+      c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#0b0a14'; c.fillRect(0, 0, 720, 360);
+      c.setTransform(k, 0, 0, k, -20 * k, (360 - 410 * k) / 2 - 10 * k);
+      box(29, 11, 1022, 408, 52); c.fillStyle = '#18171c'; c.fill(); c.lineWidth = 3; c.strokeStyle = x.run ? '#5a2a22' : '#1f6b45'; c.stroke();
+      // round mark with the progress ring
+      if (x.run) {
+        dot(138, 119, 66, '#24151a'); c.lineWidth = 10; c.strokeStyle = '#471e20'; c.stroke();
+        const from = -Math.PI / 2, part = pct == null ? 0.25 : Math.max(0.04, pct / 100);
+        c.strokeStyle = '#ff6b2c'; c.beginPath(); c.arc(138, 119, 66, from, from + Math.PI * 2 * part); c.stroke();
+        text(String(x.n), 138, 121, 46, '#ff5a45', 'center');
+      } else { dot(138, 119, 66, grad(72, 53, 204, 185, '#ef4444', '#f97316')); text('✓', 138, 121, 66, '#ffffff', 'center'); }
+      // right side: [pause] [stop] speed, clock, time
+      const speed = x.n === 5 ? (x.run ? TM.live : TM.v.rx || (ST.dur && TM.v.rn ? ST.dur / (TM.v.rn / 1000) : 0)) : 0;
+      const real = $('#rsFastResume'), held = !!real && !real.hidden && /Resume/.test(real.textContent), ctl = x.run && x.n === 5;
+      const time = x.time || '00:00';
+      c.font = 'bold 42px sans-serif';
+      const tw = c.measureText(time).width, sw = speed ? 160 : 0;
+      const pw = 40 + tw + 60 + (sw ? sw + 18 : 0) + (ctl ? 194 : 0) + 16, px = 1009 - pw;
+      box(px, 60, pw, 120, 60); c.fillStyle = '#152536'; c.fill(); c.lineWidth = 4; c.strokeStyle = '#1565a8'; c.stroke();
+      let r = 969;
+      text(time, r, 122, 42, '#ffffff', 'right'); r -= tw + 38;
+      dot(r, 121, 20, '#0a84ff'); c.lineWidth = 5; c.strokeStyle = '#152536'; c.beginPath(); c.moveTo(r, 110); c.lineTo(r, 121); c.lineTo(r + 9, 128); c.stroke(); r -= 38;
+      if (sw) { box(r - sw, 87, sw, 66, 33); c.fillStyle = '#10403f'; c.fill(); text('⚡×' + speed.toFixed(1), r - sw / 2, 121, 36, '#6ee7c8', 'center', sw - 20); r -= sw + 18; }
+      if (ctl) {
+        [r - 138, r - 42].forEach(cx => { dot(cx, 120, 42, grad(cx - 42, 78, cx + 42, 162, '#3b82f6', '#8b00ff', '#ec00c8')); });
+        c.fillStyle = '#ffffff';
+        if (held) { c.beginPath(); c.moveTo(r - 150, 103); c.lineTo(r - 119, 120); c.lineTo(r - 150, 137); c.closePath(); c.fill(); }
+        else { c.fillRect(r - 153, 105, 12, 31); c.fillRect(r - 135, 105, 12, 31); }
+        c.fillRect(r - 54, 108, 24, 24);
+      }
+      const room = px - 232 - 10; // the name never runs under the pill
+      text(x.name, 232, 121, 52, '#ffffff', 'left', Math.max(room, 120));
+      // progress bar and the line under it
+      box(69, 286, 942, 14, 7); c.fillStyle = '#2b2b31'; c.fill();
+      const full = 942, fill = !x.run ? full : pct == null ? full / 4 : Math.max(18, full * pct / 100);
+      box(69, 286, fill, 14, 7); c.fillStyle = grad(69, 0, 1011, 0, '#e5252a', '#ff8a2c'); c.fill();
+      const times = x.n === 5 && String(detail).match(/\d+(?::\d{2})+ \/ \d+(?::\d{2})+/);
+      const line = !x.run ? '✓ Completed' : ((times && times[0]) || detail || 'လုပ်နေသည်') + (pct == null ? '' : ' · ' + pct + '%');
+      text(line, 70, 352, 38, x.run ? '#a6a4ad' : '#4ade80', 'left', 940);
+      return noteCv.toDataURL('image/jpeg', 0.9);
     } catch (e) { return undefined; } // no picture: the text lines still show
   }
   // A notification with a text progress bar and Open / Stop buttons (a web page cannot draw a real bar there).
@@ -584,7 +588,8 @@
     const real = $('#rsFastResume');
     if (real && !real.hidden && /Resume/.test(real.textContent) && !label.includes('ခဏရပ်')) label = 'ခဏရပ်ထား · ' + label;
     const now = Date.now(), clock = Object.keys(TM.t0).map(n => fmtD(now - TM.t0[n])).join(); // the running time is part of the card
-    const sig = label + '|' + pct + '|' + detail + '|' + clock;
+    const canPause = !!real && !real.hidden, held = canPause && /Resume/.test(real.textContent); // Fast render can be paused
+    const sig = label + '|' + pct + '|' + detail + '|' + clock + '|' + canPause + held;
     clearTimeout(noteT);
     if (sig === noteSig) return;
     if (now - noteAt < 1500 && pct !== 100) { noteT = setTimeout(bgPaint, 1500 - (now - noteAt)); return; } // do not flood the phone, but always show the latest value
@@ -593,16 +598,18 @@
     noteQ = noteQ.then(async () => {
       const r = await noteReg(); if (!r || !bgJobs) return;
       const steps = noteSteps(0);
-      await r.showNotification(label, { tag: 'recap-progress', body: bar + (detail ? ' · ' + detail : '') + '\n' + noteLines(steps, pct), image: noteImage(steps, pct, detail), icon: 'icon-192.png', silent: true, renotify: false,
-        actions: [{ action: 'open', title: 'Open' }, { action: 'stop', title: 'ရပ်မယ်' }] });
+      await r.showNotification(label, { tag: 'recap-progress', body: bar + (detail ? ' · ' + detail : '') + '\n' + noteLines(steps, pct), image: noteImage(steps, pct, [label.replace(/^(ခဏရပ်ထား · )?Step \d+ · /, ''), detail].filter(Boolean).join(' · ')), icon: 'icon-192.png', silent: true, renotify: false,
+        // a phone shows two buttons: Pause / Resume while it can be paused (tapping the card itself opens the app), else Open
+        actions: [canPause ? { action: 'pause', title: held ? '▶ ဆက်မယ်' : '⏸ ခဏရပ်' } : { action: 'open', title: 'Open' }, { action: 'stop', title: '■ ရပ်မယ်' }] });
     }).catch(() => {});
   }
   function noteClose() {
     noteSig = ''; clearTimeout(noteT);
     noteQ = noteQ.then(async () => { const r = await noteReg(); if (r) (await r.getNotifications({ tag: 'recap-progress' })).forEach(n => n.close()); }).catch(() => {});
   }
-  // "ရပ်မယ်" on the notification (sent here by sw.js): the same as pressing the app's own Stop buttons
+  // The notification's buttons (sent here by sw.js): the same as pressing the app's own Pause / Stop buttons
   if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', e => {
+    if (e.data && e.data.type === 'recap-pause') { const b = $('#rsFastResume'); if (b && !b.hidden) { b.click(); setTimeout(bgPaint, 150); } return; }
     if (!e.data || e.data.type !== 'recap-stop') return;
     const one = $('#rsOne'); if (one && one.textContent.includes('■')) one.click();
     ['#rsTrStop', '#rsTlStop', '#rsStop', '#rsStopR'].forEach(id => { const b = $(id); if (b && !b.disabled) b.click(); });
